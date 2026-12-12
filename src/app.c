@@ -79,6 +79,10 @@ static void app_draw_level(struct app *a)
 			tint[0] = 0.55f;
 			tint[1] = 0.8f;
 			tint[2] = 0.55f;
+		} else if (i == a->level.count - 1) {
+			tint[0] = 0.95f;
+			tint[1] = 0.82f;
+			tint[2] = 0.25f; /* goal */
 		} else {
 			tint[0] = 0.85f;
 			tint[1] = 0.75f;
