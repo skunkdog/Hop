@@ -4,6 +4,8 @@
 #include "config.h"
 #include "core/input.h"
 #include "core/rng.h"
+#include "game/level.h"
+#include "game/player.h"
 #include "gfx/camera.h"
 
 static int failures;
@@ -77,18 +79,71 @@ static void test_camera(void)
 	camera_mouse(&cam, 0.0f, -100.0f);
 	check(cam.forward[1] > 0.0f);
 
+	cam.pitch_min = THIRD_PITCH_MIN;
+	cam.pitch_max = THIRD_PITCH_MAX;
 	camera_mouse(&cam, 0.0f, 1e6f);
-	check(cam.pitch >= -PITCH_LIMIT - 1e-6f && cam.pitch <= PITCH_LIMIT + 1e-6f);
+	check(fabsf(cam.pitch - THIRD_PITCH_MIN) < 1e-5f);
+	camera_mouse(&cam, 0.0f, -1e6f);
+	check(fabsf(cam.pitch - THIRD_PITCH_MAX) < 1e-5f);
+}
 
-	{
-		struct input in = { 0 };
-		vec3 start;
+static void test_player_land(void)
+{
+	struct level lvl;
+	struct input in = { 0 };
+	struct player p;
 
-		glm_vec3_copy(cam.pos, start);
-		in.keys[KEY_W] = true;
-		camera_move(&cam, &in, 1.0f);
-		check(glm_vec3_distance(cam.pos, start) > 0.1f);
-	}
+	level_init(&lvl);
+	level_add_box(&lvl, (vec3){ -10.0f, -1.0f, -10.0f }, (vec3){ 10.0f, 0.0f, 10.0f });
+	player_init(&p, (vec3){ 0.0f, 3.0f, 0.0f });
+
+	for (int i = 0; i < 180; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+
+	check(p.grounded);
+	check(fabsf(p.pos[1]) < 1e-4f);
+	check(fabsf(p.vel[1]) < 1e-4f);
+}
+
+static void test_player_jump(void)
+{
+	struct level lvl;
+	struct input in = { 0 };
+	struct player p;
+
+	level_init(&lvl);
+	level_add_box(&lvl, (vec3){ -10.0f, -1.0f, -10.0f }, (vec3){ 10.0f, 0.0f, 10.0f });
+	player_init(&p, (vec3){ 0.0f, 0.0f, 0.0f });
+
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.grounded);
+
+	player_update(&p, &lvl, &in, true, 0.0f, (float)FIXED_DT);
+	check(p.vel[1] > 0.0f);
+	check(!p.grounded);
+
+	for (int i = 0; i < 5; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.pos[1] > 0.1f);
+}
+
+static void test_player_wall(void)
+{
+	struct level lvl;
+	struct input in = { 0 };
+	struct player p;
+
+	level_init(&lvl);
+	level_add_box(&lvl, (vec3){ -10.0f, -1.0f, -10.0f }, (vec3){ 10.0f, 0.0f, 10.0f });
+	level_add_box(&lvl, (vec3){ 2.0f, 0.0f, -10.0f }, (vec3){ 4.0f, 2.0f, 10.0f });
+	player_init(&p, (vec3){ 0.0f, 0.0f, 0.0f });
+	in.keys[KEY_D] = true;
+
+	for (int i = 0; i < 180; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+
+	check(fabsf(p.pos[0] - (2.0f - PLAYER_RADIUS)) < 0.01f);
+	check(fabsf(p.vel[0]) < 0.1f);
 }
 
 int main(void)
@@ -96,6 +151,9 @@ int main(void)
 	test_rng();
 	test_input();
 	test_camera();
+	test_player_land();
+	test_player_jump();
+	test_player_wall();
 
 	if (failures) {
 		fprintf(stderr, "%d check(s) failed\n", failures);

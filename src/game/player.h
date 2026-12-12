@@ -1,0 +1,25 @@
+#ifndef PLAYER_H
+#define PLAYER_H
+
+#include <stdbool.h>
+
+#include <cglm/cglm.h>
+
+#include "core/input.h"
+#include "game/level.h"
+
+struct player {
+	vec3 pos;    /* feet */
+	vec3 vel;
+	float radius;
+	float height;
+	bool grounded;
+	float coyote;
+	float jump_buffer;
+};
+
+void player_init(struct player *p, vec3 pos);
+void player_update(struct player *p, const struct level *lvl,
+		   const struct input *in, bool jump, float cam_yaw, float dt);
+
+#endif

@@ -4,6 +4,8 @@
 #include <stdbool.h>
 
 #include "core/input.h"
+#include "game/level.h"
+#include "game/player.h"
 #include "gfx/camera.h"
 #include "gfx/debug_text.h"
 #include "gfx/renderer.h"
@@ -15,6 +17,9 @@ struct app {
 	struct camera camera;
 	struct renderer renderer;
 	struct debug_text text;
+	struct level level;
+	struct player player;
+	vec3 cam_target;
 	bool headless;
 	double sim_time;
 	double accum;

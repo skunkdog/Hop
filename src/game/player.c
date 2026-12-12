@@ -1,0 +1,116 @@
+#include <math.h>
+
+#include "config.h"
+#include "core/input.h"
+#include "game/level.h"
+#include "game/player.h"
+
+void player_init(struct player *p, vec3 pos)
+{
+	glm_vec3_copy(pos, p->pos);
+	glm_vec3_zero(p->vel);
+	p->radius = PLAYER_RADIUS;
+	p->height = PLAYER_HEIGHT;
+	p->grounded = false;
+	p->coyote = 0.0f;
+	p->jump_buffer = 0.0f;
+}
+
+static void bounds(const struct player *p, vec3 min, vec3 max)
+{
+	min[0] = p->pos[0] - p->radius;
+	min[1] = p->pos[1];
+	min[2] = p->pos[2] - p->radius;
+	max[0] = p->pos[0] + p->radius;
+	max[1] = p->pos[1] + p->height;
+	max[2] = p->pos[2] + p->radius;
+}
+
+static bool overlaps(const struct box *b, vec3 min, vec3 max)
+{
+	return min[0] < b->max[0] && max[0] > b->min[0] &&
+	       min[1] < b->max[1] && max[1] > b->min[1] &&
+	       min[2] < b->max[2] && max[2] > b->min[2];
+}
+
+static void resolve_axis(struct player *p, const struct level *lvl, int axis)
+{
+	vec3 min, max;
+
+	for (int i = 0; i < lvl->count; i++) {
+		const struct box *b = &lvl->boxes[i];
+
+		bounds(p, min, max);
+		if (!overlaps(b, min, max))
+			continue;
+
+		if (axis == 1) {
+			if (p->vel[1] > 0.0f) {
+				p->pos[1] = b->min[1] - p->height;
+			} else {
+				p->pos[1] = b->max[1];
+				p->grounded = true;
+			}
+		} else if (p->vel[axis] > 0.0f) {
+			p->pos[axis] = b->min[axis] - p->radius;
+		} else if (p->vel[axis] < 0.0f) {
+			p->pos[axis] = b->max[axis] + p->radius;
+		} else {
+			continue;
+		}
+		p->vel[axis] = 0.0f;
+	}
+}
+
+void player_update(struct player *p, const struct level *lvl,
+		   const struct input *in, bool jump, float cam_yaw, float dt)
+{
+	vec3 wish = { 0.0f, 0.0f, 0.0f };
+	vec3 forward = { -sinf(cam_yaw), 0.0f, -cosf(cam_yaw) };
+	vec3 right = { cosf(cam_yaw), 0.0f, -sinf(cam_yaw) };
+	float fwd = (float)input_down(in, KEY_W) - (float)input_down(in, KEY_S);
+	float side = (float)input_down(in, KEY_D) - (float)input_down(in, KEY_A);
+	float max_speed = input_down(in, KEY_LEFT_SHIFT) ? SPRINT_SPEED : RUN_SPEED;
+	float accel;
+	float k;
+
+	wish[0] = forward[0] * fwd + right[0] * side;
+	wish[2] = forward[2] * fwd + right[2] * side;
+	if (glm_vec3_norm2(wish) > 1e-6f)
+		glm_vec3_normalize(wish);
+
+	if (jump)
+		p->jump_buffer = JUMP_BUFFER;
+	else if (p->jump_buffer > 0.0f)
+		p->jump_buffer -= dt;
+
+	if (p->coyote > 0.0f)
+		p->coyote -= dt;
+
+	if (p->jump_buffer > 0.0f && (p->grounded || p->coyote > 0.0f)) {
+		p->vel[1] = JUMP_SPEED;
+		p->grounded = false;
+		p->coyote = 0.0f;
+		p->jump_buffer = 0.0f;
+	}
+
+	accel = p->grounded ? GROUND_ACCEL : AIR_ACCEL;
+	k = 1.0f - expf(-accel * dt);
+	p->vel[0] += (wish[0] * max_speed - p->vel[0]) * k;
+	p->vel[2] += (wish[2] * max_speed - p->vel[2]) * k;
+
+	p->grounded = false;
+	p->vel[1] -= GRAVITY * dt;
+	if (p->vel[1] < TERMINAL_VEL)
+		p->vel[1] = TERMINAL_VEL;
+
+	p->pos[0] += p->vel[0] * dt;
+	resolve_axis(p, lvl, 0);
+	p->pos[2] += p->vel[2] * dt;
+	resolve_axis(p, lvl, 2);
+	p->pos[1] += p->vel[1] * dt;
+	resolve_axis(p, lvl, 1);
+
+	if (p->grounded)
+		p->coyote = COYOTE_TIME;
+}

@@ -24,7 +24,7 @@ Unit tests:
 ## Controls
 
     W A S D       move
-    Space / Ctrl  up / down
+    Space         jump
     Shift         sprint
     Mouse         look
     Tab           release / capture cursor
@@ -32,10 +32,10 @@ Unit tests:
 
 ## Layout
 
-    src/core      logging, timing, input state, RNG
+    src/core      logging, timing, input state, RNG, file loading
     src/gfx       shaders, meshes, textures, camera, renderer, text
     src/platform  GLFW window and event wiring
-    src/game      gameplay (fixed 60 Hz simulation)
+    src/game      player physics, box collision, level data (fixed 60 Hz sim)
 
 Coordinates are Y-up, right-handed, one unit per meter. Levels are plain-text
 files under `assets/levels`.

@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 
 #include "app.h"
@@ -5,23 +6,79 @@
 #include "core/log.h"
 #include "core/time.h"
 
-static void app_update(struct app *a, float dt)
+static void camera_follow(struct app *a, float dt)
 {
-	camera_move(&a->camera, &a->input, dt);
+	vec3 target;
+	vec3 back;
+	float k = 1.0f - expf(-CAM_SMOOTH * dt);
+
+	target[0] = a->player.pos[0];
+	target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT;
+	target[2] = a->player.pos[2];
+
+	for (int i = 0; i < 3; i++)
+		a->cam_target[i] += (target[i] - a->cam_target[i]) * k;
+
+	glm_vec3_scale(a->camera.forward, CAM_DISTANCE, back);
+	glm_vec3_sub(a->cam_target, back, a->camera.pos);
+}
+
+static void app_update(struct app *a, float dt, bool jump)
+{
+	player_update(&a->player, &a->level, &a->input, jump, a->camera.yaw, dt);
+	camera_follow(a, dt);
 	a->sim_time += dt;
+}
+
+static void app_draw_level(struct app *a)
+{
+	for (int i = 0; i < a->level.count; i++) {
+		const struct box *b = &a->level.boxes[i];
+		vec3 center, half, tint;
+
+		for (int k = 0; k < 3; k++) {
+			center[k] = (b->min[k] + b->max[k]) * 0.5f;
+			half[k] = (b->max[k] - b->min[k]) * 0.5f;
+		}
+
+		if (i == 0) {
+			tint[0] = 0.55f;
+			tint[1] = 0.8f;
+			tint[2] = 0.55f;
+		} else {
+			tint[0] = 0.85f;
+			tint[1] = 0.75f;
+			tint[2] = 0.55f;
+		}
+		renderer_box(&a->renderer, center, half, tint);
+	}
 }
 
 static void app_draw(struct app *a)
 {
-	vec3 pos;
+	vec3 center, half, tint;
 
-	renderer_draw(&a->renderer, &a->camera, a->sim_time);
+	renderer_begin(&a->renderer, &a->camera);
+	app_draw_level(a);
 
-	glm_vec3_copy(a->camera.pos, pos);
+	center[0] = a->player.pos[0];
+	center[1] = a->player.pos[1] + a->player.height * 0.5f;
+	center[2] = a->player.pos[2];
+	half[0] = a->player.radius;
+	half[1] = a->player.height * 0.5f;
+	half[2] = a->player.radius;
+	tint[0] = 1.0f;
+	tint[1] = 0.45f;
+	tint[2] = 0.2f;
+	renderer_box(&a->renderer, center, half, tint);
+
 	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
 	debug_text_add(&a->text, 10.0f, 10.0f, 2.0f, "%.0f fps  frame %ld", a->fps, a->frame);
-	debug_text_add(&a->text, 10.0f, 34.0f, 2.0f, "pos %.1f %.1f %.1f", pos[0], pos[1], pos[2]);
-	debug_text_add(&a->text, 10.0f, 58.0f, 2.0f, "wasd move  space/ctrl up/down  shift sprint");
+	debug_text_add(&a->text, 10.0f, 34.0f, 2.0f, "pos %.1f %.1f %.1f  vel %.1f %.1f %.1f %s",
+		       a->player.pos[0], a->player.pos[1], a->player.pos[2],
+		       a->player.vel[0], a->player.vel[1], a->player.vel[2],
+		       a->player.grounded ? "ground" : "air");
+	debug_text_add(&a->text, 10.0f, 58.0f, 2.0f, "wasd move  space jump  shift sprint");
 	debug_text_add(&a->text, 10.0f, 82.0f, 2.0f, "tab release cursor  esc quit");
 	debug_text_end(&a->text);
 }
@@ -31,16 +88,28 @@ int app_init(struct app *a, bool headless)
 	memset(a, 0, sizeof(*a));
 	a->headless = headless;
 
+	level_init_test(&a->level);
+	player_init(&a->player, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z });
+
+	camera_init(&a->camera, (vec3){ SPAWN_X, SPAWN_Y + CAM_TARGET_HEIGHT, SPAWN_Z + CAM_DISTANCE },
+		    16.0f / 9.0f);
+	a->camera.pitch = -0.18f;
+	a->camera.pitch_min = THIRD_PITCH_MIN;
+	a->camera.pitch_max = THIRD_PITCH_MAX;
+	camera_update(&a->camera);
+
+	a->cam_target[0] = a->player.pos[0];
+	a->cam_target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT;
+	a->cam_target[2] = a->player.pos[2];
+
 	if (headless) {
-		camera_init(&a->camera, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, 16.0f / 9.0f);
 		log_info("headless mode");
 		return 0;
 	}
 
 	if (!window_init(&a->window, &a->input, WINDOW_WIDTH, WINDOW_HEIGHT))
 		return -1;
-	camera_init(&a->camera, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z },
-		    (float)a->window.fb_width / (float)a->window.fb_height);
+	a->camera.aspect = (float)a->window.fb_width / (float)a->window.fb_height;
 	if (!renderer_init(&a->renderer, a->window.fb_width, a->window.fb_height))
 		return -1;
 	if (!debug_text_init(&a->text))
@@ -51,7 +120,7 @@ int app_init(struct app *a, bool headless)
 static void app_run_headless(struct app *a, long max_frames)
 {
 	while (!max_frames || a->frame < max_frames) {
-		app_update(a, (float)FIXED_DT);
+		app_update(a, (float)FIXED_DT, false);
 		a->frame++;
 	}
 	log_info("headless: %ld frames, %.3f s simulated", a->frame, a->sim_time);
@@ -63,6 +132,7 @@ static void app_run_window(struct app *a, long max_frames)
 
 	a->fps = 60.0f;
 	while (window_open(&a->window)) {
+		bool jump;
 		double now, dt;
 
 		window_poll(&a->window);
@@ -80,10 +150,11 @@ static void app_run_window(struct app *a, long max_frames)
 		if (dt > 1e-6)
 			a->fps = a->fps * 0.9f + (float)(1.0 / dt) * 0.1f;
 		camera_mouse(&a->camera, a->input.mouse_dx, a->input.mouse_dy);
+		jump = input_pressed(&a->input, KEY_SPACE);
 
 		a->accum += dt;
 		for (int step = 0; step < MAX_STEPS && a->accum >= FIXED_DT; step++) {
-			app_update(a, (float)FIXED_DT);
+			app_update(a, (float)FIXED_DT, jump);
 			a->accum -= FIXED_DT;
 		}
 

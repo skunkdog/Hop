@@ -7,6 +7,8 @@ void camera_init(struct camera *cam, vec3 pos, float aspect)
 {
 	cam->yaw = 0.0f;
 	cam->pitch = 0.0f;
+	cam->pitch_min = -PITCH_LIMIT;
+	cam->pitch_max = PITCH_LIMIT;
 	cam->fov = glm_rad(CAMERA_FOV);
 	cam->aspect = aspect;
 	glm_vec3_copy(pos, cam->pos);
@@ -38,37 +40,11 @@ void camera_mouse(struct camera *cam, float dx, float dy)
 {
 	cam->yaw -= dx * MOUSE_SENS;
 	cam->pitch -= dy * MOUSE_SENS;
-	if (cam->pitch > PITCH_LIMIT)
-		cam->pitch = PITCH_LIMIT;
-	if (cam->pitch < -PITCH_LIMIT)
-		cam->pitch = -PITCH_LIMIT;
+	if (cam->pitch > cam->pitch_max)
+		cam->pitch = cam->pitch_max;
+	if (cam->pitch < cam->pitch_min)
+		cam->pitch = cam->pitch_min;
 	camera_update(cam);
-}
-
-void camera_move(struct camera *cam, const struct input *in, float dt)
-{
-	vec3 move = { 0.0f, 0.0f, 0.0f };
-	vec3 step;
-	float speed = input_down(in, KEY_LEFT_SHIFT) ? SPRINT_SPEED : MOVE_SPEED;
-
-	if (input_down(in, KEY_W))
-		glm_vec3_add(move, cam->forward, move);
-	if (input_down(in, KEY_S))
-		glm_vec3_sub(move, cam->forward, move);
-	if (input_down(in, KEY_D))
-		glm_vec3_add(move, cam->right, move);
-	if (input_down(in, KEY_A))
-		glm_vec3_sub(move, cam->right, move);
-	if (input_down(in, KEY_SPACE))
-		move[1] += 1.0f;
-	if (input_down(in, KEY_LEFT_CONTROL))
-		move[1] -= 1.0f;
-
-	if (glm_vec3_norm2(move) > 1e-6f) {
-		glm_vec3_normalize(move);
-		glm_vec3_scale(move, speed * dt, step);
-		glm_vec3_add(cam->pos, step, cam->pos);
-	}
 }
 
 void camera_view(const struct camera *cam, mat4 out)
