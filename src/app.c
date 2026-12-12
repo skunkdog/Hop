@@ -13,7 +13,7 @@ static void camera_follow(struct app *a, float dt)
 	float k = 1.0f - expf(-CAM_SMOOTH * dt);
 
 	target[0] = a->player.pos[0];
-	target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT;
+	target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT + a->cam_lean;
 	target[2] = a->player.pos[2];
 
 	for (int i = 0; i < 3; i++)
@@ -27,6 +27,21 @@ static void app_update(struct app *a, float dt, bool jump)
 {
 	float speed;
 	player_update(&a->player, &a->level, &a->input, jump, a->camera.yaw, dt);
+
+	// Camera lean: tilt based on movement direction when grounded
+	float speed_horiz = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
+	if (a->player.grounded && speed_horiz > 0.3f) {
+		// Tilt camera in direction of movement
+		float vel_yaw = atan2f(a->player.vel[0], a->player.vel[2]);
+		float target = vel_yaw * 0.05f;  // ~±3 degrees max
+		float k = 1.0f - expf(-6.0f * dt);
+		a->cam_lean += (target - a->cam_lean) * k;
+	} else {
+		// Return to neutral when not moving or in air
+		float k = 1.0f - expf(-4.0f * dt);
+		a->cam_lean += (0.0f - a->cam_lean) * k;
+	}
+
 	camera_follow(a, dt);
 	speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 	if (speed > 0.2f)

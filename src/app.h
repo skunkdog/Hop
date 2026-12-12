@@ -34,6 +34,7 @@ struct app {
 	double accum;
 	long frame;
 	float fps;
+	float cam_lean;
 };
 
 int app_init(struct app *a, bool headless);
