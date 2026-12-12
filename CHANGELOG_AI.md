@@ -9,3 +9,4 @@
 - Fixed inverted sprint controls so Shift sprints (drains stamina) and default movement is normal run speed, with tuned stamina regen/drain and a HUD sprint indicator; also made the stub model loader return false so the fallback player box stays visible and added fall-respawn for playability.
 - Added a handcrafted 10-platform starter course (start steps, gap, side branch, climb, golden goal) so the game has a playable map and tinted the goal platform for clarity.
 - Tightened coyote jumps (shorter coyote window and no sustain boost on coyote takeoff) so late ledge jumps feel less floaty/overpowered.
+- Replaced the stub model loader with a minimal cgltf-based static GLB loader (meshes/textures/bounds) so the bundled player model can render instead of always falling back to the box.

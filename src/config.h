@@ -26,7 +26,7 @@
 #define SPRINT_SPEED  12.0f
 #define GROUND_ACCEL  16.0f
 #define AIR_ACCEL     3.5f
-#define COYOTE_TIME   0.08f
+#define COYOTE_TIME   0.06f
 #define JUMP_BUFFER   0.1f
 #define JUMP_SUSTAIN_TIME 0.15f
 #define JUMP_SUSTAIN_IMPULSE 1.2f
