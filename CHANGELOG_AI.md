@@ -5,3 +5,4 @@
 - Added a real handcrafted 10-platform starter course (with golden goal and fall-respawn) and wired jump-cut control (release Space to shorten jumps) while removing dangling model refs so the build/tests pass cleanly.
 - Added jump sustain mechanic: holding Space briefly after jump start gives a small upward impulse, giving players finer control over jump apex and making jumps feel crisper and more responsive.
 - Added a zip file with original models to assets/player-models.zip
+- Fixed infinite-ascent jump bug by making jump sustain a one-time impulse (no per-frame reapply) and restricting jump-cut to upward motion only; also reset sustain on jump start and exposed cut multiplier in config.h.

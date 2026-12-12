@@ -97,22 +97,28 @@ void player_update(struct player *p, const struct level *lvl,
 		p->grounded = false;
 		p->coyote = 0.0f;
 		p->jump_buffer = 0.0f;
+		p->jump_sustain = 0.0f;
 		p->jumping = true;
 	}
 
-	// Variable jump height: releasing Space early shortens the jump
-	if (p->jumping && !input_down(in, KEY_SPACE)) {
-		p->vel[1] = JUMP_SPEED * 0.5f;
+	// Variable jump height: releasing Space while rising shortens the jump.
+	if (p->jumping && !input_down(in, KEY_SPACE) && p->vel[1] > 0.0f) {
+		float cut = JUMP_SPEED * JUMP_CUT_MULT;
+		if (p->vel[1] > cut)
+			p->vel[1] = cut;
 	}
 
-	// Jump sustain: holding Space briefly after jump start gives a small boost
+	// Jump sustain: holding Space briefly after jump start gives one small boost.
 	if (p->jumping && input_down(in, KEY_SPACE)) {
-		p->jump_sustain += dt;
-		if (p->jump_sustain >= JUMP_SUSTAIN_TIME) {
-			p->vel[1] += JUMP_SUSTAIN_IMPULSE;
-			p->jump_sustain = JUMP_SUSTAIN_TIME;
+		if (p->jump_sustain < JUMP_SUSTAIN_TIME) {
+			p->jump_sustain += dt;
+			if (p->jump_sustain >= JUMP_SUSTAIN_TIME) {
+				p->jump_sustain = JUMP_SUSTAIN_TIME;
+				p->vel[1] += JUMP_SUSTAIN_IMPULSE;
+			}
 		}
-	} else {
+		/* After the sustain window elapses, do nothing (prevents repeated boosts). */
+	} else if (!input_down(in, KEY_SPACE)) {
 		p->jump_sustain = 0.0f;
 	}
 

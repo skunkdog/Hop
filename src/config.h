@@ -21,6 +21,7 @@
 #define GRAVITY       26.0f
 #define TERMINAL_VEL  (-40.0f)
 #define JUMP_SPEED    8.5f
+#define JUMP_CUT_MULT 0.5f
 #define RUN_SPEED     7.5f
 #define SPRINT_SPEED  12.0f
 #define GROUND_ACCEL  16.0f
