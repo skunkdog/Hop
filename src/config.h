@@ -30,6 +30,7 @@
 #define JUMP_BUFFER   0.1f
 #define JUMP_SUSTAIN_TIME 0.15f
 #define JUMP_SUSTAIN_IMPULSE 1.2f
+#define AIR_DAMP 6.0f
 #define SLIDE_MAX_ANGLE 0.7f
 #define SLIDE_FRICTION 0.1f
 #define SLIDE_GRAVITY_SCALE 0.3f
@@ -54,7 +55,8 @@
 #define PLAYER_MODEL_ROT_Z 0.0f
 
 #define STAMINA_MAX 1.0f
-#define STAMINA_DRAIN_RATE 3.0f
-#define STAMINA_REGEN_RATE 2.0f
+#define STAMINA_DRAIN_RATE 0.55f
+#define STAMINA_REGEN_RATE 0.75f
+#define STAMINA_IDLE_REGEN_MULT 1.5f
 
 #endif

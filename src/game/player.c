@@ -75,7 +75,9 @@ void player_update(struct player *p, const struct level *lvl,
 	vec3 right = { cosf(cam_yaw), 0.0f, -sinf(cam_yaw) };
 	float fwd = (float)input_down(in, KEY_W) - (float)input_down(in, KEY_S);
 	float side = (float)input_down(in, KEY_D) - (float)input_down(in, KEY_A);
-	float max_speed = RUN_SPEED + (SPRINT_SPEED - RUN_SPEED) * (p->stamina / STAMINA_MAX);
+	bool moving = (fwd != 0.0f || side != 0.0f);
+	bool sprinting = moving && input_down(in, KEY_LEFT_SHIFT) && p->stamina > 0.0f;
+	float max_speed = sprinting ? SPRINT_SPEED : RUN_SPEED;
 	float accel;
 	float k;
 
@@ -122,14 +124,20 @@ void player_update(struct player *p, const struct level *lvl,
 		p->jump_sustain = 0.0f;
 	}
 
-	// Stamina: drain when sprinting on ground, regen otherwise
-	if (input_down(in, KEY_LEFT_SHIFT) && p->grounded) {
+	/* Stamina: drain only while sprinting on the ground, regen otherwise. */
+	if (sprinting && p->grounded) {
 		p->stamina -= STAMINA_DRAIN_RATE * dt;
-		if (p->stamina < 0.0f) p->stamina = 0.0f;
+		if (p->stamina < 0.0f)
+			p->stamina = 0.0f;
 	} else {
-		p->stamina += STAMINA_REGEN_RATE * dt;
-		if (p->stamina > STAMINA_MAX) p->stamina = STAMINA_MAX;
+		float regen = STAMINA_REGEN_RATE;
+		if (!moving)
+			regen *= STAMINA_IDLE_REGEN_MULT;
+		p->stamina += regen * dt;
+		if (p->stamina > STAMINA_MAX)
+			p->stamina = STAMINA_MAX;
 	}
+
 	accel = p->grounded ? GROUND_ACCEL : AIR_ACCEL;
 	k = 1.0f - expf(-accel * dt);
 	p->vel[0] += (wish[0] * max_speed - p->vel[0]) * k;
@@ -147,14 +155,13 @@ void player_update(struct player *p, const struct level *lvl,
 	p->pos[1] += p->vel[1] * dt;
 	resolve_axis(p, lvl, 1);
 
-// Air damping: gradually reduce horizontal velocity when airborne
-	// with no movement input, making jump arcs more predictable.
+	/* Air damping: gradually reduce horizontal velocity when airborne
+	 * with no movement input, making jump arcs more predictable. */
 	if (!p->grounded
 	    && !input_down(in, KEY_W) && !input_down(in, KEY_S)
 	    && !input_down(in, KEY_A) && !input_down(in, KEY_D)) {
-		float air_damp = 6.0f;
 		if (p->vel[0] != 0.0f || p->vel[2] != 0.0f) {
-			float damp = 1.0f - expf(-air_damp * dt);
+			float damp = 1.0f - expf(-AIR_DAMP * dt);
 			p->vel[0] *= 1.0f - damp;
 			p->vel[2] *= 1.0f - damp;
 		}

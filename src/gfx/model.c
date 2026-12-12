@@ -7,13 +7,14 @@
 
 bool model_load(model_t *m, const char *path)
 {
+	/*
+	 * Stub loader: real GLB loading/animation is not implemented yet.
+	 * Return false so the game uses the visible fallback capsule/box.
+	 */
 	(void)path;
 	if (!m) return false;
 	memset(m, 0, sizeof(*m));
-	m->height = 1.8f;
-	m->scale = 1.0f;
-	/* Stub: don't actually load a GLB, just pretend it loaded */
-	return true;
+	return false;
 }
 
 void model_free(model_t *m)

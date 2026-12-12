@@ -119,9 +119,16 @@ static void app_draw(struct app *a)
 		       a->player.pos[0], a->player.pos[1], a->player.pos[2],
 		       a->player.vel[0], a->player.vel[1], a->player.vel[2],
 		       a->player.grounded ? "ground" : "air");
-	debug_text_add(&a->text, 10.0f, 58.0f, 2.0f, "wasd move  space jump  shift sprint");
-	debug_text_add(&a->text, 10.0f, 82.0f, 2.0f, "stamina: %.2f", a->player.stamina / STAMINA_MAX);
-	debug_text_add(&a->text, 10.0f, 106.0f, 2.0f, "tab release cursor  esc quit");
+	{
+		bool moving = input_down(&a->input, KEY_W) || input_down(&a->input, KEY_A) ||
+			      input_down(&a->input, KEY_S) || input_down(&a->input, KEY_D);
+		bool sprinting = moving && input_down(&a->input, KEY_LEFT_SHIFT) && a->player.stamina > 0.0f;
+		debug_text_add(&a->text, 10.0f, 58.0f, 2.0f, "wasd move  space jump  shift sprint");
+		debug_text_add(&a->text, 10.0f, 82.0f, 2.0f, "stamina: %3.0f%% %s",
+			       (a->player.stamina / STAMINA_MAX) * 100.0f,
+			       sprinting ? "[SPRINT]" : "");
+		debug_text_add(&a->text, 10.0f, 106.0f, 2.0f, "tab release cursor  esc quit");
+	}
 	debug_text_end(&a->text);
 }
 
