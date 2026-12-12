@@ -95,11 +95,13 @@ void player_update(struct player *p, const struct level *lvl,
 		p->coyote -= dt;
 
 	if (p->jump_buffer > 0.0f && (p->grounded || p->coyote > 0.0f)) {
+		bool coyote_jump = !p->grounded;
 		p->vel[1] = JUMP_SPEED;
 		p->grounded = false;
 		p->coyote = 0.0f;
 		p->jump_buffer = 0.0f;
-		p->jump_sustain = 0.0f;
+		/* Coyote jumps skip sustain boost so late ledge jumps feel controlled. */
+		p->jump_sustain = coyote_jump ? JUMP_SUSTAIN_TIME : 0.0f;
 		p->jumping = true;
 	}
 
