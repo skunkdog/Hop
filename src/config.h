@@ -11,6 +11,8 @@
 #define CAMERA_FOV   60.0f
 #define CAMERA_NEAR  0.05f
 #define CAMERA_FAR   200.0f
+#define SPRINT_FOV_KICK 4.0f
+#define FOV_LERP_SPEED 8.0f
 #define MOUSE_SENS   0.0025f
 #define PITCH_LIMIT  1.55f
 #define THIRD_PITCH_MIN (-1.45f)

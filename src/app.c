@@ -66,6 +66,14 @@ static void app_update(struct app *a, float dt, bool jump)
 	}
 
 	camera_follow(a, dt);
+	{
+		bool moving = input_down(&a->input, KEY_W) || input_down(&a->input, KEY_A) ||
+			      input_down(&a->input, KEY_S) || input_down(&a->input, KEY_D);
+		bool sprinting = moving && input_down(&a->input, KEY_LEFT_SHIFT) && a->player.stamina > 0.0f && a->player.grounded;
+		float target_fov = CAMERA_FOV + (sprinting ? SPRINT_FOV_KICK : 0.0f);
+		float k = 1.0f - expf(-FOV_LERP_SPEED * dt);
+		a->camera.fov += (target_fov - a->camera.fov) * k;
+	}
 	speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 	if (speed > 0.2f)
 		a->player_facing = atan2f(a->player.vel[0], a->player.vel[2]);

@@ -12,3 +12,4 @@
 - Replaced the stub model loader with a minimal cgltf-based static GLB loader (meshes/textures/bounds) so the bundled player model can render instead of always falling back to the box.
 - Normalized loaded GLB model bounds (auto-center XZ/ground Y) and reset model Y offset so the player model sits on the ground at the correct scale.
 - Added goal detection on the golden platform with a HUD completion message (and respawn reset) to give the course a clear objective.
+- Added a smooth sprint FOV kick (tunable) to give sprinting more speed feel without changing movement physics.
