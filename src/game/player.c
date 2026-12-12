@@ -16,6 +16,8 @@ void player_init(struct player *p, vec3 pos)
 	p->jump_buffer = 0.0f;
 	p->jump_sustain = 0.0f;
 	p->jumping = false;
+	p->is_sliding = false;
+	glm_vec3_zero(p->slide_normal);
 }
 
 static void bounds(const struct player *p, vec3 min, vec3 max)
@@ -129,6 +131,19 @@ void player_update(struct player *p, const struct level *lvl,
 	resolve_axis(p, lvl, 2);
 	p->pos[1] += p->vel[1] * dt;
 	resolve_axis(p, lvl, 1);
+
+// Air damping: gradually reduce horizontal velocity when airborne
+	// with no movement input, making jump arcs more predictable.
+	if (!p->grounded
+	    && !input_down(in, KEY_W) && !input_down(in, KEY_S)
+	    && !input_down(in, KEY_A) && !input_down(in, KEY_D)) {
+		float air_damp = 6.0f;
+		if (p->vel[0] != 0.0f || p->vel[2] != 0.0f) {
+			float damp = 1.0f - expf(-air_damp * dt);
+			p->vel[0] *= 1.0f - damp;
+			p->vel[2] *= 1.0f - damp;
+		}
+	}
 
 	if (p->grounded) {
 		p->coyote = COYOTE_TIME;

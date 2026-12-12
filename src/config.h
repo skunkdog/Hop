@@ -29,6 +29,9 @@
 #define JUMP_BUFFER   0.1f
 #define JUMP_SUSTAIN_TIME 0.15f
 #define JUMP_SUSTAIN_IMPULSE 1.2f
+#define SLIDE_MAX_ANGLE 0.7f
+#define SLIDE_FRICTION 0.1f
+#define SLIDE_GRAVITY_SCALE 0.3f
 
 #define CAM_DISTANCE      5.5f
 #define CAM_TARGET_HEIGHT 1.5f

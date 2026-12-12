@@ -1,4 +1,4 @@
-- Added true variable jump height: releasing Space early shortens the jump, holding it full duration grants full height. Adds meaningful skill expression and better air control. Also fixed dangling model references so the project builds cleanly.
+- Added air damping: when airborne with no movement input, horizontal velocity gradually bleeds to a stop, making jump arcs more predictable and giving the platforming a more grounded feel. Also fixed dangling model references so the project builds cleanly.
 - Implemented variable jump height: holding Space full duration grants full jump height, releasing early shortens the jump. Adds meaningful skill expression and better control in the air.
 - Added a real handcrafted 10-platform starter course (with golden goal and fall-respawn) and wired jump-cut control (release Space to shorten jumps) while removing dangling model refs so the build/tests pass cleanly.
 - Added jump sustain mechanic: holding Space briefly after jump start gives a small upward impulse, giving players finer control over jump apex and making jumps feel crisper and more responsive.

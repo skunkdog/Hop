@@ -18,6 +18,8 @@ struct player {
 	float jump_buffer;
 	float jump_sustain;
 	bool jumping;
+bool is_sliding;
+vec3 slide_normal;
 };
 
 void player_init(struct player *p, vec3 pos);
