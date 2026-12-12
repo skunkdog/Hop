@@ -14,6 +14,7 @@ void player_init(struct player *p, vec3 pos)
 	p->grounded = false;
 	p->coyote = 0.0f;
 	p->jump_buffer = 0.0f;
+	p->jump_sustain = 0.0f;
 	p->jumping = false;
 }
 
@@ -99,6 +100,17 @@ void player_update(struct player *p, const struct level *lvl,
 	// Variable jump height: releasing Space early shortens the jump
 	if (p->jumping && !input_down(in, KEY_SPACE)) {
 		p->vel[1] = JUMP_SPEED * 0.5f;
+	}
+
+	// Jump sustain: holding Space briefly after jump start gives a small boost
+	if (p->jumping && input_down(in, KEY_SPACE)) {
+		p->jump_sustain += dt;
+		if (p->jump_sustain >= JUMP_SUSTAIN_TIME) {
+			p->vel[1] += JUMP_SUSTAIN_IMPULSE;
+			p->jump_sustain = JUMP_SUSTAIN_TIME;
+		}
+	} else {
+		p->jump_sustain = 0.0f;
 	}
 
 	accel = p->grounded ? GROUND_ACCEL : AIR_ACCEL;

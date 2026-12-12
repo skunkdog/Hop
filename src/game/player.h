@@ -16,6 +16,7 @@ struct player {
 	bool grounded;
 	float coyote;
 	float jump_buffer;
+	float jump_sustain;
 	bool jumping;
 };
 
