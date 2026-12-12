@@ -35,6 +35,20 @@ static void app_update(struct app *a, float dt, bool jump)
 		a->cam_target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT;
 		a->cam_target[2] = a->player.pos[2];
 		a->cam_lean = 0.0f;
+		a->goal_reached = false;
+	}
+
+	/* Goal detection: last platform is the golden goal. */
+	if (!a->goal_reached && a->level.count > 0) {
+		const struct box *g = &a->level.boxes[a->level.count - 1];
+		if (a->player.grounded &&
+		    a->player.pos[0] >= g->min[0] && a->player.pos[0] <= g->max[0] &&
+		    a->player.pos[2] >= g->min[2] && a->player.pos[2] <= g->max[2] &&
+		    a->player.pos[1] >= g->max[1] - 0.05f &&
+		    a->player.pos[1] <= g->max[1] + 1.0f) {
+			a->goal_reached = true;
+			log_info("goal reached at t=%.2f", a->sim_time);
+		}
 	}
 
 	// Camera lean: tilt based on movement direction when grounded
@@ -141,6 +155,8 @@ static void app_draw(struct app *a)
 			       (a->player.stamina / STAMINA_MAX) * 100.0f,
 			       sprinting ? "[SPRINT]" : "");
 		debug_text_add(&a->text, 10.0f, 106.0f, 2.0f, "tab release cursor  esc quit");
+		if (a->goal_reached)
+			debug_text_add(&a->text, 10.0f, 130.0f, 2.0f, "GOAL! You reached the golden platform.");
 	}
 	debug_text_end(&a->text);
 }

@@ -35,6 +35,7 @@ struct app {
 	long frame;
 	float fps;
 	float cam_lean;
+	bool goal_reached;
 };
 
 int app_init(struct app *a, bool headless);

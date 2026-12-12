@@ -11,3 +11,4 @@
 - Tightened coyote jumps (shorter coyote window and no sustain boost on coyote takeoff) so late ledge jumps feel less floaty/overpowered.
 - Replaced the stub model loader with a minimal cgltf-based static GLB loader (meshes/textures/bounds) so the bundled player model can render instead of always falling back to the box.
 - Normalized loaded GLB model bounds (auto-center XZ/ground Y) and reset model Y offset so the player model sits on the ground at the correct scale.
+- Added goal detection on the golden platform with a HUD completion message (and respawn reset) to give the course a clear objective.
