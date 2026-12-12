@@ -16,6 +16,7 @@ struct player {
 	bool grounded;
 	float coyote;
 	float jump_buffer;
+	bool jumping;
 };
 
 void player_init(struct player *p, vec3 pos);

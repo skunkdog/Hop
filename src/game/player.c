@@ -14,6 +14,7 @@ void player_init(struct player *p, vec3 pos)
 	p->grounded = false;
 	p->coyote = 0.0f;
 	p->jump_buffer = 0.0f;
+	p->jumping = false;
 }
 
 static void bounds(const struct player *p, vec3 min, vec3 max)
@@ -92,6 +93,12 @@ void player_update(struct player *p, const struct level *lvl,
 		p->grounded = false;
 		p->coyote = 0.0f;
 		p->jump_buffer = 0.0f;
+		p->jumping = true;
+	}
+
+	// Variable jump height: releasing Space early shortens the jump
+	if (p->jumping && !input_down(in, KEY_SPACE)) {
+		p->vel[1] = JUMP_SPEED * 0.5f;
 	}
 
 	accel = p->grounded ? GROUND_ACCEL : AIR_ACCEL;
@@ -111,6 +118,8 @@ void player_update(struct player *p, const struct level *lvl,
 	p->pos[1] += p->vel[1] * dt;
 	resolve_axis(p, lvl, 1);
 
-	if (p->grounded)
+	if (p->grounded) {
 		p->coyote = COYOTE_TIME;
+		p->jumping = false;
+	}
 }
