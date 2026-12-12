@@ -25,7 +25,6 @@ static void load_primitive(struct model *m, const cgltf_primitive *prim, mat4 wo
 	const cgltf_accessor *apos = NULL;
 	const cgltf_accessor *anrm = NULL;
 	const cgltf_accessor *auv = NULL;
-	float miny = FLT_MAX, maxy = -FLT_MAX;
 	float *verts = NULL;
 	unsigned int *idx = NULL;
 	size_t vcount, icount;
@@ -47,22 +46,22 @@ static void load_primitive(struct model *m, const cgltf_primitive *prim, mat4 wo
 
 	for (size_t i = 0; i < vcount; i++) {
 		float pos[3] = {0,0,0}, nrm[3] = {0,1,0}, uv[2] = {0,0};
+		vec4 v = {0,0,0,1}, vt;
+		vec4 n4 = {0,1,0,0}, nt;
 		cgltf_accessor_read_float(apos, i, pos, 3);
 		if (anrm) cgltf_accessor_read_float(anrm, i, nrm, 3);
 		if (auv) cgltf_accessor_read_float(auv, i, uv, 2);
-		/* transform position by node world matrix for height/placement */
-		vec4 v = {pos[0], pos[1], pos[2], 1.0f};
-		vec4 vt;
+		v[0]=pos[0]; v[1]=pos[1]; v[2]=pos[2];
 		glm_mat4_mulv(world, v, vt);
-		if (vt[1] < miny) miny = vt[1];
-		if (vt[1] > maxy) maxy = vt[1];
-		/* store local (untransformed) vertex; we'll apply world in local matrix */
-		verts[i*8+0] = pos[0];
-		verts[i*8+1] = pos[1];
-		verts[i*8+2] = pos[2];
-		verts[i*8+3] = nrm[0];
-		verts[i*8+4] = nrm[1];
-		verts[i*8+5] = nrm[2];
+		n4[0]=nrm[0]; n4[1]=nrm[1]; n4[2]=nrm[2]; n4[3]=0.0f;
+		glm_mat4_mulv(world, n4, nt);
+		/* bake world transform so drawing is predictable */
+		verts[i*8+0] = vt[0];
+		verts[i*8+1] = vt[1];
+		verts[i*8+2] = vt[2];
+		verts[i*8+3] = nt[0];
+		verts[i*8+4] = nt[1];
+		verts[i*8+5] = nt[2];
 		verts[i*8+6] = uv[0];
 		verts[i*8+7] = uv[1];
 	}
@@ -82,7 +81,7 @@ static void load_primitive(struct model *m, const cgltf_primitive *prim, mat4 wo
 
 	p = &m->prims[m->prim_count];
 	memset(p, 0, sizeof(*p));
-	glm_mat4_copy(world, p->local);
+	glm_mat4_identity(p->local);
 	glm_vec4_one(p->color);
 
 	if (!mesh_upload(&p->mesh, verts, (int)vcount, idx, (int)icount)) {
@@ -91,7 +90,6 @@ static void load_primitive(struct model *m, const cgltf_primitive *prim, mat4 wo
 	free(verts);
 	free(idx);
 
-	/* texture */
 	p->has_tex = false;
 	if (prim->material && prim->material->has_pbr_metallic_roughness) {
 		const cgltf_pbr_metallic_roughness *pbr = &prim->material->pbr_metallic_roughness;
@@ -111,11 +109,10 @@ static void load_primitive(struct model *m, const cgltf_primitive *prim, mat4 wo
 	}
 	if (!p->has_tex) {
 		texture_white(&p->tex);
-		p->has_tex = true; /* we have a white texture bound */
+		p->has_tex = true;
 	}
 
 	m->prim_count++;
-	(void)miny; (void)maxy;
 }
 
 static void process_node(struct model *m, const cgltf_node *node)
@@ -153,8 +150,9 @@ bool model_load(struct model *m, const char *path)
 	}
 
 	/* compute overall bounds from all nodes */
+	float minx=FLT_MAX,miny=FLT_MAX,minz=FLT_MAX;
+	float maxx=-FLT_MAX,maxy=-FLT_MAX,maxz=-FLT_MAX;
 	{
-		float miny = FLT_MAX, maxy = -FLT_MAX;
 		for (cgltf_size ni = 0; ni < data->nodes_count; ni++) {
 			cgltf_node *node = &data->nodes[ni];
 			if (!node->mesh) continue;
@@ -172,8 +170,12 @@ bool model_load(struct model *m, const char *path)
 					cgltf_accessor_read_float(apos, vi, pos, 3);
 					v[0]=pos[0]; v[1]=pos[1]; v[2]=pos[2];
 					glm_mat4_mulv(world, v, vt);
+					if (vt[0] < minx) minx = vt[0];
+					if (vt[0] > maxx) maxx = vt[0];
 					if (vt[1] < miny) miny = vt[1];
 					if (vt[1] > maxy) maxy = vt[1];
+					if (vt[2] < minz) minz = vt[2];
+					if (vt[2] > maxz) maxz = vt[2];
 				}
 			}
 		}
@@ -188,6 +190,17 @@ bool model_load(struct model *m, const char *path)
 		for (cgltf_size i = 0; i < data->nodes_count; i++)
 			if (data->nodes[i].parent == NULL)
 				process_node(m, &data->nodes[i]);
+	}
+
+	/* center XZ and ground Y so the model sits predictably at origin */
+	if (m->prim_count > 0 && maxy > miny) {
+		float cx = (minx + maxx) * 0.5f;
+		float cz = (minz + maxz) * 0.5f;
+		for (int i = 0; i < m->prim_count; i++) {
+			glm_mat4_identity(m->prims[i].local);
+			glm_translate(m->prims[i].local, (vec3){ -cx, -miny, -cz });
+		}
+		m->height = maxy - miny;
 	}
 
 	cgltf_free(data);

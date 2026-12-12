@@ -48,7 +48,7 @@
 #define PLAYER_MODEL "assets/models/player/model.glb"
 #define PLAYER_MODEL_SCALE 1.0f
 #define PLAYER_MODEL_YAW_OFFSET -1.57079632679f
-#define PLAYER_MODEL_Y_OFFSET -1.0f
+#define PLAYER_MODEL_Y_OFFSET 0.0f
 #define PLAYER_ANIM_SPEED 0.5f
 #define PLAYER_RUN_ANIM_SPEED 2.0f
 #define PLAYER_MODEL_ROT_X 0.0f
