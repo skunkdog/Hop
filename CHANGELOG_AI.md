@@ -15,3 +15,4 @@
 - Added a smooth sprint FOV kick (tunable) to give sprinting more speed feel without changing movement physics.
 - Added a HUD goal-distance indicator (until goal reached) so players can orient toward the golden platform on the course.
 - Added a simple projected shadow blob under the player that shrinks with height to improve jump/landing depth perception.
+- Added a manual R-key respawn (with shared respawn helper) and HUD hint so players can quickly retry the course.

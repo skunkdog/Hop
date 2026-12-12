@@ -6,6 +6,16 @@
 #include "core/log.h"
 #include "core/time.h"
 
+static void app_respawn(struct app *a)
+{
+	player_init(&a->player, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z });
+	a->cam_target[0] = a->player.pos[0];
+	a->cam_target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT;
+	a->cam_target[2] = a->player.pos[2];
+	a->cam_lean = 0.0f;
+	a->goal_reached = false;
+}
+
 static void camera_follow(struct app *a, float dt)
 {
 	vec3 target;
@@ -29,14 +39,8 @@ static void app_update(struct app *a, float dt, bool jump)
 	player_update(&a->player, &a->level, &a->input, jump, a->camera.yaw, dt);
 
 	/* Fall-respawn: keep the sandbox playable if the player slips off. */
-	if (a->player.pos[1] < RESPAWN_Y) {
-		player_init(&a->player, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z });
-		a->cam_target[0] = a->player.pos[0];
-		a->cam_target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT;
-		a->cam_target[2] = a->player.pos[2];
-		a->cam_lean = 0.0f;
-		a->goal_reached = false;
-	}
+	if (a->player.pos[1] < RESPAWN_Y)
+		app_respawn(a);
 
 	/* Goal detection: last platform is the golden goal. */
 	if (!a->goal_reached && a->level.count > 0) {
@@ -187,7 +191,7 @@ static void app_draw(struct app *a)
 		debug_text_add(&a->text, 10.0f, 82.0f, 2.0f, "stamina: %3.0f%% %s",
 			       (a->player.stamina / STAMINA_MAX) * 100.0f,
 			       sprinting ? "[SPRINT]" : "");
-		debug_text_add(&a->text, 10.0f, 106.0f, 2.0f, "tab release cursor  esc quit");
+		debug_text_add(&a->text, 10.0f, 106.0f, 2.0f, "r respawn  tab cursor  esc quit");
 		if (a->goal_reached) {
 			debug_text_add(&a->text, 10.0f, 130.0f, 2.0f, "GOAL! You reached the golden platform.");
 		} else if (a->level.count > 0) {
@@ -283,6 +287,8 @@ static void app_run_window(struct app *a, long max_frames)
 			break;
 		if (input_pressed(&a->input, KEY_TAB))
 			window_capture(&a->window, !a->input.captured);
+		if (input_pressed(&a->input, KEY_R))
+			app_respawn(a);
 
 		now = time_now();
 		dt = now - prev;
