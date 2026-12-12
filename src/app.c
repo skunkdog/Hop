@@ -28,6 +28,15 @@ static void app_update(struct app *a, float dt, bool jump)
 	float speed;
 	player_update(&a->player, &a->level, &a->input, jump, a->camera.yaw, dt);
 
+	/* Fall-respawn: keep the sandbox playable if the player slips off. */
+	if (a->player.pos[1] < RESPAWN_Y) {
+		player_init(&a->player, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z });
+		a->cam_target[0] = a->player.pos[0];
+		a->cam_target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT;
+		a->cam_target[2] = a->player.pos[2];
+		a->cam_lean = 0.0f;
+	}
+
 	// Camera lean: tilt based on movement direction when grounded
 	float speed_horiz = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 	if (a->player.grounded && speed_horiz > 0.3f) {

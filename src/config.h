@@ -42,6 +42,7 @@
 #define SPAWN_X 0.0f
 #define SPAWN_Y 1.0f
 #define SPAWN_Z 6.0f
+#define RESPAWN_Y -20.0f
 
 #define SHADER_DIR "assets/shaders"
 #define PLAYER_MODEL "assets/models/player/model.glb"

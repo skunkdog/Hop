@@ -6,3 +6,4 @@
 - Added jump sustain mechanic: holding Space briefly after jump start gives a small upward impulse, giving players finer control over jump apex and making jumps feel crisper and more responsive.
 - Added a zip file with original models to assets/player-models.zip
 - Fixed infinite-ascent jump bug by making jump sustain a one-time impulse (no per-frame reapply) and restricting jump-cut to upward motion only; also reset sustain on jump start and exposed cut multiplier in config.h.
+- Fixed inverted sprint controls so Shift sprints (drains stamina) and default movement is normal run speed, with tuned stamina regen/drain and a HUD sprint indicator; also made the stub model loader return false so the fallback player box stays visible and added fall-respawn for playability.
