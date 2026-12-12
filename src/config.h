@@ -17,7 +17,7 @@
 #define THIRD_PITCH_MAX 0.55f
 
 #define PLAYER_RADIUS 0.4f
-#define PLAYER_HEIGHT 1.6f
+#define PLAYER_HEIGHT 1.4f
 #define GRAVITY       26.0f
 #define TERMINAL_VEL  (-40.0f)
 #define JUMP_SPEED    8.5f
@@ -37,5 +37,14 @@
 #define SPAWN_Z 6.0f
 
 #define SHADER_DIR "assets/shaders"
+#define PLAYER_MODEL "assets/models/player/model.glb"
+#define PLAYER_MODEL_SCALE 1.0f
+#define PLAYER_MODEL_YAW_OFFSET -1.57079632679f
+#define PLAYER_MODEL_Y_OFFSET -1.0f
+#define PLAYER_ANIM_SPEED 0.5f
+#define PLAYER_RUN_ANIM_SPEED 2.0f
+#define PLAYER_MODEL_ROT_X 0.0f
+#define PLAYER_MODEL_ROT_Y 1.57079632679f
+#define PLAYER_MODEL_ROT_Z 0.0f
 
 #endif

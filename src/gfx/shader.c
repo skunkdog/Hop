@@ -104,6 +104,11 @@ void shader_set_float(const struct shader *s, const char *name, float v)
 	glUniform1f(glGetUniformLocation(s->program, name), v);
 }
 
+void shader_set_mat4_array(const struct shader *s, const char *name, const float *m, int count)
+{
+	glUniformMatrix4fv(glGetUniformLocation(s->program, name), count, GL_FALSE, m);
+}
+
 void shader_destroy(struct shader *s)
 {
 	glDeleteProgram(s->program);

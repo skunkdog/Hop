@@ -15,15 +15,15 @@ static const float cube_vertices[] = {
 	-0.5f,  0.5f,  0.5f, -1.0f,  0.0f,  0.0f, 0.0f, 1.0f,
 	-0.5f,  0.5f, -0.5f, -1.0f,  0.0f,  0.0f, 1.0f, 1.0f,
 	/* +Y */
-	-0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f, 0.0f, 1.0f,
-	 0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f, 0.0f, 0.0f,
+	-0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f, 0.0f, 0.0f,
 	 0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f, 1.0f, 0.0f,
-	-0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f, 1.0f, 1.0f,
+	 0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f, 1.0f, 1.0f,
+	-0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f, 0.0f, 1.0f,
 	/* -Y */
-	-0.5f, -0.5f,  0.5f,  0.0f, -1.0f,  0.0f, 0.0f, 1.0f,
-	 0.5f, -0.5f,  0.5f,  0.0f, -1.0f,  0.0f, 0.0f, 0.0f,
-	 0.5f, -0.5f, -0.5f,  0.0f, -1.0f,  0.0f, 1.0f, 0.0f,
-	-0.5f, -0.5f, -0.5f,  0.0f, -1.0f,  0.0f, 1.0f, 1.0f,
+	-0.5f, -0.5f, -0.5f,  0.0f, -1.0f,  0.0f, 0.0f, 1.0f,
+	 0.5f, -0.5f, -0.5f,  0.0f, -1.0f,  0.0f, 1.0f, 1.0f,
+	 0.5f, -0.5f,  0.5f,  0.0f, -1.0f,  0.0f, 1.0f, 0.0f,
+	-0.5f, -0.5f,  0.5f,  0.0f, -1.0f,  0.0f, 0.0f, 0.0f,
 	/* +Z */
 	-0.5f, -0.5f,  0.5f,  0.0f,  0.0f,  1.0f, 0.0f, 0.0f,
 	 0.5f, -0.5f,  0.5f,  0.0f,  0.0f,  1.0f, 1.0f, 0.0f,
@@ -45,7 +45,8 @@ static const unsigned int cube_indices[] = {
 	20, 21, 22, 20, 22, 23,
 };
 
-bool mesh_cube(struct mesh *m)
+bool mesh_upload(struct mesh *m, const float *vertices, int vertex_count,
+		 const unsigned int *indices, int index_count)
 {
 	const GLsizei stride = 8 * sizeof(float);
 
@@ -55,9 +56,11 @@ bool mesh_cube(struct mesh *m)
 
 	glBindVertexArray(m->vao);
 	glBindBuffer(GL_ARRAY_BUFFER, m->vbo);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(cube_vertices), cube_vertices, GL_STATIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(vertex_count * 8 * sizeof(float)),
+		     vertices, GL_STATIC_DRAW);
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m->ebo);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(cube_indices), cube_indices, GL_STATIC_DRAW);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(index_count * sizeof(unsigned int)),
+		     indices, GL_STATIC_DRAW);
 
 	glEnableVertexAttribArray(0);
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void *)0);
@@ -67,8 +70,46 @@ bool mesh_cube(struct mesh *m)
 	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, (void *)(6 * sizeof(float)));
 	glBindVertexArray(0);
 
-	m->index_count = (int)(sizeof(cube_indices) / sizeof(cube_indices[0]));
+	m->index_count = index_count;
 	return true;
+}
+
+bool mesh_upload_skinned(struct mesh *m, const float *vertices, int vertex_count,
+			 const unsigned int *indices, int index_count)
+{
+	const GLsizei stride = 16 * sizeof(float);
+
+	glGenVertexArrays(1, &m->vao);
+	glGenBuffers(1, &m->vbo);
+	glGenBuffers(1, &m->ebo);
+
+	glBindVertexArray(m->vao);
+	glBindBuffer(GL_ARRAY_BUFFER, m->vbo);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(vertex_count * 16 * sizeof(float)),
+		     vertices, GL_STATIC_DRAW);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m->ebo);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(index_count * sizeof(unsigned int)),
+		     indices, GL_STATIC_DRAW);
+
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void *)0);
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void *)(3 * sizeof(float)));
+	glEnableVertexAttribArray(2);
+	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, (void *)(6 * sizeof(float)));
+	glEnableVertexAttribArray(3);
+	glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, stride, (void *)(8 * sizeof(float)));
+	glEnableVertexAttribArray(4);
+	glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, stride, (void *)(12 * sizeof(float)));
+	glBindVertexArray(0);
+
+	m->index_count = index_count;
+	return true;
+}
+
+bool mesh_cube(struct mesh *m)
+{
+	return mesh_upload(m, cube_vertices, 24, cube_indices, 36);
 }
 
 void mesh_draw(const struct mesh *m)
@@ -80,7 +121,9 @@ void mesh_draw(const struct mesh *m)
 
 void mesh_destroy(struct mesh *m)
 {
-	glDeleteBuffers(1, &m->ebo);
-	glDeleteBuffers(1, &m->vbo);
-	glDeleteVertexArrays(1, &m->vao);
+	if (m->ebo) glDeleteBuffers(1, &m->ebo);
+	if (m->vbo) glDeleteBuffers(1, &m->vbo);
+	if (m->vao) glDeleteVertexArrays(1, &m->vao);
+	m->vao = m->vbo = m->ebo = 0;
+	m->index_count = 0;
 }

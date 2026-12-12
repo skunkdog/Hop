@@ -25,8 +25,18 @@ static void camera_follow(struct app *a, float dt)
 
 static void app_update(struct app *a, float dt, bool jump)
 {
+	float speed;
 	player_update(&a->player, &a->level, &a->input, jump, a->camera.yaw, dt);
 	camera_follow(a, dt);
+	speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
+	if (speed > 0.2f)
+		a->player_facing = atan2f(a->player.vel[0], a->player.vel[2]);
+	{
+		float anim_speed = PLAYER_ANIM_SPEED;
+		if (a->player.grounded && speed > 0.3f)
+			anim_speed = PLAYER_RUN_ANIM_SPEED;
+		a->player_anim_time += dt * anim_speed;
+	}
 	a->sim_time += dt;
 }
 
@@ -61,16 +71,32 @@ static void app_draw(struct app *a)
 	renderer_begin(&a->renderer, &a->camera);
 	app_draw_level(a);
 
-	center[0] = a->player.pos[0];
-	center[1] = a->player.pos[1] + a->player.height * 0.5f;
-	center[2] = a->player.pos[2];
-	half[0] = a->player.radius;
-	half[1] = a->player.height * 0.5f;
-	half[2] = a->player.radius;
-	tint[0] = 1.0f;
-	tint[1] = 0.45f;
-	tint[2] = 0.2f;
-	renderer_box(&a->renderer, center, half, tint);
+	if (a->player_model_loaded) {
+		float speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
+		int anim = a->player_anim_idle;
+		if (!a->player.grounded)
+			anim = a->player_anim_jump;
+		else if (speed > 0.3f)
+			anim = a->player_anim_run;
+		if (anim < 0) anim = 0;
+		vec3 mpos;
+		glm_vec3_copy(a->player.pos, mpos);
+		mpos[1] += PLAYER_MODEL_Y_OFFSET;
+		model_draw_animated(&a->renderer, &a->player_model, mpos,
+				    a->player_facing + PLAYER_MODEL_YAW_OFFSET, a->player_model_scale,
+				    anim, a->player_anim_time);
+	} else {
+		center[0] = a->player.pos[0];
+		center[1] = a->player.pos[1] + a->player.height * 0.5f;
+		center[2] = a->player.pos[2];
+		half[0] = a->player.radius;
+		half[1] = a->player.height * 0.5f;
+		half[2] = a->player.radius;
+		tint[0] = 1.0f;
+		tint[1] = 0.45f;
+		tint[2] = 0.2f;
+		renderer_box(&a->renderer, center, half, tint);
+	}
 
 	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
 	debug_text_add(&a->text, 10.0f, 10.0f, 2.0f, "%.0f fps  frame %ld", a->fps, a->frame);
@@ -114,6 +140,30 @@ int app_init(struct app *a, bool headless)
 		return -1;
 	if (!debug_text_init(&a->text))
 		return -1;
+	a->player_model_loaded = model_load(&a->player_model, PLAYER_MODEL);
+	if (!a->player_model_loaded) {
+		log_warn("player model not loaded: %s", PLAYER_MODEL);
+	} else {
+		model_set_orientation(&a->player_model, PLAYER_MODEL_ROT_X, PLAYER_MODEL_ROT_Y, PLAYER_MODEL_ROT_Z);
+		if (a->player_model.height > 0.0001f)
+			a->player_model_scale = PLAYER_HEIGHT / a->player_model.height;
+		else
+			a->player_model_scale = PLAYER_MODEL_SCALE;
+		if (PLAYER_MODEL_SCALE > 0.0f && PLAYER_MODEL_SCALE != 1.0f)
+			a->player_model_scale = PLAYER_MODEL_SCALE;
+		a->player_anim_idle = model_find_anim(&a->player_model, "Idle head center");
+		if (a->player_anim_idle < 0) a->player_anim_idle = model_find_anim(&a->player_model, "Idle");
+		if (a->player_anim_idle < 0) a->player_anim_idle = 0;
+		a->player_anim_run = model_find_anim(&a->player_model, "Running");
+		if (a->player_anim_run < 0) a->player_anim_run = model_find_anim(&a->player_model, "Walk");
+		if (a->player_anim_run < 0) a->player_anim_run = a->player_anim_idle;
+		a->player_anim_jump = model_find_anim(&a->player_model, "General fall");
+		if (a->player_anim_jump < 0) a->player_anim_jump = model_find_anim(&a->player_model, "Jump");
+		if (a->player_anim_jump < 0) a->player_anim_jump = a->player_anim_idle;
+		log_info("player model scale: %.3f (height %.4f) anims idle=%d run=%d jump=%d",
+			 a->player_model_scale, a->player_model.height,
+			 a->player_anim_idle, a->player_anim_run, a->player_anim_jump);
+	}
 	return 0;
 }
 
@@ -187,6 +237,8 @@ void app_shutdown(struct app *a)
 {
 	if (a->headless)
 		return;
+	if (a->player_model_loaded)
+		model_free(&a->player_model);
 	debug_text_shutdown(&a->text);
 	renderer_shutdown(&a->renderer);
 	window_shutdown(&a->window);

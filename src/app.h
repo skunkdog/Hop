@@ -8,6 +8,7 @@
 #include "game/player.h"
 #include "gfx/camera.h"
 #include "gfx/debug_text.h"
+#include "gfx/model.h"
 #include "gfx/renderer.h"
 #include "platform/window.h"
 
@@ -19,6 +20,14 @@ struct app {
 	struct debug_text text;
 	struct level level;
 	struct player player;
+	struct model player_model;
+	bool player_model_loaded;
+	float player_model_scale;
+	float player_facing;
+	int player_anim_idle;
+	int player_anim_run;
+	int player_anim_jump;
+	float player_anim_time;
 	vec3 cam_target;
 	bool headless;
 	double sim_time;

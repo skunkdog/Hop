@@ -25,20 +25,43 @@ static bool upload(struct texture *t, int width, int height, const unsigned char
 	return true;
 }
 
-bool texture_load(struct texture *t, const char *path)
+static bool load_pixels(struct texture *t, unsigned char *pixels, int width, int height,
+			const char *name)
 {
-	stbi_set_flip_vertically_on_load(1);
-
-	int width, height, channels;
-	unsigned char *pixels = stbi_load(path, &width, &height, &channels, 4);
-
 	if (!pixels) {
-		log_error("cannot load texture %s: %s", path, stbi_failure_reason());
+		log_error("cannot load texture %s: %s", name, stbi_failure_reason());
 		return false;
 	}
 	upload(t, width, height, pixels);
 	stbi_image_free(pixels);
 	return true;
+}
+
+bool texture_load(struct texture *t, const char *path)
+{
+	int width, height, channels;
+	unsigned char *pixels;
+
+	stbi_set_flip_vertically_on_load(1);
+	pixels = stbi_load(path, &width, &height, &channels, 4);
+	return load_pixels(t, pixels, width, height, path);
+}
+
+bool texture_from_memory(struct texture *t, const unsigned char *bytes, size_t len)
+{
+	int width, height, channels;
+	unsigned char *pixels;
+
+	stbi_set_flip_vertically_on_load(0);
+	pixels = stbi_load_from_memory(bytes, (int)len, &width, &height, &channels, 4);
+	return load_pixels(t, pixels, width, height, "<memory>");
+}
+
+bool texture_white(struct texture *t)
+{
+	static const unsigned char pixel[] = { 255, 255, 255, 255 };
+
+	return upload(t, 1, 1, pixel);
 }
 
 bool texture_checker(struct texture *t, int size, int cells)

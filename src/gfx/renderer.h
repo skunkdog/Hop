@@ -20,6 +20,12 @@ bool renderer_init(struct renderer *r, int width, int height);
 void renderer_resize(struct renderer *r, int width, int height);
 void renderer_begin(const struct renderer *r, const struct camera *cam);
 void renderer_box(const struct renderer *r, vec3 center, vec3 half, vec3 tint);
+void renderer_mesh(const struct renderer *r, const struct mesh *mesh, mat4 model,
+		   const struct texture *texture, vec3 tint);
+
+void renderer_mesh_skinned(const struct renderer *r, const struct mesh *mesh, mat4 model,
+			   const struct texture *texture, vec3 tint,
+			   const float *joint_mats, int joint_count);
 void renderer_shutdown(struct renderer *r);
 
 #endif
