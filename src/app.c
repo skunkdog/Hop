@@ -105,7 +105,8 @@ static void app_draw(struct app *a)
 		       a->player.vel[0], a->player.vel[1], a->player.vel[2],
 		       a->player.grounded ? "ground" : "air");
 	debug_text_add(&a->text, 10.0f, 58.0f, 2.0f, "wasd move  space jump  shift sprint");
-	debug_text_add(&a->text, 10.0f, 82.0f, 2.0f, "tab release cursor  esc quit");
+	debug_text_add(&a->text, 10.0f, 82.0f, 2.0f, "stamina: %.2f", a->player.stamina / STAMINA_MAX);
+	debug_text_add(&a->text, 10.0f, 106.0f, 2.0f, "tab release cursor  esc quit");
 	debug_text_end(&a->text);
 }
 

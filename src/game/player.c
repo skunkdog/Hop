@@ -16,6 +16,7 @@ void player_init(struct player *p, vec3 pos)
 	p->jump_buffer = 0.0f;
 	p->jump_sustain = 0.0f;
 	p->jumping = false;
+	p->stamina = STAMINA_MAX;
 	p->is_sliding = false;
 	glm_vec3_zero(p->slide_normal);
 }
@@ -74,7 +75,7 @@ void player_update(struct player *p, const struct level *lvl,
 	vec3 right = { cosf(cam_yaw), 0.0f, -sinf(cam_yaw) };
 	float fwd = (float)input_down(in, KEY_W) - (float)input_down(in, KEY_S);
 	float side = (float)input_down(in, KEY_D) - (float)input_down(in, KEY_A);
-	float max_speed = input_down(in, KEY_LEFT_SHIFT) ? SPRINT_SPEED : RUN_SPEED;
+	float max_speed = RUN_SPEED + (SPRINT_SPEED - RUN_SPEED) * (p->stamina / STAMINA_MAX);
 	float accel;
 	float k;
 
@@ -115,6 +116,14 @@ void player_update(struct player *p, const struct level *lvl,
 		p->jump_sustain = 0.0f;
 	}
 
+	// Stamina: drain when sprinting on ground, regen otherwise
+	if (input_down(in, KEY_LEFT_SHIFT) && p->grounded) {
+		p->stamina -= STAMINA_DRAIN_RATE * dt;
+		if (p->stamina < 0.0f) p->stamina = 0.0f;
+	} else {
+		p->stamina += STAMINA_REGEN_RATE * dt;
+		if (p->stamina > STAMINA_MAX) p->stamina = STAMINA_MAX;
+	}
 	accel = p->grounded ? GROUND_ACCEL : AIR_ACCEL;
 	k = 1.0f - expf(-accel * dt);
 	p->vel[0] += (wish[0] * max_speed - p->vel[0]) * k;

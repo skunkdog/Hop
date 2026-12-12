@@ -52,4 +52,8 @@
 #define PLAYER_MODEL_ROT_Y 1.57079632679f
 #define PLAYER_MODEL_ROT_Z 0.0f
 
+#define STAMINA_MAX 1.0f
+#define STAMINA_DRAIN_RATE 3.0f
+#define STAMINA_REGEN_RATE 2.0f
+
 #endif

@@ -20,6 +20,7 @@ struct player {
 	bool jumping;
 bool is_sliding;
 vec3 slide_normal;
+float stamina;
 };
 
 void player_init(struct player *p, vec3 pos);
