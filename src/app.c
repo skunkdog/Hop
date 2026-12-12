@@ -121,6 +121,31 @@ static void app_draw(struct app *a)
 	renderer_begin(&a->renderer, &a->camera);
 	app_draw_level(a);
 
+	/* Simple shadow blob projected onto the surface below the player. */
+	{
+		float best_y = -1000.0f;
+		bool found = false;
+		for (int i = 0; i < a->level.count; i++) {
+			const struct box *b = &a->level.boxes[i];
+			if (a->player.pos[0] >= b->min[0] && a->player.pos[0] <= b->max[0] &&
+			    a->player.pos[2] >= b->min[2] && a->player.pos[2] <= b->max[2] &&
+			    b->max[1] <= a->player.pos[1] + 0.2f) {
+				if (!found || b->max[1] > best_y) {
+					best_y = b->max[1];
+					found = true;
+				}
+			}
+		}
+		if (found) {
+			float d = a->player.pos[1] - best_y;
+			float s = 1.0f - d * 0.08f;
+			if (s < 0.35f) s = 0.35f;
+			vec3 sc = { a->player.pos[0], best_y + 0.02f, a->player.pos[2] };
+			vec3 sh = { a->player.radius * s, 0.02f, a->player.radius * s };
+			renderer_box(&a->renderer, sc, sh, (vec3){0.15f, 0.15f, 0.15f});
+		}
+	}
+
 	if (a->player_model_loaded) {
 		float speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 		int anim = a->player_anim_idle;

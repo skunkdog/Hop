@@ -14,3 +14,4 @@
 - Added goal detection on the golden platform with a HUD completion message (and respawn reset) to give the course a clear objective.
 - Added a smooth sprint FOV kick (tunable) to give sprinting more speed feel without changing movement physics.
 - Added a HUD goal-distance indicator (until goal reached) so players can orient toward the golden platform on the course.
+- Added a simple projected shadow blob under the player that shrinks with height to improve jump/landing depth perception.
