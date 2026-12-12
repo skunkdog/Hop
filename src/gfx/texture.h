@@ -1,0 +1,17 @@
+#ifndef TEXTURE_H
+#define TEXTURE_H
+
+#include <stdbool.h>
+
+struct texture {
+	unsigned int id;
+	int width;
+	int height;
+};
+
+bool texture_load(struct texture *t, const char *path);
+bool texture_checker(struct texture *t, int size, int cells);
+void texture_bind(const struct texture *t, int unit);
+void texture_destroy(struct texture *t);
+
+#endif

@@ -1,0 +1,170 @@
+#include <stddef.h>
+
+#include <GLFW/glfw3.h>
+
+#include "core/input.h"
+#include "core/log.h"
+#include "gfx/gl.h"
+#include "platform/window.h"
+
+static void on_glfw_error(int code, const char *description)
+{
+	log_error("glfw %d: %s", code, description);
+}
+
+static enum key key_from_glfw(int key)
+{
+	static const struct {
+		int glfw;
+		enum key key;
+	} map[] = {
+		{ GLFW_KEY_SPACE, KEY_SPACE },
+		{ GLFW_KEY_ESCAPE, KEY_ESCAPE },
+		{ GLFW_KEY_TAB, KEY_TAB },
+		{ GLFW_KEY_ENTER, KEY_ENTER },
+		{ GLFW_KEY_LEFT_SHIFT, KEY_LEFT_SHIFT },
+		{ GLFW_KEY_LEFT_CONTROL, KEY_LEFT_CONTROL },
+		{ GLFW_KEY_LEFT_ALT, KEY_LEFT_ALT },
+		{ GLFW_KEY_UP, KEY_UP },
+		{ GLFW_KEY_DOWN, KEY_DOWN },
+		{ GLFW_KEY_LEFT, KEY_LEFT },
+		{ GLFW_KEY_RIGHT, KEY_RIGHT },
+	};
+
+	for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+		if (map[i].glfw == key)
+			return map[i].key;
+
+	if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z)
+		return (enum key)(KEY_A + key - GLFW_KEY_A);
+	if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9)
+		return (enum key)(KEY_0 + key - GLFW_KEY_0);
+	return KEY_UNKNOWN;
+}
+
+static void on_key(GLFWwindow *handle, int key, int scancode, int action, int mods)
+{
+	struct window *w = glfwGetWindowUserPointer(handle);
+	enum key k = key_from_glfw(key);
+
+	(void)scancode;
+	(void)mods;
+
+	if (k == KEY_UNKNOWN || action == GLFW_REPEAT)
+		return;
+	w->input->keys[k] = action == GLFW_PRESS;
+}
+
+static void on_mouse_button(GLFWwindow *handle, int button, int action, int mods)
+{
+	struct window *w = glfwGetWindowUserPointer(handle);
+
+	(void)mods;
+
+	if (button < 0 || button >= MOUSE_COUNT)
+		return;
+	w->input->mouse[button] = action == GLFW_PRESS;
+}
+
+static void on_cursor(GLFWwindow *handle, double x, double y)
+{
+	struct window *w = glfwGetWindowUserPointer(handle);
+	struct input *in = w->input;
+
+	in->mouse_dx += (float)x - (float)in->cursor_x;
+	in->mouse_dy += (float)y - (float)in->cursor_y;
+	in->cursor_x = (int)x;
+	in->cursor_y = (int)y;
+}
+
+static void on_scroll(GLFWwindow *handle, double dx, double dy)
+{
+	struct window *w = glfwGetWindowUserPointer(handle);
+
+	(void)dx;
+	w->input->scroll += (float)dy;
+}
+
+bool window_init(struct window *w, struct input *in, int width, int height)
+{
+	GLFWwindow *handle;
+
+	w->input = in;
+	w->width = width;
+	w->height = height;
+
+	glfwSetErrorCallback(on_glfw_error);
+	if (!glfwInit())
+		return false;
+
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+	glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+	glfwWindowHint(GLFW_SAMPLES, 4);
+	glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+
+	handle = glfwCreateWindow(width, height, "hop", NULL, NULL);
+	if (!handle) {
+		glfwTerminate();
+		return false;
+	}
+
+	w->handle = handle;
+	glfwSetWindowUserPointer(handle, w);
+	glfwMakeContextCurrent(handle);
+	glfwSwapInterval(1);
+
+	glfwSetKeyCallback(handle, on_key);
+	glfwSetMouseButtonCallback(handle, on_mouse_button);
+	glfwSetCursorPosCallback(handle, on_cursor);
+	glfwSetScrollCallback(handle, on_scroll);
+
+	glfwGetWindowSize(handle, &w->width, &w->height);
+	glfwGetFramebufferSize(handle, &w->fb_width, &w->fb_height);
+	{
+		double cx, cy;
+
+		glfwGetCursorPos(handle, &cx, &cy);
+		in->cursor_x = (int)cx;
+		in->cursor_y = (int)cy;
+	}
+
+	window_capture(w, true);
+	log_info("opengl %s", (const char *)glGetString(GL_VERSION));
+	log_info("renderer %s", (const char *)glGetString(GL_RENDERER));
+	return true;
+}
+
+void window_poll(struct window *w)
+{
+	glfwPollEvents();
+	glfwGetFramebufferSize((GLFWwindow *)w->handle, &w->fb_width, &w->fb_height);
+}
+
+bool window_open(const struct window *w)
+{
+	return !glfwWindowShouldClose((GLFWwindow *)w->handle);
+}
+
+void window_swap(struct window *w)
+{
+	glfwSwapBuffers((GLFWwindow *)w->handle);
+}
+
+void window_capture(struct window *w, bool on)
+{
+	glfwSetInputMode((GLFWwindow *)w->handle, GLFW_CURSOR,
+			 on ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+	if (on && glfwRawMouseMotionSupported())
+		glfwSetInputMode((GLFWwindow *)w->handle, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+	w->input->captured = on;
+}
+
+void window_shutdown(struct window *w)
+{
+	if (w->handle)
+		glfwDestroyWindow((GLFWwindow *)w->handle);
+	glfwTerminate();
+	w->handle = NULL;
+}
