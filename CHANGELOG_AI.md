@@ -52,3 +52,4 @@
 - Rescaled stamina to a 0-100 system (max/regen/flash/laser costs adjusted proportionally) and show stamina value on HUD.
 - Removed stamina and added a bottom ability bar (Flash/Laser): Flash has 2 charges with 10s recharge, Laser uses 10s energy that drains while active and regenerates when unused.
 - Tuned abilities: laser energy max reduced to 5s and flash recharge sped up to 5s per charge.
+- Increased player run speed slightly (7.5 -> 9.0) for snappier movement.

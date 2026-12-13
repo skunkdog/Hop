@@ -26,7 +26,7 @@
 #define TERMINAL_VEL  (-40.0f)
 #define JUMP_SPEED    8.5f
 #define JUMP_CUT_MULT 0.5f
-#define RUN_SPEED     7.5f
+#define RUN_SPEED     9.0f
 
 #define FLASH_DISTANCE 4.0f
 #define FLASH_MAX_CHARGES 2
