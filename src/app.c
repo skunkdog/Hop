@@ -460,16 +460,16 @@ static void app_draw(struct app *a)
 		} else if (speed > 0.3f) {
 			anim = a->player_anim_run;
 		} else {
-			/* Break up the standing loop: cycle through idle look variants. */
-			float t = fmodf((float)a->sim_time, 12.0f);
-			if (t < 6.0f)
-				anim = a->player_anim_idle;
-			else if (t < 8.0f)
+			/* Break up the standing loop: sweep look left->center->right->center. */
+			float t = fmodf((float)a->sim_time, 16.0f);
+			if (t < 4.0f)
 				anim = a->player_anim_idle_left;
-			else if (t < 10.0f)
+			else if (t < 8.0f)
 				anim = a->player_anim_idle;
-			else
+			else if (t < 12.0f)
 				anim = a->player_anim_idle_right;
+			else
+				anim = a->player_anim_idle;
 		}
 		if (anim < 0)
 			anim = 0;
