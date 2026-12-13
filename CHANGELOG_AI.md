@@ -73,3 +73,4 @@
 - Added small step-up movement so the player can walk over low bumps/slopes without jumping.
 - Made laser aim-required and blue (slows targets instead of damaging) and made punches land only when crosshair is on the enemy in range.
 - Raised camera target and distance so the crosshair sits higher than Mario, and fixed player model path to the re-downloaded player.glb.
+- Lowered Mario further in frame by raising camera target and made laser deal 2 damage per second while slowing targets.

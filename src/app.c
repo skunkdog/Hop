@@ -356,7 +356,7 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	owner->laser_beam_timer = LASER_BEAM_TIME;
 	owner->laser_beam_active = true;
 
-	/* Drain energy and slow target (no damage). */
+	/* Drain energy, slow target, and deal light damage over time. */
 	owner->laser_energy -= LASER_DRAIN_RATE * dt;
 	if (owner->laser_energy <= 0.0f) {
 		owner->laser_energy = 0.0f;
@@ -366,6 +366,13 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	}
 	target->slow_timer = LASER_SLOW_TIME;
 	target->hit_flash = 0.06f;
+	target->body.health -= LASER_DAMAGE_PER_SEC * dt;
+	if (target->body.health <= 0.0f) {
+		target->body.health = 0.0f;
+		target->alive = false;
+		owner->laser_locked = false;
+		owner->laser_tick_timer = 0.0f;
+	}
 }
 
 static void actor_try_punch(struct actor *attacker, struct actor *target, vec3 forward, float range, float radius, float knockback, float upward, float damage, float anim_time, float cooldown)

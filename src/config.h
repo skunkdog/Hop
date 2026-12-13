@@ -53,7 +53,7 @@
 #define SLIDE_GRAVITY_SCALE 0.3f
 
 #define CAM_DISTANCE      4.8f
-#define CAM_TARGET_HEIGHT 1.9f
+#define CAM_TARGET_HEIGHT 2.2f
 #define CAM_SMOOTH        10.0f
 /* Third-person camera collision: keep the camera out of level geometry. */
 #define CAM_COLLIDE_PAD     0.30f
@@ -156,6 +156,7 @@
 #define LASER_BEAM_THICKNESS 0.03f
 #define LASER_SLOW_TIME 0.35f
 #define LASER_SLOW_FACTOR 0.45f
+#define LASER_DAMAGE_PER_SEC 2.0f
 #define LASER_MIN_TARGET_DIST 0.35f
 
 #define LASER_MUZZLE_OFFSET_X 0.0f
