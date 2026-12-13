@@ -140,4 +140,10 @@
 #define HUD_BAR_H 16.0f
 #define HUD_BAR_GAP 8.0f
 
+/* Font (stb_truetype baked atlas) */
+#define FONT_PATH "assets/fonts/LiberationSans-Regular.ttf"
+#define FONT_BAKE_SIZE 48.0f
+#define FONT_ATLAS_W 512
+#define FONT_ATLAS_H 512
+
 #endif

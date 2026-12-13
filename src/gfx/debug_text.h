@@ -5,15 +5,26 @@
 
 #include "gfx/shader.h"
 
+#define DEBUG_TEXT_FIRST_CHAR 32
+#define DEBUG_TEXT_NUM_CHARS 95
+
 struct debug_text {
 	struct shader shader;
 	unsigned int vao;
 	unsigned int vbo;
+	unsigned int texture;
 	float width;
 	float height;
-	int capacity;
+	int capacity; /* quads */
 	int count;
-	float *verts; /* 6 floats per vert: x,y,r,g,b,a; 6 verts per quad */
+	float *verts; /* 8 floats per vert: x,y,u,v,r,g,b,a; 6 verts per quad */
+	/* baked glyph metrics (stbtt_bakedchar) */
+	void *cdata;
+	float bake_size;
+	float ascent;
+	float descent;
+	float line_gap;
+	bool font_ready;
 };
 
 bool debug_text_init(struct debug_text *t);
