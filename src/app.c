@@ -285,11 +285,21 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	if (!owner->has_laser || !owner->alive)
 		return;
 
+	/* Must aim crosshair at target (and not be blocked by world). */
+	if (target && target->alive) {
+		aimed = ray_hit_actor(target, a->camera.pos, a->camera.forward, LASER_RANGE + 12.0f, &aim_t);
+		if (aimed) {
+			float wall = level_ray_distance(&a->level, a->camera.pos, a->camera.forward, aim_t, 0.0f);
+			if (wall < aim_t - 0.05f)
+				aimed = false;
+		}
+	}
+
 	if (toggle_pressed) {
 		if (owner->laser_locked) {
 			owner->laser_locked = false;
 			owner->laser_tick_timer = 0.0f;
-		} else if (owner->laser_energy > 0.0f) {
+		} else if (owner->laser_energy > 0.0f && aimed) {
 			owner->laser_locked = true;
 			owner->laser_tick_timer = 0.0f;
 		}
@@ -313,14 +323,6 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 		if (owner->laser_energy > LASER_MAX_ENERGY)
 			owner->laser_energy = LASER_MAX_ENERGY;
 		return;
-	}
-
-	/* Must aim crosshair at target (and not be blocked by world). */
-	aimed = ray_hit_actor(target, a->camera.pos, a->camera.forward, LASER_RANGE + 12.0f, &aim_t);
-	if (aimed) {
-		float wall = level_ray_distance(&a->level, a->camera.pos, a->camera.forward, aim_t, 0.0f);
-		if (wall < aim_t - 0.05f)
-			aimed = false;
 	}
 
 	robot_world_pos(owner, robot);
