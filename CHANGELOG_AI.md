@@ -74,3 +74,4 @@
 - Made laser aim-required and blue (slows targets instead of damaging) and made punches land only when crosshair is on the enemy in range.
 - Raised camera target and distance so the crosshair sits higher than Mario, and fixed player model path to the re-downloaded player.glb.
 - Lowered Mario further in frame by raising camera target and made laser deal 2 damage per second while slowing targets.
+- Made punch work without crosshair aiming, removed punch damage, and clamped punch animation time to reduce flicker.

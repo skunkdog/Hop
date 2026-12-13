@@ -610,25 +610,9 @@ static void app_update(struct app *a, float dt, bool jump)
 	/* Punch (Krisp) */
 	actor_tick_timers(&a->krisp, dt);
 	if (a->input.captured && input_mouse_pressed(&a->input, MOUSE_LEFT) && a->krisp.alive) {
-		float aim_t = 0.0f;
-		bool aimed = ray_hit_actor(&a->dummy, a->camera.pos, a->camera.forward, 30.0f, &aim_t);
-		if (aimed) {
-			float wall = level_ray_distance(&a->level, a->camera.pos, a->camera.forward, aim_t, 0.0f);
-			if (wall < aim_t - 0.05f)
-				aimed = false;
-		}
-		if (aimed) {
-			vec3 to_target;
-			float d;
-			glm_vec3_sub(a->dummy.body.pos, a->krisp.body.pos, to_target);
-			to_target[1] = 0.0f;
-			d = sqrtf(glm_vec3_dot(to_target, to_target));
-			if (d <= PUNCH_RANGE + a->dummy.body.radius + 0.2f) {
-				vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
-				glm_vec3_normalize(forward);
-				actor_try_punch(&a->krisp, &a->dummy, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
-			}
-		}
+		vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
+		glm_vec3_normalize(forward);
+		actor_try_punch(&a->krisp, &a->dummy, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
 	}
 
 	/* Laser (Krisp) */
@@ -652,7 +636,7 @@ static void app_update(struct app *a, float dt, bool jump)
 			if (d > 0.0001f) glm_vec3_scale(dir, 1.0f / d, dir);
 			else { dir[0] = 0.0f; dir[2] = 1.0f; }
 			actor_try_punch(&a->dummy, &a->krisp, dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS,
-					DUMMY_PUNCH_KNOCKBACK, DUMMY_PUNCH_UPWARD, DUMMY_PUNCH_DAMAGE, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
+					DUMMY_PUNCH_KNOCKBACK, DUMMY_PUNCH_UPWARD, 0.0f, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
 		}
 
 		if (a->dummy.body.pos[1] < RESPAWN_Y) {
@@ -955,11 +939,18 @@ static void draw_actor_model(struct app *a, const struct actor *ac, vec3 tint)
 		float speed = sqrtf(ac->body.vel[0] * ac->body.vel[0] + ac->body.vel[2] * ac->body.vel[2]);
 
 		if (ac->punch_anim_timer > 0.0f) {
+			float dur;
 			anim = actor_punch_anim(a, ac);
-			anim_time = PUNCH_ANIM_TIME - ac->punch_anim_timer;
-			/* dummy uses its own punch duration */
 			if (ac->kind == CHAR_DUMMY)
 				anim_time = DUMMY_PUNCH_ANIM_TIME - ac->punch_anim_timer;
+			else
+				anim_time = PUNCH_ANIM_TIME - ac->punch_anim_timer;
+			dur = model_anim_duration(&a->player_model, anim);
+			if (dur > 0.02f) {
+				float max_t = dur - 0.02f;
+				if (anim_time > max_t) anim_time = max_t;
+				if (anim_time < 0.0f) anim_time = 0.0f;
+			}
 		} else if (ac->body.ledge_climbing) {
 			anim = a->player_anim_ledge_climb;
 		} else if (ac->body.ledge_hanging) {
