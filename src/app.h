@@ -16,6 +16,7 @@
 
 struct dummy_target {
 	vec3 pos;
+	vec3 vel;
 	float facing;
 	float health;
 	float max_health;
@@ -72,6 +73,11 @@ struct app {
 	vec3 flash_fx_start;
 	vec3 flash_fx_end;
 	vec3 flash_fx_dir;
+
+	/* Punch (LMB melee, no damage, knockback) */
+	float punch_cooldown;
+	float punch_fx_timer;
+	vec3 punch_fx_pos;
 };
 
 int app_init(struct app *a, bool headless);

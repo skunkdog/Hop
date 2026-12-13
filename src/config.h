@@ -33,6 +33,14 @@
 #define FLASH_RECHARGE_TIME 5.0f
 #define FLASH_FX_DURATION 0.25f
 #define FLASH_FOV_PULSE 8.0f
+
+/* Melee punch (LMB) */
+#define PUNCH_RANGE 1.1f
+#define PUNCH_RADIUS 0.7f
+#define PUNCH_KNOCKBACK 12.0f
+#define PUNCH_UPWARD 2.5f
+#define PUNCH_COOLDOWN 0.35f
+#define PUNCH_FX_TIME 0.10f
 #define GROUND_ACCEL  16.0f
 #define AIR_ACCEL     3.5f
 #define COYOTE_TIME   0.05f

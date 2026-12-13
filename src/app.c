@@ -11,6 +11,7 @@ static void dummy_init(struct app *a)
 	a->dummy.pos[0] = DUMMY_POS_X;
 	a->dummy.pos[1] = DUMMY_POS_Y;
 	a->dummy.pos[2] = DUMMY_POS_Z;
+	glm_vec3_zero(a->dummy.vel);
 	a->dummy.facing = DUMMY_FACING;
 	a->dummy.health = DUMMY_MAX_HEALTH;
 	a->dummy.max_health = DUMMY_MAX_HEALTH;
@@ -61,6 +62,132 @@ static void dummy_target_center(const struct dummy_target *d, vec3 out)
 	out[0] = d->pos[0];
 	out[1] = d->pos[1] + PLAYER_HEIGHT * 0.6f;
 	out[2] = d->pos[2];
+}
+
+static bool punch_hits_sphere(vec3 center, float radius, vec3 target, float target_radius)
+{
+	vec3 d;
+	float r;
+
+	glm_vec3_sub(target, center, d);
+	r = radius + target_radius;
+	return glm_vec3_dot(d, d) <= r * r;
+}
+
+static void dummy_apply_knockback(struct dummy_target *d, vec3 dir, float strength, float upward)
+{
+	d->vel[0] += dir[0] * strength;
+	d->vel[1] += upward;
+	d->vel[2] += dir[2] * strength;
+}
+
+static void dummy_update_physics(struct dummy_target *d, const struct level *lvl, float dt)
+{
+	int i;
+	bool grounded = false;
+	const float radius = PLAYER_RADIUS;
+	const float height = PLAYER_HEIGHT;
+
+	d->vel[1] -= GRAVITY * dt;
+	if (d->vel[1] < TERMINAL_VEL)
+		d->vel[1] = TERMINAL_VEL;
+
+	/* X */
+	d->pos[0] += d->vel[0] * dt;
+	for (i = 0; i < lvl->count; i++) {
+		const struct box *b = &lvl->boxes[i];
+		if (d->pos[1] + height <= b->min[1] || d->pos[1] >= b->max[1]) continue;
+		if (d->pos[2] + radius <= b->min[2] || d->pos[2] - radius >= b->max[2]) continue;
+		if (d->pos[0] + radius <= b->min[0] || d->pos[0] - radius >= b->max[0]) continue;
+		if (d->vel[0] > 0.0f) d->pos[0] = b->min[0] - radius;
+		else if (d->vel[0] < 0.0f) d->pos[0] = b->max[0] + radius;
+		d->vel[0] = 0.0f;
+	}
+	/* Z */
+	d->pos[2] += d->vel[2] * dt;
+	for (i = 0; i < lvl->count; i++) {
+		const struct box *b = &lvl->boxes[i];
+		if (d->pos[1] + height <= b->min[1] || d->pos[1] >= b->max[1]) continue;
+		if (d->pos[0] + radius <= b->min[0] || d->pos[0] - radius >= b->max[0]) continue;
+		if (d->pos[2] + radius <= b->min[2] || d->pos[2] - radius >= b->max[2]) continue;
+		if (d->vel[2] > 0.0f) d->pos[2] = b->min[2] - radius;
+		else if (d->vel[2] < 0.0f) d->pos[2] = b->max[2] + radius;
+		d->vel[2] = 0.0f;
+	}
+	/* Y */
+	d->pos[1] += d->vel[1] * dt;
+	for (i = 0; i < lvl->count; i++) {
+		const struct box *b = &lvl->boxes[i];
+		if (d->pos[0] + radius <= b->min[0] || d->pos[0] - radius >= b->max[0]) continue;
+		if (d->pos[2] + radius <= b->min[2] || d->pos[2] - radius >= b->max[2]) continue;
+		if (d->pos[1] + height <= b->min[1] || d->pos[1] >= b->max[1]) continue;
+		if (d->vel[1] > 0.0f) {
+			d->pos[1] = b->min[1] - height;
+			d->vel[1] = 0.0f;
+		} else {
+			d->pos[1] = b->max[1];
+			d->vel[1] = 0.0f;
+			grounded = true;
+		}
+	}
+
+	/* Friction / damping */
+	{
+		float damp = grounded ? 10.0f : 1.5f;
+		float k = expf(-damp * dt);
+		d->vel[0] *= k;
+		d->vel[2] *= k;
+		if (fabsf(d->vel[0]) < 0.05f) d->vel[0] = 0.0f;
+		if (fabsf(d->vel[2]) < 0.05f) d->vel[2] = 0.0f;
+	}
+
+	/* Fell off world: respawn */
+	if (d->pos[1] < RESPAWN_Y) {
+		d->health = 0.0f;
+		d->alive = false;
+		d->respawn_timer = DUMMY_RESPAWN_TIME;
+		glm_vec3_zero(d->vel);
+	}
+}
+
+static void punch_try(struct app *a)
+{
+	vec3 forward;
+	vec3 center;
+	vec3 punch_pos;
+	vec3 target;
+
+	if (a->punch_cooldown > 0.0f)
+		return;
+
+	forward[0] = -sinf(a->camera.yaw);
+	forward[1] = 0.0f;
+	forward[2] = -cosf(a->camera.yaw);
+	glm_vec3_normalize(forward);
+
+	center[0] = a->player.pos[0];
+	center[1] = a->player.pos[1] + a->player.height * 0.6f;
+	center[2] = a->player.pos[2];
+	glm_vec3_scale(forward, PUNCH_RANGE, punch_pos);
+	glm_vec3_add(center, punch_pos, punch_pos);
+
+	a->punch_cooldown = PUNCH_COOLDOWN;
+	a->punch_fx_timer = PUNCH_FX_TIME;
+	glm_vec3_copy(punch_pos, a->punch_fx_pos);
+
+	/* Hit dummy (small hitbox). Prepared for future projectile reflection checks. */
+	if (a->dummy.alive) {
+		dummy_target_center(&a->dummy, target);
+		if (punch_hits_sphere(punch_pos, PUNCH_RADIUS, target, a->player.radius)) {
+			vec3 kb = { forward[0], 0.0f, forward[2] };
+			if (glm_vec3_norm2(kb) < 0.0001f) {
+				kb[0] = 0.0f; kb[2] = -1.0f;
+			}
+			glm_vec3_normalize(kb);
+			dummy_apply_knockback(&a->dummy, kb, PUNCH_KNOCKBACK, PUNCH_UPWARD);
+			a->dummy.hit_flash = DUMMY_HIT_FLASH_TIME;
+		}
+	}
 }
 
 static void laser_update(struct app *a, float dt)
@@ -285,6 +412,20 @@ static void app_update(struct app *a, float dt, bool jump)
 		a->player_anim_time += dt * anim_rate;
 	}
 
+	/* Punch (LMB melee, no damage, knockback) */
+	if (a->punch_cooldown > 0.0f) {
+		a->punch_cooldown -= dt;
+		if (a->punch_cooldown < 0.0f)
+			a->punch_cooldown = 0.0f;
+	}
+	if (a->punch_fx_timer > 0.0f) {
+		a->punch_fx_timer -= dt;
+		if (a->punch_fx_timer < 0.0f)
+			a->punch_fx_timer = 0.0f;
+	}
+	if (a->input.captured && input_mouse_pressed(&a->input, MOUSE_LEFT))
+		punch_try(a);
+
 	/* Dummy update */
 	if (a->dummy.alive) {
 		a->dummy.anim_time += dt * 0.8f;
@@ -293,6 +434,7 @@ static void app_update(struct app *a, float dt, bool jump)
 			if (a->dummy.hit_flash < 0.0f)
 				a->dummy.hit_flash = 0.0f;
 		}
+		dummy_update_physics(&a->dummy, &a->level, dt);
 	} else {
 		a->dummy.respawn_timer -= dt;
 		if (a->dummy.respawn_timer <= 0.0f)
@@ -463,6 +605,23 @@ static void draw_flash_fx(struct app *a)
 		renderer_fx_box(&a->renderer, e, (vec3){ 0.12f, 0.20f, 0.12f }, burst2);
 	}
 
+	renderer_fx_end(&a->renderer);
+}
+
+static void draw_punch_fx(struct app *a)
+{
+	float t;
+	vec4 c;
+	vec4 c2;
+
+	if (a->punch_fx_timer <= 0.0f)
+		return;
+	t = a->punch_fx_timer / PUNCH_FX_TIME;
+	c[0] = 1.0f; c[1] = 0.85f; c[2] = 0.45f; c[3] = 0.35f * t;
+	c2[0] = 1.0f; c2[1] = 1.0f; c2[2] = 0.8f; c2[3] = 0.65f * t;
+	renderer_fx_begin(&a->renderer, &a->camera);
+	renderer_fx_box(&a->renderer, a->punch_fx_pos, (vec3){ 0.18f, 0.18f, 0.18f }, c);
+	renderer_fx_box(&a->renderer, a->punch_fx_pos, (vec3){ 0.08f, 0.08f, 0.08f }, c2);
 	renderer_fx_end(&a->renderer);
 }
 
@@ -700,7 +859,7 @@ static void draw_hud(struct app *a)
 
 	/* controls */
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
-		       "WASD move  Space jump  Shift flash  E toggle laser  R respawn  Tab cursor  Esc quit");
+		       "WASD move  Space jump  Shift flash  E laser  LMB punch  R respawn  Tab cursor  Esc quit");
 }
 
 static void app_draw(struct app *a)
@@ -783,6 +942,7 @@ static void app_draw(struct app *a)
 	draw_robot(a);
 	draw_laser_beam(a);
 	draw_flash_fx(a);
+	draw_punch_fx(a);
 
 	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
 	draw_hud(a);
@@ -812,6 +972,9 @@ int app_init(struct app *a, bool headless)
 	glm_vec3_zero(a->flash_fx_start);
 	glm_vec3_zero(a->flash_fx_end);
 	glm_vec3_zero(a->flash_fx_dir);
+	a->punch_cooldown = 0.0f;
+	a->punch_fx_timer = 0.0f;
+	glm_vec3_zero(a->punch_fx_pos);
 	glm_vec3_zero(a->laser_beam_start);
 	glm_vec3_zero(a->laser_beam_end);
 
