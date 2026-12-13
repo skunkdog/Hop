@@ -46,7 +46,9 @@ struct app {
 	int player_anim_ledge_grab;
 	int player_anim_ledge_idle;
 	int player_anim_ledge_climb;
-	int player_anim_punch;
+	int player_anim_punch1;
+	int player_anim_punch2;
+	int player_anim_punch3;
 	float player_anim_time;
 	vec3 cam_target;
 	float cam_dist;
@@ -75,9 +77,11 @@ struct app {
 	vec3 flash_fx_end;
 	vec3 flash_fx_dir;
 
-	/* Punch (LMB melee, no damage, knockback) */
+	/* Punch (LMB melee combo, no damage, knockback) */
 	float punch_cooldown;
 	float punch_anim_timer;
+	float punch_combo_timer;
+	int punch_combo_step;
 	vec3 punch_hit_pos;
 };
 

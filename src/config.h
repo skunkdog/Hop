@@ -89,8 +89,13 @@
 #define PLAYER_ANIM_LEDGE_GRAB_NAME "Fast ledge grab"
 #define PLAYER_ANIM_LEDGE_IDLE_NAME "Idle on ledge"
 #define PLAYER_ANIM_LEDGE_CLIMB_NAME "Slow ledge climb up"
-#define PLAYER_ANIM_PUNCH_NAME "First punch fast"
-#define PLAYER_ANIM_PUNCH_FALLBACK "First punch"
+#define PLAYER_ANIM_PUNCH1_NAME "First punch fast"
+#define PLAYER_ANIM_PUNCH1_FALLBACK "First punch"
+#define PLAYER_ANIM_PUNCH2_NAME "Second punch fast"
+#define PLAYER_ANIM_PUNCH2_FALLBACK "Second punch"
+#define PLAYER_ANIM_PUNCH3_NAME "Ground kick"
+#define PLAYER_ANIM_PUNCH3_FALLBACK "Second punch fast"
+#define PUNCH_COMBO_WINDOW 0.60f
 #define PLAYER_ANIM_IDLE_SPEED 1.0f
 #define PLAYER_ANIM_RUN_SPEED  2.4f
 #define PLAYER_ANIM_MAX_RATE   4.0f

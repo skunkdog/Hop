@@ -55,3 +55,4 @@
 - Increased player run speed slightly (7.5 -> 9.0) for snappier movement.
 - Added LMB melee punch (no damage) with small forward hitbox, knockback on dummy, short FX, and reusable hit-sphere hook for future projectile reflection.
 - Reduced punch knockback, removed temporary punch FX, and wired LMB punch to the model's "First punch fast" animation.
+- Added 3-hit LMB punch combo cycling through GLB animations (First punch fast, Second punch fast, Ground kick) within a combo window.

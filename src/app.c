@@ -171,6 +171,11 @@ static void punch_try(struct app *a)
 	glm_vec3_scale(forward, PUNCH_RANGE, punch_pos);
 	glm_vec3_add(center, punch_pos, punch_pos);
 
+	if (a->punch_combo_timer <= 0.0f)
+		a->punch_combo_step = 0;
+	else
+		a->punch_combo_step = (a->punch_combo_step + 1) % 3;
+	a->punch_combo_timer = PUNCH_COMBO_WINDOW;
 	a->punch_cooldown = PUNCH_COOLDOWN;
 	a->punch_anim_timer = PUNCH_ANIM_TIME;
 	glm_vec3_copy(punch_pos, a->punch_hit_pos);
@@ -412,7 +417,7 @@ static void app_update(struct app *a, float dt, bool jump)
 		a->player_anim_time += dt * anim_rate;
 	}
 
-	/* Punch (LMB melee, no damage, knockback) */
+	/* Punch (LMB melee combo, no damage, knockback) */
 	if (a->punch_cooldown > 0.0f) {
 		a->punch_cooldown -= dt;
 		if (a->punch_cooldown < 0.0f)
@@ -422,6 +427,11 @@ static void app_update(struct app *a, float dt, bool jump)
 		a->punch_anim_timer -= dt;
 		if (a->punch_anim_timer < 0.0f)
 			a->punch_anim_timer = 0.0f;
+	}
+	if (a->punch_combo_timer > 0.0f) {
+		a->punch_combo_timer -= dt;
+		if (a->punch_combo_timer < 0.0f)
+			a->punch_combo_timer = 0.0f;
 	}
 	if (a->input.captured && input_mouse_pressed(&a->input, MOUSE_LEFT))
 		punch_try(a);
@@ -886,8 +896,13 @@ static void app_draw(struct app *a)
 			anim = a->player_anim_ledge_climb;
 		} else if (a->player.ledge_hanging) {
 			anim = a->player_anim_ledge_idle;
-		} else if (a->punch_anim_timer > 0.0f && a->player_anim_punch >= 0) {
-			anim = a->player_anim_punch;
+		} else if (a->punch_anim_timer > 0.0f) {
+			if (a->punch_combo_step == 1)
+				anim = a->player_anim_punch2;
+			else if (a->punch_combo_step == 2)
+				anim = a->player_anim_punch3;
+			else
+				anim = a->player_anim_punch1;
 			anim_time = (PUNCH_ANIM_TIME - a->punch_anim_timer);
 		} else if (!a->player.grounded) {
 			anim = a->player_anim_jump;
@@ -959,6 +974,8 @@ int app_init(struct app *a, bool headless)
 	glm_vec3_zero(a->flash_fx_dir);
 	a->punch_cooldown = 0.0f;
 	a->punch_anim_timer = 0.0f;
+	a->punch_combo_timer = 0.0f;
+	a->punch_combo_step = 0;
 	glm_vec3_zero(a->punch_hit_pos);
 	glm_vec3_zero(a->laser_beam_start);
 	glm_vec3_zero(a->laser_beam_end);
@@ -1013,17 +1030,24 @@ int app_init(struct app *a, bool headless)
 		a->player_anim_ledge_grab = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_GRAB_NAME);
 		a->player_anim_ledge_idle = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_IDLE_NAME);
 		a->player_anim_ledge_climb = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_CLIMB_NAME);
-		a->player_anim_punch = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH_NAME);
-		if (a->player_anim_punch < 0)
-			a->player_anim_punch = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH_FALLBACK);
+		a->player_anim_punch1 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH1_NAME);
+		if (a->player_anim_punch1 < 0)
+			a->player_anim_punch1 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH1_FALLBACK);
+		a->player_anim_punch2 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH2_NAME);
+		if (a->player_anim_punch2 < 0)
+			a->player_anim_punch2 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH2_FALLBACK);
+		a->player_anim_punch3 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH3_NAME);
+		if (a->player_anim_punch3 < 0)
+			a->player_anim_punch3 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH3_FALLBACK);
 		if (a->player_anim_ledge_idle < 0)
 			a->player_anim_ledge_idle = a->player_anim_idle;
 		if (a->player_anim_ledge_grab < 0)
 			a->player_anim_ledge_grab = a->player_anim_ledge_idle;
 		if (a->player_anim_ledge_climb < 0)
 			a->player_anim_ledge_climb = a->player_anim_run;
-		if (a->player_anim_punch < 0)
-			a->player_anim_punch = a->player_anim_idle;
+		if (a->player_anim_punch1 < 0) a->player_anim_punch1 = a->player_anim_idle;
+		if (a->player_anim_punch2 < 0) a->player_anim_punch2 = a->player_anim_punch1;
+		if (a->player_anim_punch3 < 0) a->player_anim_punch3 = a->player_anim_punch2;
 		/* Scale and grounding come from the idle pose, not the bind pose. */
 		if (a->player_anim_idle >= 0)
 			model_use_pose(&a->player_model, a->player_anim_idle);
