@@ -189,7 +189,7 @@ static void app_draw(struct app *a)
 		if (a->player.ledge_climbing)
 			anim = a->player_anim_ledge_climb;
 		else if (a->player.ledge_hanging)
-			anim = (a->player.ledge_time < 0.25f) ? a->player_anim_ledge_grab : a->player_anim_ledge_idle;
+			anim = a->player_anim_ledge_idle;
 		else if (!a->player.grounded)
 			anim = a->player_anim_jump;
 		else if (speed > 0.3f)

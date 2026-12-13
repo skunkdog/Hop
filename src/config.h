@@ -84,7 +84,7 @@
 #define LEDGE_GRAB_REACH 0.35f      /* how close (horiz) player must be to box side */
 #define LEDGE_GRAB_MIN_VY (-18.0f)  /* don't grab when falling too fast */
 #define LEDGE_GRAB_MAX_VY 5.0f
-#define LEDGE_HANG_Y_OFFSET 0.86f   /* player.pos.y = ledge_top - height*offset (hands at ledge top) */
+#define LEDGE_HANG_Y_OFFSET 0.1f   /* player.pos.y = ledge_top - height*offset (hands at ledge top) */
 #define LEDGE_HANG_WALL_DIST 0.05f  /* extra gap from wall when hanging */
 #define LEDGE_CLIMB_TIME 0.45f
 #define LEDGE_CLIMB_FORWARD 0.45f
