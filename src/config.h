@@ -37,10 +37,10 @@
 /* Melee punch (LMB) */
 #define PUNCH_RANGE 1.1f
 #define PUNCH_RADIUS 0.7f
-#define PUNCH_KNOCKBACK 12.0f
-#define PUNCH_UPWARD 2.5f
+#define PUNCH_KNOCKBACK 7.0f
+#define PUNCH_UPWARD 1.5f
 #define PUNCH_COOLDOWN 0.35f
-#define PUNCH_FX_TIME 0.10f
+#define PUNCH_ANIM_TIME 0.35f
 #define GROUND_ACCEL  16.0f
 #define AIR_ACCEL     3.5f
 #define COYOTE_TIME   0.05f
@@ -89,6 +89,8 @@
 #define PLAYER_ANIM_LEDGE_GRAB_NAME "Fast ledge grab"
 #define PLAYER_ANIM_LEDGE_IDLE_NAME "Idle on ledge"
 #define PLAYER_ANIM_LEDGE_CLIMB_NAME "Slow ledge climb up"
+#define PLAYER_ANIM_PUNCH_NAME "First punch fast"
+#define PLAYER_ANIM_PUNCH_FALLBACK "First punch"
 #define PLAYER_ANIM_IDLE_SPEED 1.0f
 #define PLAYER_ANIM_RUN_SPEED  2.4f
 #define PLAYER_ANIM_MAX_RATE   4.0f

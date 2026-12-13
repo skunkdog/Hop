@@ -46,6 +46,7 @@ struct app {
 	int player_anim_ledge_grab;
 	int player_anim_ledge_idle;
 	int player_anim_ledge_climb;
+	int player_anim_punch;
 	float player_anim_time;
 	vec3 cam_target;
 	float cam_dist;
@@ -76,8 +77,8 @@ struct app {
 
 	/* Punch (LMB melee, no damage, knockback) */
 	float punch_cooldown;
-	float punch_fx_timer;
-	vec3 punch_fx_pos;
+	float punch_anim_timer;
+	vec3 punch_hit_pos;
 };
 
 int app_init(struct app *a, bool headless);

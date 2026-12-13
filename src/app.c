@@ -172,8 +172,8 @@ static void punch_try(struct app *a)
 	glm_vec3_add(center, punch_pos, punch_pos);
 
 	a->punch_cooldown = PUNCH_COOLDOWN;
-	a->punch_fx_timer = PUNCH_FX_TIME;
-	glm_vec3_copy(punch_pos, a->punch_fx_pos);
+	a->punch_anim_timer = PUNCH_ANIM_TIME;
+	glm_vec3_copy(punch_pos, a->punch_hit_pos);
 
 	/* Hit dummy (small hitbox). Prepared for future projectile reflection checks. */
 	if (a->dummy.alive) {
@@ -418,10 +418,10 @@ static void app_update(struct app *a, float dt, bool jump)
 		if (a->punch_cooldown < 0.0f)
 			a->punch_cooldown = 0.0f;
 	}
-	if (a->punch_fx_timer > 0.0f) {
-		a->punch_fx_timer -= dt;
-		if (a->punch_fx_timer < 0.0f)
-			a->punch_fx_timer = 0.0f;
+	if (a->punch_anim_timer > 0.0f) {
+		a->punch_anim_timer -= dt;
+		if (a->punch_anim_timer < 0.0f)
+			a->punch_anim_timer = 0.0f;
 	}
 	if (a->input.captured && input_mouse_pressed(&a->input, MOUSE_LEFT))
 		punch_try(a);
@@ -605,23 +605,6 @@ static void draw_flash_fx(struct app *a)
 		renderer_fx_box(&a->renderer, e, (vec3){ 0.12f, 0.20f, 0.12f }, burst2);
 	}
 
-	renderer_fx_end(&a->renderer);
-}
-
-static void draw_punch_fx(struct app *a)
-{
-	float t;
-	vec4 c;
-	vec4 c2;
-
-	if (a->punch_fx_timer <= 0.0f)
-		return;
-	t = a->punch_fx_timer / PUNCH_FX_TIME;
-	c[0] = 1.0f; c[1] = 0.85f; c[2] = 0.45f; c[3] = 0.35f * t;
-	c2[0] = 1.0f; c2[1] = 1.0f; c2[2] = 0.8f; c2[3] = 0.65f * t;
-	renderer_fx_begin(&a->renderer, &a->camera);
-	renderer_fx_box(&a->renderer, a->punch_fx_pos, (vec3){ 0.18f, 0.18f, 0.18f }, c);
-	renderer_fx_box(&a->renderer, a->punch_fx_pos, (vec3){ 0.08f, 0.08f, 0.08f }, c2);
 	renderer_fx_end(&a->renderer);
 }
 
@@ -903,6 +886,9 @@ static void app_draw(struct app *a)
 			anim = a->player_anim_ledge_climb;
 		} else if (a->player.ledge_hanging) {
 			anim = a->player_anim_ledge_idle;
+		} else if (a->punch_anim_timer > 0.0f && a->player_anim_punch >= 0) {
+			anim = a->player_anim_punch;
+			anim_time = (PUNCH_ANIM_TIME - a->punch_anim_timer);
 		} else if (!a->player.grounded) {
 			anim = a->player_anim_jump;
 		} else if (speed > 0.3f) {
@@ -942,7 +928,6 @@ static void app_draw(struct app *a)
 	draw_robot(a);
 	draw_laser_beam(a);
 	draw_flash_fx(a);
-	draw_punch_fx(a);
 
 	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
 	draw_hud(a);
@@ -973,8 +958,8 @@ int app_init(struct app *a, bool headless)
 	glm_vec3_zero(a->flash_fx_end);
 	glm_vec3_zero(a->flash_fx_dir);
 	a->punch_cooldown = 0.0f;
-	a->punch_fx_timer = 0.0f;
-	glm_vec3_zero(a->punch_fx_pos);
+	a->punch_anim_timer = 0.0f;
+	glm_vec3_zero(a->punch_hit_pos);
 	glm_vec3_zero(a->laser_beam_start);
 	glm_vec3_zero(a->laser_beam_end);
 
@@ -1028,12 +1013,17 @@ int app_init(struct app *a, bool headless)
 		a->player_anim_ledge_grab = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_GRAB_NAME);
 		a->player_anim_ledge_idle = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_IDLE_NAME);
 		a->player_anim_ledge_climb = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_CLIMB_NAME);
+		a->player_anim_punch = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH_NAME);
+		if (a->player_anim_punch < 0)
+			a->player_anim_punch = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH_FALLBACK);
 		if (a->player_anim_ledge_idle < 0)
 			a->player_anim_ledge_idle = a->player_anim_idle;
 		if (a->player_anim_ledge_grab < 0)
 			a->player_anim_ledge_grab = a->player_anim_ledge_idle;
 		if (a->player_anim_ledge_climb < 0)
 			a->player_anim_ledge_climb = a->player_anim_run;
+		if (a->player_anim_punch < 0)
+			a->player_anim_punch = a->player_anim_idle;
 		/* Scale and grounding come from the idle pose, not the bind pose. */
 		if (a->player_anim_idle >= 0)
 			model_use_pose(&a->player_model, a->player_anim_idle);

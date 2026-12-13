@@ -54,3 +54,4 @@
 - Tuned abilities: laser energy max reduced to 5s and flash recharge sped up to 5s per charge.
 - Increased player run speed slightly (7.5 -> 9.0) for snappier movement.
 - Added LMB melee punch (no damage) with small forward hitbox, knockback on dummy, short FX, and reusable hit-sphere hook for future projectile reflection.
+- Reduced punch knockback, removed temporary punch FX, and wired LMB punch to the model's "First punch fast" animation.
