@@ -21,3 +21,4 @@
 - Fixed third-person camera feel by inverting horizontal orbit direction and pulling camera distance closer (tunable in config).
 - Reverted horizontal camera orbit to original non-inverted direction after feedback (kept closer camera distance).
 - Flipped vertical camera pitch response to address reported inverted Y-axis feel (camera/movement remain direction-consistent).
+- Reverted vertical pitch inversion (restored original mouse Y) to prevent third-person camera from flipping under the map.
