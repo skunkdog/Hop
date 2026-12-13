@@ -289,6 +289,42 @@ static void test_player_jump_cut(void)
 	check(p.vel[1] > JUMP_SPEED * JUMP_CUT_MULT);
 }
 
+static void test_player_ledge_grab(void)
+{
+	struct level lvl;
+	struct input in = { 0 };
+	struct player p;
+	int i;
+
+	level_init(&lvl);
+	/* A wall/ledge: top surface at y=2. */
+	level_add_box(&lvl, (vec3){ -2.0f, -1.0f, -2.0f }, (vec3){ 2.0f, 2.0f, 2.0f });
+
+	/* Airborne near the +X face, hands near top (y=2), moving toward -X. */
+	player_init(&p, (vec3){ 2.45f, 0.8f, 0.0f });
+	p.grounded = false;
+	p.vel[1] = -1.0f;
+	in.keys[KEY_A] = true; /* press toward wall (camera yaw 0 => A moves -X) */
+	for (i = 0; i < 10 && !p.ledge_hanging; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.ledge_hanging);
+	check(!p.ledge_climbing);
+	check(p.pos[1] > 0.0f);
+	check(p.pos[1] < 2.0f);
+
+	/* Jump to climb up onto the ledge. */
+	for (i = 0; i < 120 && p.ledge_hanging; i++)
+		player_update(&p, &lvl, &in, true, 0.0f, (float)FIXED_DT);
+	for (i = 0; i < 120 && p.ledge_climbing; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(!p.ledge_hanging);
+	check(!p.ledge_climbing);
+	check(p.pos[1] >= 1.99f);
+	/* Landed on top of the box. */
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.grounded);
+}
+
 int main(void)
 {
 	test_rng();
@@ -300,6 +336,7 @@ int main(void)
 	test_player_jump();
 	test_player_jump_cut();
 	test_player_sprint();
+	test_player_ledge_grab();
 	test_player_wall();
 
 	if (failures) {

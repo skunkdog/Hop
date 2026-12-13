@@ -27,6 +27,9 @@ struct app {
 	int player_anim_idle;
 	int player_anim_run;
 	int player_anim_jump;
+	int player_anim_ledge_grab;
+	int player_anim_ledge_idle;
+	int player_anim_ledge_climb;
 	float player_anim_time;
 	vec3 cam_target;
 	float cam_dist;

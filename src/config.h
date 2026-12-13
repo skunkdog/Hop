@@ -70,10 +70,25 @@
 #define PLAYER_ANIM_RUN_NAME "Running"
 #define PLAYER_ANIM_WALK_NAME "Walking"
 #define PLAYER_ANIM_JUMP_NAME "General fall"
+#define PLAYER_ANIM_LEDGE_GRAB_NAME "Fast ledge grab"
+#define PLAYER_ANIM_LEDGE_IDLE_NAME "Idle on ledge"
+#define PLAYER_ANIM_LEDGE_CLIMB_NAME "Slow ledge climb up"
 #define PLAYER_ANIM_IDLE_SPEED 1.0f
 #define PLAYER_ANIM_RUN_SPEED  2.4f
 #define PLAYER_ANIM_MAX_RATE   4.0f
 #define PLAYER_START_FACING 3.14159265359f
+
+/* Ledge grab/climb (tuned for PLAYER_HEIGHT 1.4). */
+#define LEDGE_GRAB_MIN_NORM_Y 0.55f /* hand window, as fraction of player height */
+#define LEDGE_GRAB_MAX_NORM_Y 1.05f
+#define LEDGE_GRAB_REACH 0.35f      /* how close (horiz) player must be to box side */
+#define LEDGE_GRAB_MIN_VY (-18.0f)  /* don't grab when falling too fast */
+#define LEDGE_GRAB_MAX_VY 5.0f
+#define LEDGE_HANG_Y_OFFSET 0.75f   /* player.pos.y = ledge_top - height*offset */
+#define LEDGE_HANG_WALL_DIST 0.05f  /* extra gap from wall when hanging */
+#define LEDGE_CLIMB_TIME 0.45f
+#define LEDGE_CLIMB_FORWARD 0.45f
+#define LEDGE_GRAB_COOLDOWN 0.20f
 
 #define STAMINA_MAX 1.0f
 #define STAMINA_DRAIN_RATE 0.55f

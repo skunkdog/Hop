@@ -24,6 +24,16 @@ struct player {
 	bool is_sliding;
 	vec3 slide_normal;
 	float stamina;
+
+	/* Ledge hang/climb */
+	bool ledge_hanging;
+	bool ledge_climbing;
+	float ledge_time;
+	float ledge_cooldown;
+	vec3 ledge_normal; /* points away from wall, toward open space */
+	float ledge_top_y;
+	vec3 ledge_climb_start;
+	vec3 ledge_climb_target;
 };
 
 void player_init(struct player *p, vec3 pos);

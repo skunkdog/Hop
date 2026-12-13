@@ -101,8 +101,12 @@ static void app_update(struct app *a, float dt, bool jump)
 		a->camera.fov += (target_fov - a->camera.fov) * k;
 	}
 	speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
-	if (speed > 0.2f)
+	if (a->player.ledge_hanging || a->player.ledge_climbing) {
+		/* Face the wall (ledge_normal points away from wall). */
+		a->player_facing = atan2f(-a->player.ledge_normal[0], -a->player.ledge_normal[2]);
+	} else if (speed > 0.2f) {
 		a->player_facing = atan2f(a->player.vel[0], a->player.vel[2]);
+	}
 	/* Animation playback: speed-driven so the run cycle tracks movement. */
 	{
 		float anim_rate;
@@ -181,17 +185,26 @@ static void app_draw(struct app *a)
 	if (a->player_model_loaded) {
 		float speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 		int anim = a->player_anim_idle;
-		if (!a->player.grounded)
+
+		if (a->player.ledge_climbing)
+			anim = a->player_anim_ledge_climb;
+		else if (a->player.ledge_hanging)
+			anim = (a->player.ledge_time < 0.25f) ? a->player_anim_ledge_grab : a->player_anim_ledge_idle;
+		else if (!a->player.grounded)
 			anim = a->player_anim_jump;
 		else if (speed > 0.3f)
 			anim = a->player_anim_run;
-		if (anim < 0) anim = 0;
-		vec3 mpos;
-		glm_vec3_copy(a->player.pos, mpos);
-		mpos[1] += PLAYER_MODEL_Y_OFFSET;
-		model_draw_animated(&a->renderer, &a->player_model, mpos,
-				    a->player_facing + PLAYER_MODEL_YAW_OFFSET, a->player_model_scale,
-				    anim, a->player_anim_time);
+		if (anim < 0)
+			anim = 0;
+		{
+			vec3 mpos;
+
+			glm_vec3_copy(a->player.pos, mpos);
+			mpos[1] += PLAYER_MODEL_Y_OFFSET;
+			model_draw_animated(&a->renderer, &a->player_model, mpos,
+					    a->player_facing + PLAYER_MODEL_YAW_OFFSET, a->player_model_scale,
+					    anim, a->player_anim_time);
+		}
 	} else {
 		center[0] = a->player.pos[0];
 		center[1] = a->player.pos[1] + a->player.height * 0.5f;
@@ -282,6 +295,15 @@ int app_init(struct app *a, bool headless)
 		a->player_anim_jump = model_find_anim(&a->player_model, PLAYER_ANIM_JUMP_NAME);
 		if (a->player_anim_jump < 0)
 			a->player_anim_jump = a->player_anim_idle;
+		a->player_anim_ledge_grab = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_GRAB_NAME);
+		a->player_anim_ledge_idle = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_IDLE_NAME);
+		a->player_anim_ledge_climb = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_CLIMB_NAME);
+		if (a->player_anim_ledge_idle < 0)
+			a->player_anim_ledge_idle = a->player_anim_idle;
+		if (a->player_anim_ledge_grab < 0)
+			a->player_anim_ledge_grab = a->player_anim_ledge_idle;
+		if (a->player_anim_ledge_climb < 0)
+			a->player_anim_ledge_climb = a->player_anim_run;
 		/* Scale and grounding come from the idle pose, not the bind pose. */
 		if (a->player_anim_idle >= 0)
 			model_use_pose(&a->player_model, a->player_anim_idle);
@@ -291,10 +313,11 @@ int app_init(struct app *a, bool headless)
 			a->player_model_scale = PLAYER_MODEL_SCALE;
 		if (PLAYER_MODEL_SCALE > 0.0f && PLAYER_MODEL_SCALE != 1.0f)
 			a->player_model_scale = PLAYER_MODEL_SCALE;
-		log_info("player model scale: %.3f (height %.4f, feet %.3f) anims idle=%d run=%d jump=%d",
+		log_info("player model scale: %.3f (height %.4f, feet %.3f) anims idle=%d run=%d jump=%d ledge=%d/%d/%d",
 			 a->player_model_scale, a->player_model.height,
 			 a->player_model.pose_min[1],
-			 a->player_anim_idle, a->player_anim_run, a->player_anim_jump);
+			 a->player_anim_idle, a->player_anim_run, a->player_anim_jump,
+			 a->player_anim_ledge_grab, a->player_anim_ledge_idle, a->player_anim_ledge_climb);
 	}
 	return 0;
 }
