@@ -629,23 +629,42 @@ static void app_menu_apply(struct app *a)
 	}
 }
 
-static void app_menu_click(struct app *a, float mx, float my)
+static void app_menu_layout(const struct app *a, float *panel_x, float *panel_w, float *y0, float *item_h)
 {
-	float y0 = 260.0f;
-	float item_h = 44.0f;
+	float cx = (float)a->renderer.width * 0.5f;
+	*panel_w = 520.0f;
+	*panel_x = cx - *panel_w * 0.5f;
+	*y0 = 280.0f;
+	*item_h = 48.0f;
+}
+
+static int app_menu_item_at(struct app *a, float mx, float my)
+{
+	float panel_x, panel_w, y0, item_h;
 	int i;
+	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
 	for (i = 0; i < 3; i++) {
 		float y = y0 + i * item_h;
-		if (mx >= 430.0f && mx <= 850.0f && my >= y - 6.0f && my <= y + 30.0f) {
-			a->menu_index = i;
-			app_menu_apply(a);
-			return;
-		}
+		if (mx >= panel_x && mx <= panel_x + panel_w && my >= y - 8.0f && my <= y + 34.0f)
+			return i;
+	}
+	return -1;
+}
+
+static void app_menu_click(struct app *a, float mx, float my)
+{
+	int idx = app_menu_item_at(a, mx, my);
+	if (idx >= 0) {
+		a->menu_index = idx;
+		app_menu_apply(a);
 	}
 }
 
 static void app_menu_update(struct app *a)
 {
+	int hover = app_menu_item_at(a, (float)a->input.cursor_x, (float)a->input.cursor_y);
+	if (hover >= 0)
+		a->menu_index = hover;
 	if (input_pressed(&a->input, KEY_W) || input_pressed(&a->input, KEY_UP))
 		a->menu_index = (a->menu_index + 2) % 3;
 	if (input_pressed(&a->input, KEY_S) || input_pressed(&a->input, KEY_DOWN))
@@ -1093,9 +1112,15 @@ static void draw_menu(struct app *a)
 	const char *title = "HOP";
 	const char *subtitle = "Duel prototype";
 	float tw = debug_text_measure(&a->text, 72.0f, title);
+	float sw = debug_text_measure(&a->text, 24.0f, subtitle);
 	const char *items[3];
 	char rounds_buf[64];
+	float panel_x, panel_w, y0, item_h;
+	int hover;
 	int i;
+
+	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
+	hover = app_menu_item_at(a, (float)a->input.cursor_x, (float)a->input.cursor_y);
 
 	(void)snprintf(rounds_buf, sizeof(rounds_buf), "Rounds to win: %d  (A/D or click)", a->match.rounds_to_win);
 	items[0] = "Start match vs Dummy";
@@ -1103,18 +1128,32 @@ static void draw_menu(struct app *a)
 	items[2] = "Quit";
 
 	debug_text_add_color(&a->text, cx - tw * 0.5f, 120.0f, 72.0f, 0.95f, 0.85f, 0.25f, 1.0f, "%s", title);
-	debug_text_add_color(&a->text, cx - 90.0f, 190.0f, 24.0f, 0.8f, 0.85f, 0.9f, 0.95f, "%s", subtitle);
+	debug_text_add_color(&a->text, cx - sw * 0.5f, 195.0f, 24.0f, 0.8f, 0.85f, 0.9f, 0.95f, "%s", subtitle);
 
 	for (i = 0; i < 3; i++) {
-		float y = 260.0f + i * 44.0f;
+		float y = y0 + i * item_h;
 		bool sel = (a->menu_index == i);
-		if (sel)
-			debug_text_rect(&a->text, 430.0f, y - 6.0f, 420.0f, 36.0f, 0.2f, 0.25f, 0.35f, 0.8f);
-		debug_text_add_color(&a->text, 450.0f, y, 24.0f, sel ? 1.0f : 0.8f, sel ? 0.95f : 0.8f, sel ? 0.4f : 0.8f, 0.95f, "%s", items[i]);
+		bool hov = (hover == i);
+		float bg = hov ? 0.28f : (sel ? 0.20f : 0.12f);
+		float bga = hov ? 0.95f : (sel ? 0.85f : 0.55f);
+		debug_text_rect(&a->text, panel_x, y - 8.0f, panel_w, 40.0f, bg, bg + 0.03f, bg + 0.06f, bga);
+		if (sel || hov)
+			debug_text_rect(&a->text, panel_x, y - 8.0f, 4.0f, 40.0f, 0.95f, 0.75f, 0.25f, 0.95f);
+		debug_text_add_color(&a->text, panel_x + 24.0f, y, 24.0f,
+				     (sel || hov) ? 1.0f : 0.82f,
+				     (sel || hov) ? 0.96f : 0.82f,
+				     (sel || hov) ? 0.55f : 0.82f,
+				     0.98f, "%s", items[i]);
 	}
 
-	debug_text_add_color(&a->text, 430.0f, 420.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "W/S or Up/Down: select   Enter/Click: confirm");
-	debug_text_add_color(&a->text, 430.0f, 444.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "Mouse: click menu items   Esc: quit");
+	{
+		const char *help1 = "W/S or Up/Down: select   Enter/Space: confirm";
+		const char *help2 = "Mouse: hover + click   A/D: change rounds   Esc: quit";
+		float h1 = debug_text_measure(&a->text, 18.0f, help1);
+		float h2 = debug_text_measure(&a->text, 18.0f, help2);
+		debug_text_add_color(&a->text, cx - h1 * 0.5f, y0 + item_h * 3.0f + 32.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help1);
+		debug_text_add_color(&a->text, cx - h2 * 0.5f, y0 + item_h * 3.0f + 56.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help2);
+	}
 }
 
 static void app_draw(struct app *a)
