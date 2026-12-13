@@ -159,6 +159,17 @@
 #define LASER_DAMAGE_PER_SEC 10.0f
 #define LASER_MIN_TARGET_DIST 0.35f
 
+/* Pulse (hold E to charge, releases big slow blue sun shot) */
+#define PULSE_CHARGE_TIME 3.0f
+#define PULSE_COOLDOWN 1.0f
+#define PULSE_SPEED 7.0f
+#define PULSE_RADIUS 1.2f
+#define PULSE_DAMAGE 15.0f
+#define PULSE_KNOCKBACK 10.0f
+#define PULSE_UPWARD 2.5f
+#define PULSE_LIFE 3.5f
+#define PULSE_MAX 16
+
 #define LASER_MUZZLE_OFFSET_X 0.0f
 #define LASER_MUZZLE_OFFSET_Y 0.0f
 #define LASER_MUZZLE_OFFSET_Z 0.12f

@@ -77,3 +77,4 @@
 - Made punch work without crosshair aiming, removed punch damage, and clamped punch animation time to reduce flicker.
 - Made laser toggle require current crosshair aim so pressing E while not aiming no longer latches.
 - Moved laser to RMB hold (aim-to-fire) and increased laser damage to 10 DPS for stronger beam pressure.
+- Added hold-E charged pulse (3s) that fires a slow blue glowing sun projectile dealing 15 damage with knockback.

@@ -15,6 +15,15 @@
 #include "gfx/renderer.h"
 #include "platform/window.h"
 
+struct pulse_proj {
+	bool active;
+	vec3 pos;
+	vec3 vel;
+	float life;
+	float radius;
+	int owner; /* 0=krisp, 1=dummy/bot */
+};
+
 struct app {
 	struct window window;
 	struct input input;
@@ -55,6 +64,10 @@ struct app {
 	float flash_fx_timer;
 	vec3 flash_fx_start;
 	vec3 flash_fx_end;
+
+	/* projectiles */
+	struct pulse_proj pulses[16];
+	int pulse_count;
 
 	/* menu */
 	int menu_index;

@@ -50,6 +50,12 @@ struct actor {
 	bool robot_rescue_used;
 	float robot_rescue_timer;
 
+	/* ability: pulse */
+	bool has_pulse;
+	float pulse_charge;
+	float pulse_cooldown;
+	bool pulse_charging;
+
 	/* status */
 	float slow_timer;
 };

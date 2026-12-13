@@ -18,6 +18,7 @@ static void actor_spawn_dummy(struct actor *a)
 
 static void match_reset_round(struct app *a)
 {
+	int i;
 	actor_reset_round(&a->krisp, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
 	actor_reset_round(&a->dummy, (vec3){ DUMMY_POS_X, DUMMY_POS_Y, DUMMY_POS_Z }, DUMMY_FACING);
 	a->cam_target[0] = a->krisp.body.pos[0];
@@ -27,6 +28,9 @@ static void match_reset_round(struct app *a)
 	a->cam_dist = CAM_DISTANCE;
 	a->jump_pending = false;
 	a->flash_fx_timer = 0.0f;
+	for (i = 0; i < 16; i++)
+		a->pulses[i].active = false;
+	a->pulse_count = 0;
 }
 
 static void app_load_map(struct app *a)
@@ -153,6 +157,108 @@ static void actor_simple_physics(struct actor *a, const struct level *lvl, float
 		if (fabsf(a->body.vel[0]) < 0.05f) a->body.vel[0] = 0.0f;
 		if (fabsf(a->body.vel[2]) < 0.05f) a->body.vel[2] = 0.0f;
 	}
+}
+
+static void spawn_pulse(struct app *a, struct actor *owner, int owner_id)
+{
+	int i;
+	for (i = 0; i < 16; i++) {
+		struct pulse_proj *p = &a->pulses[i];
+		vec3 dir;
+		if (p->active) continue;
+		p->active = true;
+		p->life = PULSE_LIFE;
+		p->radius = PULSE_RADIUS;
+		p->owner = owner_id;
+		glm_vec3_copy(a->camera.pos, p->pos);
+		glm_vec3_copy(a->camera.forward, dir);
+		glm_vec3_normalize(dir);
+		/* spawn slightly in front of camera */
+		p->pos[0] += dir[0] * 1.0f;
+		p->pos[1] += dir[1] * 1.0f;
+		p->pos[2] += dir[2] * 1.0f;
+		glm_vec3_scale(dir, PULSE_SPEED, p->vel);
+		a->pulse_count++;
+		owner->pulse_cooldown = PULSE_COOLDOWN;
+		owner->pulse_charge = 0.0f;
+		owner->pulse_charging = false;
+		return;
+	}
+}
+
+static void update_pulses(struct app *a, float dt)
+{
+	int i;
+	for (i = 0; i < 16; i++) {
+		struct pulse_proj *p = &a->pulses[i];
+		struct actor *target;
+		vec3 to;
+		float d;
+		if (!p->active) continue;
+		p->pos[0] += p->vel[0] * dt;
+		p->pos[1] += p->vel[1] * dt;
+		p->pos[2] += p->vel[2] * dt;
+		p->life -= dt;
+		if (p->life <= 0.0f) { p->active = false; continue; }
+
+		/* collide with world */
+		{
+			vec3 min = { p->pos[0] - p->radius*0.3f, p->pos[1] - p->radius*0.3f, p->pos[2] - p->radius*0.3f };
+			vec3 max = { p->pos[0] + p->radius*0.3f, p->pos[1] + p->radius*0.3f, p->pos[2] + p->radius*0.3f };
+			int b;
+			for (b = 0; b < a->level.count; b++) {
+				const struct box *bx = &a->level.boxes[b];
+				if (min[0] < bx->max[0] && max[0] > bx->min[0] && min[1] < bx->max[1] && max[1] > bx->min[1] && min[2] < bx->max[2] && max[2] > bx->min[2]) {
+					p->active = false;
+					break;
+				}
+			}
+			if (!p->active) continue;
+		}
+
+		target = (p->owner == 0) ? &a->dummy : &a->krisp;
+		if (!target->alive) continue;
+		glm_vec3_sub((vec3){target->body.pos[0], target->body.pos[1] + target->body.height*0.5f, target->body.pos[2]}, p->pos, to);
+		d = glm_vec3_norm(to);
+		if (d < p->radius + target->body.radius) {
+			vec3 dir = {0.0f, 0.0f, 1.0f};
+			if (d > 0.0001f) glm_vec3_scale(to, 1.0f / d, dir);
+			target->body.health -= PULSE_DAMAGE;
+			if (target->body.health < 0.0f) target->body.health = 0.0f;
+			if (target->body.health <= 0.0f) target->alive = false;
+			target->hit_flash = DUMMY_HIT_FLASH_TIME;
+			target->body.vel[0] += dir[0] * PULSE_KNOCKBACK;
+			target->body.vel[1] += PULSE_UPWARD;
+			target->body.vel[2] += dir[2] * PULSE_KNOCKBACK;
+			p->active = false;
+		}
+	}
+}
+
+static void draw_pulses(struct app *a)
+{
+	int i;
+	renderer_fx_begin(&a->renderer, &a->camera);
+	for (i = 0; i < 16; i++) {
+		struct pulse_proj *p = &a->pulses[i];
+		float t;
+		vec4 core, glow, corona;
+		if (!p->active) continue;
+		t = (float)a->sim_time;
+		core[0]=0.75f; core[1]=0.92f; core[2]=1.0f; core[3]=0.95f;
+		glow[0]=0.30f; glow[1]=0.65f; glow[2]=1.0f; glow[3]=0.35f;
+		corona[0]=0.15f; corona[1]=0.45f; corona[2]=1.0f; corona[3]=0.18f;
+		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*1.15f,p->radius*1.15f,p->radius*1.15f}, corona);
+		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.75f,p->radius*0.75f,p->radius*0.75f}, glow);
+		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.38f,p->radius*0.38f,p->radius*0.38f}, core);
+		/* spark */
+		{
+			vec3 sp = { p->pos[0] + sinf(t*12.0f+i)*p->radius*0.5f, p->pos[1] + cosf(t*10.0f+i)*p->radius*0.5f, p->pos[2] + sinf(t*9.0f+i*2.0f)*p->radius*0.5f };
+			vec4 sc = {0.6f,0.9f,1.0f,0.35f};
+			renderer_fx_box(&a->renderer, sp, (vec3){p->radius*0.12f,p->radius*0.12f,p->radius*0.12f}, sc);
+		}
+	}
+	renderer_fx_end(&a->renderer);
 }
 
 static void actor_update_flash(struct app *a, struct actor *ac, float dt)
@@ -597,8 +703,29 @@ static void app_update(struct app *a, float dt, bool jump)
 		actor_try_punch(&a->krisp, &a->dummy, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
 	}
 
+	/* Pulse (Krisp) - hold E to charge, auto-fire at full charge */
+	if (a->krisp.has_pulse) {
+		if (a->krisp.pulse_cooldown > 0.0f) {
+			a->krisp.pulse_cooldown -= dt;
+			if (a->krisp.pulse_cooldown < 0.0f) a->krisp.pulse_cooldown = 0.0f;
+		}
+		if (a->input.captured && input_down(&a->input, KEY_E) && a->krisp.pulse_cooldown <= 0.0f && a->krisp.alive) {
+			a->krisp.pulse_charging = true;
+			a->krisp.pulse_charge += dt;
+			if (a->krisp.pulse_charge >= PULSE_CHARGE_TIME) {
+				spawn_pulse(a, &a->krisp, 0);
+			}
+		} else {
+			/* release before full charge cancels */
+			a->krisp.pulse_charging = false;
+			a->krisp.pulse_charge = 0.0f;
+		}
+	}
+
 	/* Laser (Krisp) - hold RMB to aim/fire */
 	actor_update_laser(a, &a->krisp, &a->dummy, dt, a->input.captured && input_mouse_down(&a->input, MOUSE_RIGHT));
+
+	update_pulses(a, dt);
 
 	/* Dummy update */
 	actor_tick_timers(&a->dummy, dt);
@@ -1014,6 +1141,7 @@ static void draw_world(struct app *a)
 	draw_robot(a, &a->krisp);
 	draw_laser_beam(a, &a->krisp);
 	draw_flash_fx(a);
+	draw_pulses(a);
 }
 
 static void draw_actor_nameplate(struct app *a, const struct actor *ac)
@@ -1131,6 +1259,15 @@ static void draw_hud(struct app *a)
 				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
 				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
 				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f * e, 6.0f, 1.0f, 0.35f, 0.35f, 0.95f);
+			} else if (i == 2 && a->krisp.has_pulse) {
+				float ch = a->krisp.pulse_charge / PULSE_CHARGE_TIME;
+				if (ch < 0.0f) ch = 0.0f;
+				if (ch > 1.0f) ch = 1.0f;
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 0.6f, 0.85f, 1.0f, 0.95f, "HOLD E");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 24.0f, 18.0f, 1.0f, 1.0f, 1.0f, 0.95f, "PULSE");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, a->krisp.pulse_cooldown > 0.0f ? "CD" : (a->krisp.pulse_charging ? "CHG" : "RDY"));
+				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
+				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f * ch, 6.0f, 0.35f, 0.75f, 1.0f, 0.95f);
 			} else {
 				debug_text_add_color(&a->text, sx + 30.0f, sy + 24.0f, 16.0f, 0.45f, 0.45f, 0.45f, 0.7f, "-");
 			}
@@ -1139,7 +1276,7 @@ static void draw_hud(struct app *a)
 
 	debug_text_rect(&a->text, HUD_MARGIN - 6.0f, (float)a->renderer.height - 112.0f, 760.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
-		       "WASD move  Space jump  Shift flash  RMB laser  LMB punch  R restart/next  Tab cursor  Esc quit");
+		       "WASD move  Space jump  Shift flash  RMB laser  Hold E pulse  LMB punch  R restart/next  Tab cursor  Esc quit");
 
 	/* Center aim point (punch/aim direction) */
 	if (a->match.screen == SCREEN_PLAYING) {
