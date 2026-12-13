@@ -225,7 +225,8 @@ static void test_player_flash(void)
 	start_z = p.pos[2];
 	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
 	check(p.pos[2] < start_z - 3.0f);
-	check(p.stamina < STAMINA_MAX - 0.24f);
+	check(p.stamina < STAMINA_MAX - (FLASH_STAMINA_COST - 1.0f));
+	check(p.stamina > STAMINA_MAX - (FLASH_STAMINA_COST + 1.0f));
 	check(p.stamina_regen_lockout > 2.9f);
 	check(p.flash_triggered);
 	check(p.flash_end[2] < p.flash_start[2]);
@@ -239,12 +240,12 @@ static void test_player_flash(void)
 	stamina_after = p.stamina;
 	for (int i = 0; i < 60; i++)
 		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.stamina <= stamina_after + 0.02f);
+	check(p.stamina <= stamina_after + 0.01f);
 
 	/* After lockout expires, stamina regenerates. */
 	for (int i = 0; i < 180; i++)
 		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.stamina > stamina_after + 0.1f);
+	check(p.stamina > stamina_after + 10.0f);
 }
 
 static void test_player_jump_cut(void)

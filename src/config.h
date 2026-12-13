@@ -29,7 +29,7 @@
 #define RUN_SPEED     7.5f
 
 #define FLASH_DISTANCE 4.0f
-#define FLASH_STAMINA_COST 0.25f
+#define FLASH_STAMINA_COST 25.0f
 #define FLASH_REGEN_LOCKOUT 3.0f
 #define FLASH_FX_DURATION 0.25f
 #define FLASH_FOV_PULSE 8.0f
@@ -98,9 +98,9 @@
 #define LEDGE_CLIMB_FORWARD 0.45f
 #define LEDGE_GRAB_COOLDOWN 0.20f
 
-#define STAMINA_MAX 1.0f
-#define STAMINA_DRAIN_RATE 0.55f
-#define STAMINA_REGEN_RATE 0.375f
+#define STAMINA_MAX 100.0f
+#define STAMINA_DRAIN_RATE 55.0f
+#define STAMINA_REGEN_RATE 37.5f
 #define STAMINA_IDLE_REGEN_MULT 1.5f
 
 /* Headless runs without --frames stop after this many steps instead of
@@ -125,7 +125,7 @@
 #define LASER_TICK_INTERVAL 0.5f
 #define LASER_DAMAGE_PER_TICK 2.0f
 #define LASER_SELF_HEAL_PER_TICK 1.0f
-#define LASER_STAMINA_COST_PER_TICK 0.1f
+#define LASER_STAMINA_COST_PER_TICK 10.0f
 #define LASER_BEAM_TIME 0.12f
 #define LASER_BEAM_THICKNESS 0.03f
 #define LASER_MUZZLE_OFFSET_X 0.0f

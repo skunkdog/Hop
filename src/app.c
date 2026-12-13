@@ -582,7 +582,7 @@ static void draw_hud(struct app *a)
 		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W, HUD_BAR_H, 0.15f, 0.08f, 0.08f, 0.9f);
 		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W * hp_ratio, HUD_BAR_H, 0.85f, 0.2f, 0.2f, 0.95f);
 
-		debug_text_add_color(&a->text, bx, by + 40.0f, 18.0f, 0.8f, 0.95f, 0.85f, 0.95f, "STAMINA");
+		debug_text_add_color(&a->text, bx, by + 40.0f, 18.0f, 0.8f, 0.95f, 0.85f, 0.95f, "STAMINA %.0f/%.0f", a->player.stamina, STAMINA_MAX);
 		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W, HUD_BAR_H, 0.08f, 0.14f, 0.1f, 0.9f);
 		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W * st_ratio, HUD_BAR_H, 0.2f, 0.85f, 0.35f, 0.95f);
 	}
