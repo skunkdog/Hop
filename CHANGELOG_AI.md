@@ -65,3 +65,4 @@
 - Made laser beam color shift gradually from yellow to red as laser energy depletes.
 - Added Krisp rifle: hold RMB to enter aim sight (zoom/crosshair), LMB fires hitscan shots with headshots dealing half max HP.
 - Moved rifle aim camera to a front-of-head sight position so aiming no longer uses the behind-camera view.
+- Removed the rifle weapon/aim feature and restored previous punch-only combat controls.

@@ -155,16 +155,6 @@
 #define LASER_BEAM_TIME 0.12f
 #define LASER_BEAM_THICKNESS 0.03f
 
-/* Rifle (Krisp) */
-#define RIFLE_RANGE 30.0f
-#define RIFLE_COOLDOWN 0.45f
-#define RIFLE_BODY_DAMAGE 18.0f
-#define RIFLE_HEADSHOT_RATIO 0.5f   /* half of max HP */
-#define RIFLE_HEADSHOT_Y_FRAC 0.75f /* hit above this fraction of height counts as head */
-#define RIFLE_AIM_FOV (25.0f * 0.0174532925f)
-#define RIFLE_AIM_SENS_SCALE 0.55f
-#define RIFLE_TRACER_TIME 0.07f
-
 #define LASER_MUZZLE_OFFSET_X 0.0f
 #define LASER_MUZZLE_OFFSET_Y 0.0f
 #define LASER_MUZZLE_OFFSET_Z 0.12f
