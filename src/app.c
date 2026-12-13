@@ -450,6 +450,7 @@ static void app_draw(struct app *a)
 	if (a->player_model_loaded) {
 		float speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 		int anim = a->player_anim_idle;
+		float anim_time = a->player_anim_time;
 
 		if (a->player.ledge_climbing) {
 			anim = a->player_anim_ledge_climb;
@@ -460,13 +461,15 @@ static void app_draw(struct app *a)
 		} else if (speed > 0.3f) {
 			anim = a->player_anim_run;
 		} else {
-			/* Break up the standing loop: sweep look left->center->right->center. */
-			float t = fmodf((float)a->sim_time, 16.0f);
-			if (t < 4.0f)
+			/* Break up standing loop: one clip cycle per slot (clips are ~1s).
+			 * Left looks left+returns, center rests, right looks right+returns. */
+			float t = fmodf((float)a->sim_time, 4.0f);
+			anim_time = fmodf(t, 1.0f);
+			if (t < 1.0f)
 				anim = a->player_anim_idle_left;
-			else if (t < 8.0f)
+			else if (t < 2.0f)
 				anim = a->player_anim_idle;
-			else if (t < 12.0f)
+			else if (t < 3.0f)
 				anim = a->player_anim_idle_right;
 			else
 				anim = a->player_anim_idle;
@@ -480,7 +483,7 @@ static void app_draw(struct app *a)
 			mpos[1] += PLAYER_MODEL_Y_OFFSET;
 			model_draw_animated(&a->renderer, &a->player_model, mpos,
 					    a->player_facing + PLAYER_MODEL_YAW_OFFSET, a->player_model_scale,
-					    anim, a->player_anim_time, (vec3){1.0f, 1.0f, 1.0f});
+					    anim, anim_time, (vec3){1.0f, 1.0f, 1.0f});
 		}
 	} else {
 		vec3 center;
