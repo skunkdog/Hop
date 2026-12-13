@@ -151,8 +151,8 @@ bool mesh_disc(struct mesh *m, int segments)
 
 	for (i = 0; i < segments; i++) {
 		idx[i * 3 + 0] = 0;
-		idx[i * 3 + 1] = (unsigned int)(i + 1);
-		idx[i * 3 + 2] = (unsigned int)(i + 2);
+		idx[i * 3 + 1] = (unsigned int)(i + 2);
+		idx[i * 3 + 2] = (unsigned int)(i + 1);
 	}
 
 	return mesh_upload(m, verts, segments + 2, idx, segments * 3);
