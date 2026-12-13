@@ -32,9 +32,10 @@ static void app_respawn(struct app *a)
 	a->player_anim_time = 0.0f;
 	a->cam_dist = CAM_DISTANCE;
 	a->jump_pending = false;
-	a->laser_cooldown = 0.0f;
+	a->laser_tick_timer = 0.0f;
 	a->laser_beam_timer = 0.0f;
 	a->laser_beam_active = false;
+	a->laser_locked = false;
 }
 
 static void robot_world_pos(const struct app *a, vec3 out)
@@ -57,39 +58,83 @@ static void dummy_target_center(const struct dummy_target *d, vec3 out)
 	out[2] = d->pos[2];
 }
 
-static void laser_try_fire(struct app *a)
+static void laser_update(struct app *a, float dt, bool holding)
 {
 	vec3 robot;
 	vec3 target;
 	vec3 to;
-	float dist2;
+	vec3 dir;
+	float dist;
+	float hit;
 
-	if (a->laser_cooldown > 0.0f)
+	if (!holding) {
+		a->laser_locked = false;
+		a->laser_tick_timer = 0.0f;
 		return;
-	if (!a->dummy.alive)
+	}
+	if (!a->dummy.alive) {
+		a->laser_locked = false;
+		a->laser_tick_timer = 0.0f;
 		return;
+	}
 
 	robot_world_pos(a, robot);
 	robot[1] += LASER_MUZZLE_OFFSET_Y;
 	dummy_target_center(&a->dummy, target);
 
 	glm_vec3_sub(target, robot, to);
-	dist2 = glm_vec3_norm2(to);
-	if (dist2 > LASER_RANGE * LASER_RANGE || dist2 < 0.0001f)
+	dist = sqrtf(glm_vec3_dot(to, to));
+	if (dist > LASER_RANGE || dist < 0.0001f) {
+		a->laser_locked = false;
+		a->laser_tick_timer = 0.0f;
 		return;
+	}
+
+	glm_vec3_scale(to, 1.0f / dist, dir);
+	hit = level_ray_distance(&a->level, robot, dir, dist, 0.0f);
 
 	glm_vec3_copy(robot, a->laser_beam_start);
+	if (hit < dist - 0.05f) {
+		/* Slab/wall blocks the beam: stop at hit point, no effect. */
+		vec3 hitp;
+
+		glm_vec3_scale(dir, hit, hitp);
+		glm_vec3_add(robot, hitp, a->laser_beam_end);
+		a->laser_beam_timer = LASER_BEAM_TIME;
+		a->laser_beam_active = true;
+		a->laser_locked = false;
+		a->laser_tick_timer = 0.0f;
+		return;
+	}
+
+	/* Locked on target. */
 	glm_vec3_copy(target, a->laser_beam_end);
 	a->laser_beam_timer = LASER_BEAM_TIME;
 	a->laser_beam_active = true;
-	a->laser_cooldown = LASER_COOLDOWN;
+	a->laser_locked = true;
 
-	a->dummy.health -= LASER_DAMAGE;
-	a->dummy.hit_flash = DUMMY_HIT_FLASH_TIME;
-	if (a->dummy.health <= 0.0f) {
-		a->dummy.health = 0.0f;
-		a->dummy.alive = false;
-		a->dummy.respawn_timer = DUMMY_RESPAWN_TIME;
+	a->laser_tick_timer += dt;
+	while (a->laser_tick_timer >= LASER_TICK_INTERVAL) {
+		a->laser_tick_timer -= LASER_TICK_INTERVAL;
+
+		a->dummy.health -= LASER_DAMAGE_PER_TICK;
+		a->dummy.hit_flash = DUMMY_HIT_FLASH_TIME;
+		if (a->dummy.health <= 0.0f) {
+			a->dummy.health = 0.0f;
+			a->dummy.alive = false;
+			a->dummy.respawn_timer = DUMMY_RESPAWN_TIME;
+			a->laser_locked = false;
+			a->laser_tick_timer = 0.0f;
+			break;
+		}
+
+		a->player.health += LASER_SELF_HEAL_PER_TICK;
+		if (a->player.health > a->player.max_health)
+			a->player.health = a->player.max_health;
+
+		a->player.stamina -= LASER_STAMINA_COST_PER_TICK;
+		if (a->player.stamina < 0.0f)
+			a->player.stamina = 0.0f;
 	}
 }
 
@@ -207,12 +252,7 @@ static void app_update(struct app *a, float dt, bool jump)
 			dummy_init(a);
 	}
 
-	/* Laser */
-	if (a->laser_cooldown > 0.0f) {
-		a->laser_cooldown -= dt;
-		if (a->laser_cooldown < 0.0f)
-			a->laser_cooldown = 0.0f;
-	}
+	/* Laser (hold E to lock on) */
 	if (a->laser_beam_timer > 0.0f) {
 		a->laser_beam_timer -= dt;
 		if (a->laser_beam_timer <= 0.0f) {
@@ -220,8 +260,7 @@ static void app_update(struct app *a, float dt, bool jump)
 			a->laser_beam_active = false;
 		}
 	}
-	if (input_mouse_down(&a->input, MOUSE_LEFT))
-		laser_try_fire(a);
+	laser_update(a, dt, input_down(&a->input, KEY_E));
 
 	a->sim_time += dt;
 }
@@ -449,7 +488,7 @@ static void draw_hud(struct app *a)
 
 	/* controls */
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 30.0f, 18.0f,
-		       "WASD move  Space jump  Shift sprint  LMB laser  R respawn  Tab cursor  Esc quit");
+		       "WASD move  Space jump  Shift sprint  E laser lock  R respawn  Tab cursor  Esc quit");
 }
 
 static void app_draw(struct app *a)
@@ -551,9 +590,10 @@ int app_init(struct app *a, bool headless)
 	level_init_test(&a->level);
 	player_init(&a->player, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z });
 	dummy_init(a);
-	a->laser_cooldown = 0.0f;
+	a->laser_tick_timer = 0.0f;
 	a->laser_beam_timer = 0.0f;
 	a->laser_beam_active = false;
+	a->laser_locked = false;
 	glm_vec3_zero(a->laser_beam_start);
 	glm_vec3_zero(a->laser_beam_end);
 

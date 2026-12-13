@@ -58,11 +58,12 @@ struct app {
 	bool goal_reached;
 
 	struct dummy_target dummy;
-	float laser_cooldown;
+	float laser_tick_timer;
 	float laser_beam_timer;
 	vec3 laser_beam_start;
 	vec3 laser_beam_end;
 	bool laser_beam_active;
+	bool laser_locked;
 };
 
 int app_init(struct app *a, bool headless);

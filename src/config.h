@@ -96,7 +96,7 @@
 
 #define STAMINA_MAX 1.0f
 #define STAMINA_DRAIN_RATE 0.55f
-#define STAMINA_REGEN_RATE 0.75f
+#define STAMINA_REGEN_RATE 0.375f
 #define STAMINA_IDLE_REGEN_MULT 1.5f
 /* Stamina needed to start sprinting again after running dry (hysteresis). */
 #define STAMINA_SPRINT_MIN 0.20f
@@ -118,11 +118,13 @@
 #define ROBOT_BODY_SCALE 0.18f
 #define ROBOT_EYE_SCALE 0.06f
 
-/* Laser weapon (auto-aim, short range) */
+/* Laser weapon (hold E, auto lock-on, short range) */
 #define LASER_RANGE 10.0f
-#define LASER_DAMAGE 20.0f
-#define LASER_COOLDOWN 0.35f
-#define LASER_BEAM_TIME 0.10f
+#define LASER_TICK_INTERVAL 0.5f
+#define LASER_DAMAGE_PER_TICK 2.0f
+#define LASER_SELF_HEAL_PER_TICK 1.0f
+#define LASER_STAMINA_COST_PER_TICK 0.1f
+#define LASER_BEAM_TIME 0.12f
 #define LASER_BEAM_THICKNESS 0.03f
 #define LASER_MUZZLE_OFFSET_X 0.0f
 #define LASER_MUZZLE_OFFSET_Y 0.0f
