@@ -64,3 +64,4 @@
 - Replaced blocky laser beam with smooth yellow additive beam layers and small muzzle/impact spark effects (no new dependencies).
 - Made laser beam color shift gradually from yellow to red as laser energy depletes.
 - Added Krisp rifle: hold RMB to enter aim sight (zoom/crosshair), LMB fires hitscan shots with headshots dealing half max HP.
+- Moved rifle aim camera to a front-of-head sight position so aiming no longer uses the behind-camera view.

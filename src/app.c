@@ -641,10 +641,23 @@ static void app_update(struct app *a, float dt, bool jump)
 
 	/* Camera/player lean */
 	a->cam_lean += (((a->krisp.body.pos[1] - a->cam_target[1]) * 0.5f) - a->cam_lean) * (1.0f - expf(-8.0f * dt));
-	camera_follow(a, dt);
-	camera_update(&a->camera);
-
 	a->krisp.rifle_aiming = (a->input.captured && a->krisp.has_rifle && a->krisp.alive && input_mouse_down(&a->input, MOUSE_RIGHT));
+	if (a->krisp.rifle_aiming) {
+		vec3 head;
+		/* first-person sight: camera in front of head, looking along camera forward */
+		head[0] = a->krisp.body.pos[0];
+		head[1] = a->krisp.body.pos[1] + a->krisp.body.height * 0.82f;
+		head[2] = a->krisp.body.pos[2];
+		glm_vec3_copy(head, a->camera.pos);
+		/* place slightly in front of the head so model isn't inside camera */
+		a->camera.pos[0] += a->camera.forward[0] * 0.35f;
+		a->camera.pos[1] += a->camera.forward[1] * 0.35f;
+		a->camera.pos[2] += a->camera.forward[2] * 0.35f;
+		camera_update(&a->camera);
+	} else {
+		camera_follow(a, dt);
+		camera_update(&a->camera);
+	}
 
 	{
 		target_fov = glm_rad(CAMERA_FOV);
