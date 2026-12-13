@@ -78,7 +78,8 @@ static void resolve_axis(struct player *p, const struct level *lvl, int axis)
 	}
 }
 
-static bool player_space_clear(const struct player *p, const struct level *lvl, vec3 pos)
+static bool player_space_clear(const struct player *p, const struct level *lvl, vec3 pos,
+				const struct box *ignore)
 {
 	vec3 min, max;
 
@@ -89,6 +90,8 @@ static bool player_space_clear(const struct player *p, const struct level *lvl, 
 	max[1] = pos[1] + p->height;
 	max[2] = pos[2] + p->radius;
 	for (int i = 0; i < lvl->count; i++) {
+		if (&lvl->boxes[i] == ignore)
+			continue;
 		if (overlaps(&lvl->boxes[i], min, max))
 			return false;
 	}
@@ -185,9 +188,30 @@ static bool try_ledge_grab(struct player *p, const struct level *lvl, vec3 wish)
 					hang_pos[2] = faces[fi].face_coord + n[2] * (p->radius + LEDGE_HANG_WALL_DIST);
 				hang_pos[1] = top - p->height * LEDGE_HANG_Y_OFFSET;
 
-				/* Space for the hang pose must be clear. */
-				if (!player_space_clear(p, lvl, hang_pos))
-					continue;
+				/* Space for the hang pose must be clear. If the ideal hang
+				 * position clips a floor below, nudge up slightly but keep
+				 * hands near the ledge top. */
+				if (!player_space_clear(p, lvl, hang_pos, b)) {
+					float nudge;
+					bool ok = false;
+
+					for (nudge = 0.05f; nudge <= 1.2f; nudge += 0.05f) {
+						vec3 trypos;
+
+						glm_vec3_copy(hang_pos, trypos);
+						trypos[1] = hang_pos[1] + nudge;
+						/* Hands must stay near the ledge top. */
+						if (trypos[1] + p->height * 0.90f > top + 0.55f)
+							break;
+						if (player_space_clear(p, lvl, trypos, b)) {
+							glm_vec3_copy(trypos, hang_pos);
+							ok = true;
+							break;
+						}
+					}
+					if (!ok)
+						continue;
+				}
 
 				/* Space on top of ledge must be clear for climb. */
 				glm_vec3_copy(hang_pos, climb_pos);
@@ -196,7 +220,7 @@ static bool try_ledge_grab(struct player *p, const struct level *lvl, vec3 wish)
 				else
 					climb_pos[2] = faces[fi].face_coord - n[2] * (p->radius + 0.05f);
 				climb_pos[1] = top;
-				if (!player_space_clear(p, lvl, climb_pos))
+				if (!player_space_clear(p, lvl, climb_pos, b))
 					continue;
 
 				/* Prefer the closest ledge face. */

@@ -35,3 +35,4 @@
 - Fixed upside-down/inside-out rendering: sprint FOV used degrees where camera.fov is radians (lerped to 60 rad), now converted with glm_rad and clamped to a sane radian range in projection.
 - Fixed skinned model lying on the ground: skin/joint setup now runs before primitive load so joint indices are not clamped to 0 (which bound every vertex to the identity root joint and reproduced the bind pose).
 - Added ledge grab/climb: when airborne near a platform edge the player snaps to a hang (Fast ledge grab/Idle on ledge anims), jump climbs up (Slow ledge climb up), and S/drop releases; includes a unit test and config tunables.
+- Fixed ledge grab placement: hang position now nudges up when floor geometry blocks the ideal hand-on-top pose, so the player grabs the ledge top instead of sinking to the block bottom.
