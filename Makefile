@@ -33,6 +33,9 @@ run: $(BIN)
 test: $(TEST_BIN)
 	./$(TEST_BIN)
 
+check-model: $(BIN)
+	./$(BIN) --check-model
+
 asan:
 	$(MAKE) clean
 	$(MAKE) CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer" \

@@ -19,6 +19,8 @@ struct player {
 	float jump_sustain;
 	bool jumping;
 	bool jump_cut; /* jump was started with Space held, so release can shorten it */
+	bool sprinting;
+	bool sprint_exhausted; /* stamina hit zero, wait for regen before sprinting again */
 	bool is_sliding;
 	vec3 slide_normal;
 	float stamina;

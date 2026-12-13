@@ -28,3 +28,7 @@
 - Fixed every platform rendering at half its collision size (`renderer_box` scaled a +/-0.5 cube by the half extent), so visuals now match physics.
 - Added third-person camera collision (ray vs. level boxes with a smoothed distance) so the camera pulls in instead of clipping into platforms.
 - Fixed buffered/coyote jumps being shortened by the variable-jump cut, and mouse look no longer spins the camera while the cursor is released.
+- Fixed dropped jump input at high refresh rates: the Space press is now latched and consumed by the next fixed step instead of only being sampled on frames that happen to run one.
+- Fixed sprint stamina flicker: sprint now stays off after the meter empties until `STAMINA_SPRINT_MIN` regenerates (no more run/sprint speed oscillation), and the HUD/FOV read the real sprint state instead of recomputing it.
+- Hardened the CLI: `--frames` rejects non-positive/garbage values, and a bare `--headless` run now stops after `HEADLESS_DEFAULT_FRAMES` instead of looping forever.
+- Model loader now releases already-uploaded primitives when skin scratch allocation fails, so a failed load cannot leak GPU objects.

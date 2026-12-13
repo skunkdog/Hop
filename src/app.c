@@ -17,6 +17,7 @@ static void app_respawn(struct app *a)
 	a->player_facing = PLAYER_START_FACING;
 	a->player_anim_time = 0.0f;
 	a->cam_dist = CAM_DISTANCE;
+	a->jump_pending = false;
 }
 
 static void camera_follow(struct app *a, float dt)
@@ -91,11 +92,9 @@ static void app_update(struct app *a, float dt, bool jump)
 
 	camera_follow(a, dt);
 	{
-		bool moving = input_down(&a->input, KEY_W) || input_down(&a->input, KEY_A) ||
-			      input_down(&a->input, KEY_S) || input_down(&a->input, KEY_D);
-		bool sprinting = moving && input_down(&a->input, KEY_LEFT_SHIFT) && a->player.stamina > 0.0f && a->player.grounded;
-		float target_fov = CAMERA_FOV + (sprinting ? SPRINT_FOV_KICK : 0.0f);
+		float target_fov = CAMERA_FOV + (a->player.sprinting ? SPRINT_FOV_KICK : 0.0f);
 		float k = 1.0f - expf(-FOV_LERP_SPEED * dt);
+
 		a->camera.fov += (target_fov - a->camera.fov) * k;
 	}
 	speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
@@ -210,9 +209,8 @@ static void app_draw(struct app *a)
 		       a->player.vel[0], a->player.vel[1], a->player.vel[2],
 		       a->player.grounded ? "ground" : "air");
 	{
-		bool moving = input_down(&a->input, KEY_W) || input_down(&a->input, KEY_A) ||
-			      input_down(&a->input, KEY_S) || input_down(&a->input, KEY_D);
-		bool sprinting = moving && input_down(&a->input, KEY_LEFT_SHIFT) && a->player.stamina > 0.0f;
+		bool sprinting = a->player.sprinting;
+
 		debug_text_add(&a->text, 10.0f, 58.0f, 2.0f, "wasd move  space jump  shift sprint");
 		debug_text_add(&a->text, 10.0f, 82.0f, 2.0f, "stamina: %3.0f%% %s",
 			       (a->player.stamina / STAMINA_MAX) * 100.0f,
@@ -313,7 +311,6 @@ static void app_run_window(struct app *a, long max_frames)
 
 	a->fps = 60.0f;
 	while (window_open(&a->window)) {
-		bool jump;
 		double now, dt;
 
 		window_poll(&a->window);
@@ -334,13 +331,22 @@ static void app_run_window(struct app *a, long max_frames)
 			a->fps = a->fps * 0.9f + (float)(1.0 / dt) * 0.1f;
 		if (a->input.captured)
 			camera_mouse(&a->camera, a->input.mouse_dx, a->input.mouse_dy);
-		jump = input_pressed(&a->input, KEY_SPACE);
+		/* Latch the press: at high refresh rates a frame may run zero fixed
+		 * steps, and an edge-triggered jump would be lost. */
+		if (input_pressed(&a->input, KEY_SPACE))
+			a->jump_pending = true;
 
 		a->accum += dt;
 		for (int step = 0; step < MAX_STEPS && a->accum >= FIXED_DT; step++) {
-			app_update(a, (float)FIXED_DT, jump);
+			bool step_jump = a->jump_pending;
+
+			a->jump_pending = false;
+			app_update(a, (float)FIXED_DT, step_jump);
 			a->accum -= FIXED_DT;
 		}
+		/* Never let a slow frame accumulate a backlog that starves the loop. */
+		if (a->accum > FIXED_DT * 2.0)
+			a->accum = FIXED_DT * 2.0;
 
 		if (a->window.fb_width != a->renderer.width ||
 		    a->window.fb_height != a->renderer.height) {

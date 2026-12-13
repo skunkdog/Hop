@@ -32,8 +32,21 @@ int main(int argc, char **argv)
 			verbose = true;
 		} else if (!strcmp(argv[i], "--check-model")) {
 			check_model = true;
-		} else if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
-			frames = strtol(argv[++i], NULL, 10);
+		} else if (!strcmp(argv[i], "--frames")) {
+			char *end = NULL;
+			long value;
+
+			if (i + 1 >= argc) {
+				log_error("--frames needs a value");
+				usage(argv[0]);
+				return 2;
+			}
+			value = strtol(argv[++i], &end, 10);
+			if (!end || *end != '\0' || value < 1) {
+				log_error("--frames needs a positive integer");
+				return 2;
+			}
+			frames = value;
 		} else if (!strcmp(argv[i], "--help")) {
 			usage(argv[0]);
 			return 0;
@@ -46,6 +59,10 @@ int main(int argc, char **argv)
 
 	if (verbose)
 		log_set_level(LOG_DEBUG);
+
+	/* Headless has no window to close, so bound the run by default. */
+	if (headless && frames <= 0)
+		frames = HEADLESS_DEFAULT_FRAMES;
 
 	if (check_model) {
 		struct model_info info;

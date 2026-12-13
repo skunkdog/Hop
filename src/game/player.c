@@ -17,6 +17,8 @@ void player_init(struct player *p, vec3 pos)
 	p->jump_sustain = 0.0f;
 	p->jumping = false;
 	p->jump_cut = false;
+	p->sprinting = false;
+	p->sprint_exhausted = false;
 	p->stamina = STAMINA_MAX;
 	p->is_sliding = false;
 	glm_vec3_zero(p->slide_normal);
@@ -77,10 +79,22 @@ void player_update(struct player *p, const struct level *lvl,
 	float fwd = (float)input_down(in, KEY_W) - (float)input_down(in, KEY_S);
 	float side = (float)input_down(in, KEY_D) - (float)input_down(in, KEY_A);
 	bool moving = (fwd != 0.0f || side != 0.0f);
-	bool sprinting = moving && input_down(in, KEY_LEFT_SHIFT) && p->stamina > 0.0f;
-	float max_speed = sprinting ? SPRINT_SPEED : RUN_SPEED;
+	bool want_sprint = moving && input_down(in, KEY_LEFT_SHIFT);
+	bool sprinting;
+	float max_speed;
 	float accel;
 	float k;
+
+	/* Sprint hysteresis: once stamina runs dry, sprinting stays off until a
+	 * little stamina has regenerated. Without this the speed limit flickers
+	 * between run and sprint every frame while the shift key is held. */
+	if (p->stamina <= 0.0f)
+		p->sprint_exhausted = true;
+	else if (p->stamina >= STAMINA_SPRINT_MIN)
+		p->sprint_exhausted = false;
+	sprinting = want_sprint && !p->sprint_exhausted;
+	p->sprinting = sprinting;
+	max_speed = sprinting ? SPRINT_SPEED : RUN_SPEED;
 
 	wish[0] = forward[0] * fwd + right[0] * side;
 	wish[2] = forward[2] * fwd + right[2] * side;
@@ -132,8 +146,9 @@ void player_update(struct player *p, const struct level *lvl,
 		p->jump_sustain = 0.0f;
 	}
 
-	/* Stamina: drain only while sprinting on the ground, regen otherwise. */
-	if (sprinting && p->grounded) {
+	/* Stamina drains whenever the sprint is actually active (ground or air),
+	 * so holding shift mid-jump cannot refill the meter for free. */
+	if (sprinting) {
 		p->stamina -= STAMINA_DRAIN_RATE * dt;
 		if (p->stamina < 0.0f)
 			p->stamina = 0.0f;

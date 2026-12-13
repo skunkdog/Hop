@@ -30,6 +30,7 @@ struct app {
 	float player_anim_time;
 	vec3 cam_target;
 	float cam_dist;
+	bool jump_pending;
 	bool headless;
 	double sim_time;
 	double accum;

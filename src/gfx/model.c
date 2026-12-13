@@ -745,6 +745,16 @@ static void free_pose_scratch(struct model *m)
 	m->node_count = 0;
 }
 
+/* Release every loaded primitive's GPU resources (safe to call repeatedly). */
+static void release_prims(struct model *m)
+{
+	for (int i = 0; i < m->prim_count; i++) {
+		mesh_destroy(&m->prims[i].mesh);
+		texture_destroy(&m->prims[i].tex);
+	}
+	m->prim_count = 0;
+}
+
 bool model_load(struct model *m, const char *path)
 {
 	cgltf_options options = {0};
@@ -781,6 +791,7 @@ bool model_load(struct model *m, const char *path)
 
 	if (m->prim_count == 0) {
 		log_warn("model has no drawable primitives: %s", path);
+		release_prims(m);
 		cgltf_free(data);
 		return false;
 	}
@@ -789,6 +800,7 @@ bool model_load(struct model *m, const char *path)
 		if (!alloc_pose_scratch(m, data->nodes_count)) {
 			log_warn("model pose scratch allocation failed: %s", path);
 			free_pose_scratch(m);
+			release_prims(m);
 			cgltf_free(data);
 			return false;
 		}
@@ -907,10 +919,7 @@ void model_use_pose(struct model *m, int anim)
 void model_free(struct model *m)
 {
 	if (!m) return;
-	for (int i = 0; i < m->prim_count; i++) {
-		mesh_destroy(&m->prims[i].mesh);
-		texture_destroy(&m->prims[i].tex);
-	}
+	release_prims(m);
 	if (m->gltf) {
 		cgltf_free((cgltf_data *)m->gltf);
 		m->gltf = NULL;

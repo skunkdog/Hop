@@ -76,5 +76,11 @@
 #define STAMINA_DRAIN_RATE 0.55f
 #define STAMINA_REGEN_RATE 0.75f
 #define STAMINA_IDLE_REGEN_MULT 1.5f
+/* Stamina needed to start sprinting again after running dry (hysteresis). */
+#define STAMINA_SPRINT_MIN 0.20f
+
+/* Headless runs without --frames stop after this many steps instead of
+ * spinning forever with no window to close. */
+#define HEADLESS_DEFAULT_FRAMES 600
 
 #endif

@@ -179,6 +179,57 @@ static void test_player_wall(void)
 	check(fabsf(p.vel[0]) < 0.1f);
 }
 
+static void test_player_sprint(void)
+{
+	struct level lvl;
+	struct input in = { 0 };
+	struct player p;
+	int guard;
+
+	level_init(&lvl);
+	level_add_box(&lvl, (vec3){ -500.0f, -1.0f, -500.0f },
+		      (vec3){ 500.0f, 0.0f, 500.0f });
+
+	player_init(&p, (vec3){ 0.0f, 0.0f, 0.0f });
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.grounded);
+	check(!p.sprinting);
+
+	/* Shift alone (not moving) must not sprint. */
+	in.keys[KEY_LEFT_SHIFT] = true;
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(!p.sprinting);
+
+	/* Moving + shift sprints and drains stamina. */
+	in.keys[KEY_W] = true;
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.sprinting);
+	check(p.stamina < STAMINA_MAX);
+
+	/* Keep sprinting until the meter empties. */
+	guard = 0;
+	while (p.sprinting && guard++ < 2000)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(!p.sprinting);
+	check(p.stamina < STAMINA_SPRINT_MIN);
+
+	/* Hysteresis: stamina regenerates but sprint stays off until the
+	 * threshold, so the speed cap does not flicker every frame. */
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.stamina > 0.0f);
+	check(p.stamina < STAMINA_SPRINT_MIN);
+	check(!p.sprinting);
+
+	for (int i = 0; i < 120 && !p.sprinting; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.sprinting);
+
+	/* Releasing shift stops sprinting immediately. */
+	in.keys[KEY_LEFT_SHIFT] = false;
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(!p.sprinting);
+}
+
 static void test_player_jump_cut(void)
 {
 	struct level lvl;
@@ -223,6 +274,7 @@ int main(void)
 	test_player_land();
 	test_player_jump();
 	test_player_jump_cut();
+	test_player_sprint();
 	test_player_wall();
 
 	if (failures) {
