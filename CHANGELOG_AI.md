@@ -59,3 +59,4 @@
 - Added round-over state (win/lose screen) on player or dummy death, dummy close-range punch attacks, and one-time robot rescue that lifts Krisp back up after a fall.
 - Refactored gameplay into character-owned actors/match state (Krisp vs Dummy), added menu-selectable rounds with round/match flow, kept robot rescue once per round, and made R context-sensitive (removed old respawn).
 - Deferred map load until match start (menu now dark background only) and added dark translucent backplates behind in-game text for readability.
+- Fixed model leak on shutdown by calling model_free during app cleanup.

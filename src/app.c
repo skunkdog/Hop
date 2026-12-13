@@ -1368,6 +1368,7 @@ void app_run(struct app *a, long max_frames)
 
 void app_shutdown(struct app *a)
 {
+	model_free(&a->player_model);
 	debug_text_shutdown(&a->text);
 	if (!a->headless) {
 		renderer_shutdown(&a->renderer);
