@@ -231,6 +231,98 @@ static void actor_update_flash(struct app *a, struct actor *ac, float dt)
 	}
 }
 
+static bool ray_hit_actor(const struct actor *ac, vec3 origin, vec3 dir, float max_dist, float *out_t)
+{
+	/* Ray vs actor AABB (simple/robust). */
+	vec3 bmin, bmax;
+	float tmin = 0.0f;
+	float tmax = max_dist;
+	int i;
+	if (!ac || !ac->alive)
+		return false;
+	bmin[0] = ac->body.pos[0] - ac->body.radius;
+	bmin[1] = ac->body.pos[1];
+	bmin[2] = ac->body.pos[2] - ac->body.radius;
+	bmax[0] = ac->body.pos[0] + ac->body.radius;
+	bmax[1] = ac->body.pos[1] + ac->body.height;
+	bmax[2] = ac->body.pos[2] + ac->body.radius;
+	for (i = 0; i < 3; i++) {
+		float o = origin[i];
+		float d = dir[i];
+		float minv = bmin[i];
+		float maxv = bmax[i];
+		if (fabsf(d) < 0.00001f) {
+			if (o < minv || o > maxv)
+				return false;
+		} else {
+			float inv = 1.0f / d;
+			float t1 = (minv - o) * inv;
+			float t2 = (maxv - o) * inv;
+			float tn = t1 < t2 ? t1 : t2;
+			float tf = t1 > t2 ? t1 : t2;
+			if (tn > tmin) tmin = tn;
+			if (tf < tmax) tmax = tf;
+			if (tmin > tmax)
+				return false;
+		}
+	}
+	if (tmin < 0.0f) tmin = 0.0f;
+	if (out_t) *out_t = tmin;
+	return true;
+}
+
+static void actor_fire_rifle(struct app *a, struct actor *owner, struct actor *target)
+{
+	vec3 origin, dir, endp;
+	float wall_t;
+	float hit_t;
+	bool hit_actor = false;
+
+	if (!owner->has_rifle || !owner->alive)
+		return;
+	if (owner->rifle_cooldown > 0.0f)
+		return;
+
+	owner->rifle_cooldown = RIFLE_COOLDOWN;
+	owner->rifle_tracer_timer = RIFLE_TRACER_TIME;
+	owner->rifle_tracer_hit = false;
+
+	glm_vec3_copy(a->camera.pos, origin);
+	glm_vec3_copy(a->camera.forward, dir);
+	glm_vec3_normalize(dir);
+
+	wall_t = level_ray_distance(&a->level, origin, dir, RIFLE_RANGE, 0.0f);
+	glm_vec3_scale(dir, wall_t, endp);
+	glm_vec3_add(origin, endp, endp);
+
+	if (target && target->alive && ray_hit_actor(target, origin, dir, wall_t, &hit_t)) {
+		vec3 hitp;
+		float y;
+		float head_y;
+		bool headshot;
+		glm_vec3_scale(dir, hit_t, hitp);
+		glm_vec3_add(origin, hitp, hitp);
+		y = hitp[1];
+		head_y = target->body.pos[1] + target->body.height * RIFLE_HEADSHOT_Y_FRAC;
+		headshot = (y >= head_y);
+		if (headshot)
+			target->body.health -= target->body.max_health * RIFLE_HEADSHOT_RATIO;
+		else
+			target->body.health -= RIFLE_BODY_DAMAGE;
+		target->hit_flash = 0.15f;
+		if (target->body.health <= 0.0f) {
+			target->body.health = 0.0f;
+			target->alive = false;
+		}
+		glm_vec3_copy(hitp, endp);
+		hit_actor = true;
+	}
+
+	glm_vec3_copy(origin, owner->rifle_tracer_start);
+	glm_vec3_copy(endp, owner->rifle_tracer_end);
+	owner->rifle_tracer_hit = hit_actor;
+}
+
 static void actor_update_laser(struct app *a, struct actor *owner, struct actor *target, float dt, bool toggle_pressed)
 {
 	vec3 robot;
@@ -410,6 +502,16 @@ static void actor_tick_timers(struct actor *a, float dt)
 		if (a->punch_combo_timer < 0.0f)
 			a->punch_combo_timer = 0.0f;
 	}
+	if (a->rifle_cooldown > 0.0f) {
+		a->rifle_cooldown -= dt;
+		if (a->rifle_cooldown < 0.0f)
+			a->rifle_cooldown = 0.0f;
+	}
+	if (a->rifle_tracer_timer > 0.0f) {
+		a->rifle_tracer_timer -= dt;
+		if (a->rifle_tracer_timer < 0.0f)
+			a->rifle_tracer_timer = 0.0f;
+	}
 	if (a->laser_beam_timer > 0.0f) {
 		a->laser_beam_timer -= dt;
 		if (a->laser_beam_timer <= 0.0f) {
@@ -541,8 +643,13 @@ static void app_update(struct app *a, float dt, bool jump)
 	a->cam_lean += (((a->krisp.body.pos[1] - a->cam_target[1]) * 0.5f) - a->cam_lean) * (1.0f - expf(-8.0f * dt));
 	camera_follow(a, dt);
 	camera_update(&a->camera);
+
+	a->krisp.rifle_aiming = (a->input.captured && a->krisp.has_rifle && a->krisp.alive && input_mouse_down(&a->input, MOUSE_RIGHT));
+
 	{
 		target_fov = glm_rad(CAMERA_FOV);
+		if (a->krisp.rifle_aiming)
+			target_fov = RIFLE_AIM_FOV;
 		if (a->flash_fx_timer > 0.0f)
 			target_fov += glm_rad(FLASH_FOV_PULSE) * (a->flash_fx_timer / FLASH_FX_DURATION);
 		fov_k = 1.0f - expf(-FOV_LERP_SPEED * dt);
@@ -552,6 +659,8 @@ static void app_update(struct app *a, float dt, bool jump)
 	speed = sqrtf(a->krisp.body.vel[0] * a->krisp.body.vel[0] + a->krisp.body.vel[2] * a->krisp.body.vel[2]);
 	if (a->krisp.body.ledge_hanging || a->krisp.body.ledge_climbing) {
 		a->krisp.facing = atan2f(-a->krisp.body.ledge_normal[0], -a->krisp.body.ledge_normal[2]);
+	} else if (a->krisp.rifle_aiming) {
+		a->krisp.facing = a->camera.yaw;
 	} else if (speed > 0.2f) {
 		a->krisp.facing = atan2f(a->krisp.body.vel[0], a->krisp.body.vel[2]);
 	}
@@ -567,12 +676,16 @@ static void app_update(struct app *a, float dt, bool jump)
 		a->krisp.anim_time += dt * anim_rate;
 	}
 
-	/* Punch (Krisp) */
+	/* Punch / Rifle (Krisp) */
 	actor_tick_timers(&a->krisp, dt);
 	if (a->input.captured && input_mouse_pressed(&a->input, MOUSE_LEFT) && a->krisp.alive) {
-		vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
-		glm_vec3_normalize(forward);
-		actor_try_punch(&a->krisp, &a->dummy, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
+		if (a->krisp.rifle_aiming) {
+			actor_fire_rifle(a, &a->krisp, &a->dummy);
+		} else {
+			vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
+			glm_vec3_normalize(forward);
+			actor_try_punch(&a->krisp, &a->dummy, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
+		}
 	}
 
 	/* Laser (Krisp) */
@@ -954,6 +1067,17 @@ static void draw_world(struct app *a)
 	draw_robot(a, &a->krisp);
 	draw_laser_beam(a, &a->krisp);
 	draw_flash_fx(a);
+
+	/* Rifle tracer */
+	if (a->krisp.rifle_tracer_timer > 0.0f) {
+		vec4 c = { 1.0f, 0.95f, 0.65f, 0.85f * (a->krisp.rifle_tracer_timer / RIFLE_TRACER_TIME) };
+		vec4 hitc = { 1.0f, 0.35f, 0.2f, 0.9f * (a->krisp.rifle_tracer_timer / RIFLE_TRACER_TIME) };
+		renderer_fx_begin(&a->renderer, &a->camera);
+		renderer_fx_beam(&a->renderer, a->krisp.rifle_tracer_start, a->krisp.rifle_tracer_end, 0.012f, a->krisp.rifle_tracer_hit ? hitc : c);
+		if (a->krisp.rifle_tracer_hit)
+			renderer_fx_box(&a->renderer, a->krisp.rifle_tracer_end, (vec3){0.05f,0.05f,0.05f}, hitc);
+		renderer_fx_end(&a->renderer);
+	}
 }
 
 static void draw_actor_nameplate(struct app *a, const struct actor *ac)
@@ -1071,15 +1195,32 @@ static void draw_hud(struct app *a)
 				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
 				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
 				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f * e, 6.0f, 1.0f, 0.35f, 0.35f, 0.95f);
+			} else if (i == 2 && a->krisp.has_rifle) {
+				float cd = a->krisp.rifle_cooldown / RIFLE_COOLDOWN;
+				if (cd < 0.0f) cd = 0.0f;
+				if (cd > 1.0f) cd = 1.0f;
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 1.0f, 0.9f, 0.6f, 0.95f, "RMB");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 24.0f, 18.0f, 1.0f, 1.0f, 1.0f, 0.95f, "RIFLE");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, a->krisp.rifle_aiming ? "AIM" : "READY");
+				debug_text_rect(&a->text, sx + 52.0f, sy + 46.0f, 34.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
+				debug_text_rect(&a->text, sx + 52.0f, sy + 46.0f, 34.0f * (1.0f - cd), 6.0f, 1.0f, 0.8f, 0.25f, 0.95f);
 			} else {
 				debug_text_add_color(&a->text, sx + 30.0f, sy + 24.0f, 16.0f, 0.45f, 0.45f, 0.45f, 0.7f, "-");
 			}
 		}
 	}
 
-	debug_text_rect(&a->text, HUD_MARGIN - 6.0f, (float)a->renderer.height - 112.0f, 760.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
+	debug_text_rect(&a->text, HUD_MARGIN - 6.0f, (float)a->renderer.height - 112.0f, 860.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
-		       "WASD move  Space jump  Shift flash  E laser  LMB punch  R restart/next  Tab cursor  Esc quit");
+		       "WASD move  Space jump  Shift flash  E laser  RMB aim+LMB rifle  LMB punch  R restart/next  Tab cursor  Esc quit");
+
+	if (a->krisp.rifle_aiming) {
+		float cx = (float)a->renderer.width * 0.5f;
+		float cy = (float)a->renderer.height * 0.5f;
+		debug_text_rect(&a->text, cx - 10.0f, cy - 1.0f, 20.0f, 2.0f, 0.95f, 0.95f, 0.95f, 0.9f);
+		debug_text_rect(&a->text, cx - 1.0f, cy - 10.0f, 2.0f, 20.0f, 0.95f, 0.95f, 0.95f, 0.9f);
+		debug_text_add_color(&a->text, cx + 12.0f, cy + 10.0f, 16.0f, 1.0f, 0.9f, 0.4f, 0.9f, "RIFLE");
+	}
 
 	if (a->krisp.robot_rescue_timer > 0.0f) {
 		const char *msg = "ROBOT RESCUE! (once per round)";
@@ -1307,8 +1448,11 @@ static void app_tick(struct app *a, float dt)
 		window_capture(&a->window, !a->input.captured);
 
 	if (a->input.captured && a->match.screen == SCREEN_PLAYING) {
-		a->camera.yaw -= a->input.mouse_dx * MOUSE_SENS;
-		a->camera.pitch -= a->input.mouse_dy * MOUSE_SENS;
+		float sens = MOUSE_SENS;
+		if (a->krisp.has_rifle && input_mouse_down(&a->input, MOUSE_RIGHT))
+			sens *= RIFLE_AIM_SENS_SCALE;
+		a->camera.yaw -= a->input.mouse_dx * sens;
+		a->camera.pitch -= a->input.mouse_dy * sens;
 		camera_update(&a->camera);
 	}
 

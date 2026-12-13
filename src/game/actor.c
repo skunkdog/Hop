@@ -27,6 +27,7 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 		a->laser_energy = LASER_MAX_ENERGY;
 		a->has_punch = true;
 		a->has_robot_rescue = true;
+		a->has_rifle = true;
 	} else {
 		a->name = DUMMY_NAME;
 		a->has_punch = true;

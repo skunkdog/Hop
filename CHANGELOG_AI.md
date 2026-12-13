@@ -63,3 +63,4 @@
 - Centered main menu layout and added mouse-hover highlighting for menu buttons.
 - Replaced blocky laser beam with smooth yellow additive beam layers and small muzzle/impact spark effects (no new dependencies).
 - Made laser beam color shift gradually from yellow to red as laser energy depletes.
+- Added Krisp rifle: hold RMB to enter aim sight (zoom/crosshair), LMB fires hitscan shots with headshots dealing half max HP.

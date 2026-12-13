@@ -49,6 +49,15 @@ struct actor {
 	bool has_robot_rescue;
 	bool robot_rescue_used;
 	float robot_rescue_timer;
+
+	/* ability: rifle */
+	bool has_rifle;
+	bool rifle_aiming;
+	float rifle_cooldown;
+	float rifle_tracer_timer;
+	vec3 rifle_tracer_start;
+	vec3 rifle_tracer_end;
+	bool rifle_tracer_hit;
 };
 
 void actor_init(struct actor *a, enum char_kind kind, vec3 spawn, float facing);
