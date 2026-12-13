@@ -23,3 +23,8 @@
 - Flipped vertical camera pitch response to address reported inverted Y-axis feel (camera/movement remain direction-consistent).
 - Reverted vertical pitch inversion (restored original mouse Y) to prevent third-person camera from flipping under the map.
 - Fixed camera flicker/under-map glitch by replacing angle-wrap-prone camera lean with a clamped speed bob and tightening third-person pitch limits.
+- Fixed the skinned player model pipeline: node hierarchy is now composed once (previously world transforms were multiplied repeatedly, garbling the mesh), clips are sampled correctly per channel, and scale/grounding come from the idle pose instead of the lying-down bind pose.
+- Fixed clip selection (idle previously resolved to "Idle in quicksand"), set the model yaw offset to +Z-forward to match movement facing, and added `--check-model` so the asset can be validated headlessly.
+- Fixed every platform rendering at half its collision size (`renderer_box` scaled a +/-0.5 cube by the half extent), so visuals now match physics.
+- Added third-person camera collision (ray vs. level boxes with a smoothed distance) so the camera pulls in instead of clipping into platforms.
+- Fixed buffered/coyote jumps being shortened by the variable-jump cut, and mouse look no longer spins the camera while the cursor is released.

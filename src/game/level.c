@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 
 #include "core/log.h"
@@ -57,4 +58,46 @@ void level_init_test(struct level *lvl)
 	/* Final elevated goal platform (last = tinted gold by renderer). */
 	level_add_box(lvl, (vec3){ -3.0f, 5.5f, -27.0f },
 		      (vec3){  3.0f, 6.5f, -22.5f });
+}
+
+float level_ray_distance(const struct level *lvl, vec3 origin, vec3 dir,
+			 float max_dist, float pad)
+{
+	float best = max_dist;
+
+	for (int i = 0; i < lvl->count; i++) {
+		const struct box *b = &lvl->boxes[i];
+		float tmin = 0.0f;
+		float tmax = best;
+		bool miss = false;
+
+		for (int a = 0; a < 3 && !miss; a++) {
+			float lo = b->min[a] - pad;
+			float hi = b->max[a] + pad;
+
+			if (fabsf(dir[a]) < 1e-6f) {
+				if (origin[a] < lo || origin[a] > hi)
+					miss = true;
+			} else {
+				float inv = 1.0f / dir[a];
+				float t1 = (lo - origin[a]) * inv;
+				float t2 = (hi - origin[a]) * inv;
+
+				if (t1 > t2) {
+					float tmp = t1;
+
+					t1 = t2;
+					t2 = tmp;
+				}
+				if (t1 > tmin) tmin = t1;
+				if (t2 < tmax) tmax = t2;
+				if (tmin > tmax)
+					miss = true;
+			}
+		}
+		/* tmin == 0 means the ray starts inside the box; ignore it. */
+		if (!miss && tmin > 0.0f && tmin < best)
+			best = tmin;
+	}
+	return best;
 }

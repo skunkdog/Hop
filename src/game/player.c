@@ -16,6 +16,7 @@ void player_init(struct player *p, vec3 pos)
 	p->jump_buffer = 0.0f;
 	p->jump_sustain = 0.0f;
 	p->jumping = false;
+	p->jump_cut = false;
 	p->stamina = STAMINA_MAX;
 	p->is_sliding = false;
 	glm_vec3_zero(p->slide_normal);
@@ -100,16 +101,21 @@ void player_update(struct player *p, const struct level *lvl,
 		p->grounded = false;
 		p->coyote = 0.0f;
 		p->jump_buffer = 0.0f;
+		/* Only shorten jumps the player actually started holding Space for;
+		 * a buffered jump (pressed early, already released) must not be cut. */
+		p->jump_cut = input_down(in, KEY_SPACE);
 		/* Coyote jumps skip sustain boost so late ledge jumps feel controlled. */
 		p->jump_sustain = coyote_jump ? JUMP_SUSTAIN_TIME : 0.0f;
 		p->jumping = true;
 	}
 
 	// Variable jump height: releasing Space while rising shortens the jump.
-	if (p->jumping && !input_down(in, KEY_SPACE) && p->vel[1] > 0.0f) {
+	if (p->jumping && p->jump_cut && !input_down(in, KEY_SPACE) && p->vel[1] > 0.0f) {
 		float cut = JUMP_SPEED * JUMP_CUT_MULT;
+
 		if (p->vel[1] > cut)
 			p->vel[1] = cut;
+		p->jump_cut = false;
 	}
 
 	// Jump sustain: holding Space briefly after jump start gives one small boost.
@@ -172,5 +178,6 @@ void player_update(struct player *p, const struct level *lvl,
 	if (p->grounded) {
 		p->coyote = COYOTE_TIME;
 		p->jumping = false;
+		p->jump_cut = false;
 	}
 }

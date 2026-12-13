@@ -14,6 +14,9 @@ static void app_respawn(struct app *a)
 	a->cam_target[2] = a->player.pos[2];
 	a->cam_lean = 0.0f;
 	a->goal_reached = false;
+	a->player_facing = PLAYER_START_FACING;
+	a->player_anim_time = 0.0f;
+	a->cam_dist = CAM_DISTANCE;
 }
 
 static void camera_follow(struct app *a, float dt)
@@ -21,6 +24,8 @@ static void camera_follow(struct app *a, float dt)
 	vec3 target;
 	vec3 back;
 	float k = 1.0f - expf(-CAM_SMOOTH * dt);
+	float want = CAM_DISTANCE;
+	float rate, kd;
 
 	target[0] = a->player.pos[0];
 	target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT + a->cam_lean;
@@ -29,8 +34,25 @@ static void camera_follow(struct app *a, float dt)
 	for (int i = 0; i < 3; i++)
 		a->cam_target[i] += (target[i] - a->cam_target[i]) * k;
 
-	glm_vec3_scale(a->camera.forward, CAM_DISTANCE, back);
-	glm_vec3_sub(a->cam_target, back, a->camera.pos);
+	/* Camera sits behind the target; pull it in if a platform is in the way. */
+	glm_vec3_negate_to(a->camera.forward, back);
+	{
+		float hit = level_ray_distance(&a->level, a->cam_target, back,
+					       CAM_DISTANCE, CAM_COLLIDE_PAD);
+
+		if (hit < CAM_DISTANCE)
+			want = hit - CAM_COLLIDE_PAD * 0.5f;
+		if (want < CAM_MIN_DIST)
+			want = CAM_MIN_DIST;
+	}
+
+	/* Snap in quickly when blocked, ease back out once clear. */
+	rate = want < a->cam_dist ? CAM_ZOOM_IN_SPEED : CAM_ZOOM_OUT_SPEED;
+	kd = 1.0f - expf(-rate * dt);
+	a->cam_dist += (want - a->cam_dist) * kd;
+
+	glm_vec3_scale(back, a->cam_dist, back);
+	glm_vec3_add(a->cam_target, back, a->camera.pos);
 }
 
 static void app_update(struct app *a, float dt, bool jump)
@@ -79,11 +101,17 @@ static void app_update(struct app *a, float dt, bool jump)
 	speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 	if (speed > 0.2f)
 		a->player_facing = atan2f(a->player.vel[0], a->player.vel[2]);
+	/* Animation playback: speed-driven so the run cycle tracks movement. */
 	{
-		float anim_speed = PLAYER_ANIM_SPEED;
+		float anim_rate;
+
 		if (a->player.grounded && speed > 0.3f)
-			anim_speed = PLAYER_RUN_ANIM_SPEED;
-		a->player_anim_time += dt * anim_speed;
+			anim_rate = PLAYER_ANIM_RUN_SPEED * (speed / RUN_SPEED);
+		else
+			anim_rate = PLAYER_ANIM_IDLE_SPEED;
+		if (anim_rate < 0.05f) anim_rate = 0.05f;
+		if (anim_rate > PLAYER_ANIM_MAX_RATE) anim_rate = PLAYER_ANIM_MAX_RATE;
+		a->player_anim_time += dt * anim_rate;
 	}
 	a->sim_time += dt;
 }
@@ -222,6 +250,8 @@ int app_init(struct app *a, bool headless)
 	a->cam_target[0] = a->player.pos[0];
 	a->cam_target[1] = a->player.pos[1] + CAM_TARGET_HEIGHT;
 	a->cam_target[2] = a->player.pos[2];
+	a->player_facing = PLAYER_START_FACING;
+	a->cam_dist = CAM_DISTANCE;
 
 	if (headless) {
 		log_info("headless mode");
@@ -240,23 +270,29 @@ int app_init(struct app *a, bool headless)
 		log_warn("player model not loaded: %s", PLAYER_MODEL);
 	} else {
 		model_set_orientation(&a->player_model, PLAYER_MODEL_ROT_X, PLAYER_MODEL_ROT_Y, PLAYER_MODEL_ROT_Z);
+		a->player_anim_idle = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_NAME);
+		if (a->player_anim_idle < 0)
+			a->player_anim_idle = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_FALLBACK);
+		a->player_anim_run = model_find_anim(&a->player_model, PLAYER_ANIM_RUN_NAME);
+		if (a->player_anim_run < 0)
+			a->player_anim_run = model_find_anim(&a->player_model, PLAYER_ANIM_WALK_NAME);
+		if (a->player_anim_run < 0)
+			a->player_anim_run = a->player_anim_idle;
+		a->player_anim_jump = model_find_anim(&a->player_model, PLAYER_ANIM_JUMP_NAME);
+		if (a->player_anim_jump < 0)
+			a->player_anim_jump = a->player_anim_idle;
+		/* Scale and grounding come from the idle pose, not the bind pose. */
+		if (a->player_anim_idle >= 0)
+			model_use_pose(&a->player_model, a->player_anim_idle);
 		if (a->player_model.height > 0.0001f)
 			a->player_model_scale = PLAYER_HEIGHT / a->player_model.height;
 		else
 			a->player_model_scale = PLAYER_MODEL_SCALE;
 		if (PLAYER_MODEL_SCALE > 0.0f && PLAYER_MODEL_SCALE != 1.0f)
 			a->player_model_scale = PLAYER_MODEL_SCALE;
-		a->player_anim_idle = model_find_anim(&a->player_model, "Idle");
-		if (a->player_anim_idle < 0) a->player_anim_idle = 0;
-		a->player_anim_run = model_find_anim(&a->player_model, "Walking");
-		if (a->player_anim_run < 0) a->player_anim_run = model_find_anim(&a->player_model, "Running");
-		if (a->player_anim_run < 0) a->player_anim_run = model_find_anim(&a->player_model, "Run");
-		if (a->player_anim_run < 0) a->player_anim_run = a->player_anim_idle;
-		a->player_anim_jump = model_find_anim(&a->player_model, "General fall");
-		if (a->player_anim_jump < 0) a->player_anim_jump = model_find_anim(&a->player_model, "Jump");
-		if (a->player_anim_jump < 0) a->player_anim_jump = a->player_anim_idle;
-		log_info("player model scale: %.3f (height %.4f) anims idle=%d run=%d jump=%d",
+		log_info("player model scale: %.3f (height %.4f, feet %.3f) anims idle=%d run=%d jump=%d",
 			 a->player_model_scale, a->player_model.height,
+			 a->player_model.pose_min[1],
 			 a->player_anim_idle, a->player_anim_run, a->player_anim_jump);
 	}
 	return 0;
@@ -296,7 +332,8 @@ static void app_run_window(struct app *a, long max_frames)
 
 		if (dt > 1e-6)
 			a->fps = a->fps * 0.9f + (float)(1.0 / dt) * 0.1f;
-		camera_mouse(&a->camera, a->input.mouse_dx, a->input.mouse_dy);
+		if (a->input.captured)
+			camera_mouse(&a->camera, a->input.mouse_dx, a->input.mouse_dy);
 		jump = input_pressed(&a->input, KEY_SPACE);
 
 		a->accum += dt;

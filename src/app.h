@@ -29,6 +29,7 @@ struct app {
 	int player_anim_jump;
 	float player_anim_time;
 	vec3 cam_target;
+	float cam_dist;
 	bool headless;
 	double sim_time;
 	double accum;

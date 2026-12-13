@@ -40,6 +40,11 @@
 #define CAM_DISTANCE      3.8f
 #define CAM_TARGET_HEIGHT 1.5f
 #define CAM_SMOOTH        10.0f
+/* Third-person camera collision: keep the camera out of level geometry. */
+#define CAM_COLLIDE_PAD     0.30f
+#define CAM_MIN_DIST        0.90f
+#define CAM_ZOOM_IN_SPEED  22.0f
+#define CAM_ZOOM_OUT_SPEED  5.0f
 
 #define SPAWN_X 0.0f
 #define SPAWN_Y 1.0f
@@ -49,13 +54,23 @@
 #define SHADER_DIR "assets/shaders"
 #define PLAYER_MODEL "assets/models/player/mario.glb"
 #define PLAYER_MODEL_SCALE 1.0f
-#define PLAYER_MODEL_YAW_OFFSET 3.14159265359f
+/* The bundled model faces +Z, which is also our facing-angle convention. */
+#define PLAYER_MODEL_YAW_OFFSET 0.0f
 #define PLAYER_MODEL_Y_OFFSET 0.0f
-#define PLAYER_ANIM_SPEED 8.0f
-#define PLAYER_RUN_ANIM_SPEED 14.0f
 #define PLAYER_MODEL_ROT_X 0.0f
 #define PLAYER_MODEL_ROT_Y 0.0f
 #define PLAYER_MODEL_ROT_Z 0.0f
+
+/* Clip name preferences (substring, case-insensitive). Missing clips fall back. */
+#define PLAYER_ANIM_IDLE_NAME "Idle head center"
+#define PLAYER_ANIM_IDLE_FALLBACK "A pose"
+#define PLAYER_ANIM_RUN_NAME "Running"
+#define PLAYER_ANIM_WALK_NAME "Walking"
+#define PLAYER_ANIM_JUMP_NAME "General fall"
+#define PLAYER_ANIM_IDLE_SPEED 1.0f
+#define PLAYER_ANIM_RUN_SPEED  2.4f
+#define PLAYER_ANIM_MAX_RATE   4.0f
+#define PLAYER_START_FACING 3.14159265359f
 
 #define STAMINA_MAX 1.0f
 #define STAMINA_DRAIN_RATE 0.55f

@@ -87,6 +87,39 @@ static void test_camera(void)
 	check(fabsf(cam.pitch - THIRD_PITCH_MAX) < 1e-5f);
 }
 
+static void test_level_ray(void)
+{
+	struct level lvl;
+	float d;
+
+	level_init(&lvl);
+	level_add_box(&lvl, (vec3){ -1.0f, -1.0f, -1.0f }, (vec3){ 1.0f, 1.0f, 1.0f });
+
+	d = level_ray_distance(&lvl, (vec3){ 0.0f, 0.0f, 5.0f }, (vec3){ 0.0f, 0.0f, -1.0f },
+			       10.0f, 0.0f);
+	check(fabsf(d - 4.0f) < 1e-4f);
+
+	d = level_ray_distance(&lvl, (vec3){ 0.0f, 0.0f, 5.0f }, (vec3){ 0.0f, 0.0f, -1.0f },
+			       10.0f, 0.5f);
+	check(fabsf(d - 3.5f) < 1e-4f);
+
+	/* Facing away from the box: no hit, full distance. */
+	d = level_ray_distance(&lvl, (vec3){ 0.0f, 0.0f, 5.0f }, (vec3){ 0.0f, 0.0f, 1.0f },
+			       10.0f, 0.0f);
+	check(fabsf(d - 10.0f) < 1e-4f);
+
+	/* Origin inside the box must not report a zero-length hit. */
+	d = level_ray_distance(&lvl, (vec3){ 0.0f, 0.0f, 0.0f }, (vec3){ 0.0f, 0.0f, 1.0f },
+			       3.0f, 0.0f);
+	check(fabsf(d - 3.0f) < 1e-4f);
+
+	/* Pulling the camera in by `pad` clears the padded box. */
+	d = level_ray_distance(&lvl, (vec3){ 0.0f, 5.0f, 0.0f }, (vec3){ 0.0f, -1.0f, 0.0f },
+			       10.0f, 0.3f);
+	check(fabsf(d - 3.7f) < 1e-4f);
+	check(d - 0.3f > 1.0f + 1e-4f);
+}
+
 static void test_player_land(void)
 {
 	struct level lvl;
@@ -146,13 +179,50 @@ static void test_player_wall(void)
 	check(fabsf(p.vel[0]) < 0.1f);
 }
 
+static void test_player_jump_cut(void)
+{
+	struct level lvl;
+	struct input in = { 0 };
+	struct player p;
+
+	level_init(&lvl);
+	level_add_box(&lvl, (vec3){ -1.0f, -1.0f, -1.0f }, (vec3){ 1.0f, 0.0f, 1.0f });
+
+	/* Jumping while holding Space and then releasing must shorten the jump. */
+	player_init(&p, (vec3){ 0.0f, 0.0f, 0.0f });
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.grounded);
+	in.keys[KEY_SPACE] = true;
+	player_update(&p, &lvl, &in, true, 0.0f, (float)FIXED_DT);
+	check(p.vel[1] > JUMP_SPEED * JUMP_CUT_MULT);
+	in.keys[KEY_SPACE] = false;
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.vel[1] <= JUMP_SPEED * JUMP_CUT_MULT + 1e-3f);
+
+	/* A coyote/buffered jump pressed and released early must not be cut. */
+	player_init(&p, (vec3){ 0.0f, 0.0f, 0.0f });
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.grounded);
+	p.pos[0] = 5.0f; /* step off the ledge */
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(!p.grounded);
+	check(p.coyote > 0.0f);
+	player_update(&p, &lvl, &in, true, 0.0f, (float)FIXED_DT);
+	check(p.vel[1] > JUMP_SPEED * JUMP_CUT_MULT);
+	for (int i = 0; i < 5; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.vel[1] > JUMP_SPEED * JUMP_CUT_MULT);
+}
+
 int main(void)
 {
 	test_rng();
 	test_input();
 	test_camera();
+	test_level_ray();
 	test_player_land();
 	test_player_jump();
+	test_player_jump_cut();
 	test_player_wall();
 
 	if (failures) {

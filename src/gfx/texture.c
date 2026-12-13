@@ -67,10 +67,15 @@ bool texture_white(struct texture *t)
 bool texture_checker(struct texture *t, int size, int cells)
 {
 	unsigned char *pixels = malloc((size_t)size * (size_t)size * 4);
-	int cell = size / cells;
+	int cell;
 
 	if (!pixels)
 		return false;
+	if (cells < 1)
+		cells = 1;
+	cell = size / cells;
+	if (cell < 1)
+		cell = 1;
 
 	for (int y = 0; y < size; y++) {
 		for (int x = 0; x < size; x++) {

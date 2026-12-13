@@ -154,10 +154,19 @@ void window_swap(struct window *w)
 
 void window_capture(struct window *w, bool on)
 {
-	glfwSetInputMode((GLFWwindow *)w->handle, GLFW_CURSOR,
+	GLFWwindow *handle = (GLFWwindow *)w->handle;
+	double cx, cy;
+
+	glfwSetInputMode(handle, GLFW_CURSOR,
 			 on ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
-	if (on && glfwRawMouseMotionSupported())
-		glfwSetInputMode((GLFWwindow *)w->handle, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+	if (glfwRawMouseMotionSupported())
+		glfwSetInputMode(handle, GLFW_RAW_MOUSE_MOTION, on ? GLFW_TRUE : GLFW_FALSE);
+	/* Re-sync cursor tracking so toggling capture does not spin the camera. */
+	glfwGetCursorPos(handle, &cx, &cy);
+	w->input->cursor_x = (int)cx;
+	w->input->cursor_y = (int)cy;
+	w->input->mouse_dx = 0.0f;
+	w->input->mouse_dy = 0.0f;
 	w->input->captured = on;
 }
 

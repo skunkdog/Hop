@@ -18,9 +18,10 @@ struct player {
 	float jump_buffer;
 	float jump_sustain;
 	bool jumping;
-bool is_sliding;
-vec3 slide_normal;
-float stamina;
+	bool jump_cut; /* jump was started with Space held, so release can shorten it */
+	bool is_sliding;
+	vec3 slide_normal;
+	float stamina;
 };
 
 void player_init(struct player *p, vec3 pos);
