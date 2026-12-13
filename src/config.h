@@ -11,6 +11,9 @@
 #define CAMERA_FOV   60.0f
 #define CAMERA_NEAR  0.05f
 #define CAMERA_FAR   200.0f
+/* Hard bounds on the vertical FOV in radians (~20..120 degrees). */
+#define CAMERA_FOV_MIN_RAD 0.349f
+#define CAMERA_FOV_MAX_RAD 2.094f
 #define SPRINT_FOV_KICK 4.0f
 #define FOV_LERP_SPEED 8.0f
 #define MOUSE_SENS   0.0025f

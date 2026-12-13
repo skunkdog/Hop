@@ -92,7 +92,10 @@ static void app_update(struct app *a, float dt, bool jump)
 
 	camera_follow(a, dt);
 	{
-		float target_fov = CAMERA_FOV + (a->player.sprinting ? SPRINT_FOV_KICK : 0.0f);
+		/* camera.fov is in radians; CAMERA_FOV/SPRINT_FOV_KICK are degrees.
+		 * Feeding degrees straight in flips the projection (tan of a huge
+		 * angle turns negative) and renders the world upside down. */
+		float target_fov = glm_rad(CAMERA_FOV + (a->player.sprinting ? SPRINT_FOV_KICK : 0.0f));
 		float k = 1.0f - expf(-FOV_LERP_SPEED * dt);
 
 		a->camera.fov += (target_fov - a->camera.fov) * k;

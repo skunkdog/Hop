@@ -65,5 +65,13 @@ void camera_view(const struct camera *cam, mat4 out)
 
 void camera_projection(const struct camera *cam, mat4 out)
 {
-	glm_perspective(cam->fov, cam->aspect, CAMERA_NEAR, CAMERA_FAR, out);
+	float fov = cam->fov;
+
+	/* Guard against unit mistakes (degrees fed where radians are expected):
+	 * an out-of-range fovy can flip or collapse the perspective matrix. */
+	if (!(fov >= CAMERA_FOV_MIN_RAD))
+		fov = CAMERA_FOV_MIN_RAD;
+	if (fov > CAMERA_FOV_MAX_RAD)
+		fov = CAMERA_FOV_MAX_RAD;
+	glm_perspective(fov, cam->aspect, CAMERA_NEAR, CAMERA_FAR, out);
 }

@@ -87,6 +87,30 @@ static void test_camera(void)
 	check(fabsf(cam.pitch - THIRD_PITCH_MAX) < 1e-5f);
 }
 
+static void test_camera_projection(void)
+{
+	struct camera cam;
+	mat4 proj;
+
+	camera_init(&cam, (vec3){ 0.0f, 0.0f, 0.0f }, 16.0f / 9.0f);
+	camera_projection(&cam, proj);
+	check(proj[0][0] > 0.0f);
+	check(proj[1][1] > 0.0f);
+
+	/* A degrees-instead-of-radians FOV must not flip the projection. */
+	cam.fov = 60.0f;
+	camera_projection(&cam, proj);
+	check(proj[1][1] > 0.0f);
+
+	/* Degenerate FOV values also fall back to a sane projection. */
+	cam.fov = -1.0f;
+	camera_projection(&cam, proj);
+	check(proj[1][1] > 0.0f);
+	cam.fov = 0.0f;
+	camera_projection(&cam, proj);
+	check(proj[1][1] > 0.0f);
+}
+
 static void test_level_ray(void)
 {
 	struct level lvl;
@@ -270,6 +294,7 @@ int main(void)
 	test_rng();
 	test_input();
 	test_camera();
+	test_camera_projection();
 	test_level_ray();
 	test_player_land();
 	test_player_jump();

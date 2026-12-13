@@ -32,3 +32,4 @@
 - Fixed sprint stamina flicker: sprint now stays off after the meter empties until `STAMINA_SPRINT_MIN` regenerates (no more run/sprint speed oscillation), and the HUD/FOV read the real sprint state instead of recomputing it.
 - Hardened the CLI: `--frames` rejects non-positive/garbage values, and a bare `--headless` run now stops after `HEADLESS_DEFAULT_FRAMES` instead of looping forever.
 - Model loader now releases already-uploaded primitives when skin scratch allocation fails, so a failed load cannot leak GPU objects.
+- Fixed upside-down/inside-out rendering: sprint FOV used degrees where camera.fov is radians (lerped to 60 rad), now converted with glm_rad and clamped to a sane radian range in projection.
