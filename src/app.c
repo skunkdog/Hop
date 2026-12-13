@@ -58,7 +58,7 @@ static void dummy_target_center(const struct dummy_target *d, vec3 out)
 	out[2] = d->pos[2];
 }
 
-static void laser_update(struct app *a, float dt, bool holding)
+static void laser_update(struct app *a, float dt)
 {
 	vec3 robot;
 	vec3 target;
@@ -67,11 +67,8 @@ static void laser_update(struct app *a, float dt, bool holding)
 	float dist;
 	float hit;
 
-	if (!holding) {
-		a->laser_locked = false;
-		a->laser_tick_timer = 0.0f;
+	if (!a->laser_locked)
 		return;
-	}
 	if (!a->dummy.alive) {
 		a->laser_locked = false;
 		a->laser_tick_timer = 0.0f;
@@ -85,6 +82,7 @@ static void laser_update(struct app *a, float dt, bool holding)
 	glm_vec3_sub(target, robot, to);
 	dist = sqrtf(glm_vec3_dot(to, to));
 	if (dist > LASER_RANGE || dist < 0.0001f) {
+		/* Turn off only when too far away / invalid. */
 		a->laser_locked = false;
 		a->laser_tick_timer = 0.0f;
 		return;
@@ -102,7 +100,6 @@ static void laser_update(struct app *a, float dt, bool holding)
 		glm_vec3_add(robot, hitp, a->laser_beam_end);
 		a->laser_beam_timer = LASER_BEAM_TIME;
 		a->laser_beam_active = true;
-		a->laser_locked = false;
 		a->laser_tick_timer = 0.0f;
 		return;
 	}
@@ -111,7 +108,6 @@ static void laser_update(struct app *a, float dt, bool holding)
 	glm_vec3_copy(target, a->laser_beam_end);
 	a->laser_beam_timer = LASER_BEAM_TIME;
 	a->laser_beam_active = true;
-	a->laser_locked = true;
 
 	a->laser_tick_timer += dt;
 	while (a->laser_tick_timer >= LASER_TICK_INTERVAL) {
@@ -210,10 +206,8 @@ static void app_update(struct app *a, float dt, bool jump)
 
 	camera_follow(a, dt);
 	{
-		/* camera.fov is in radians; CAMERA_FOV/SPRINT_FOV_KICK are degrees.
-		 * Feeding degrees straight in flips the projection (tan of a huge
-		 * angle turns negative) and renders the world upside down. */
-		float target_fov = glm_rad(CAMERA_FOV + (a->player.sprinting ? SPRINT_FOV_KICK : 0.0f));
+		/* camera.fov is in radians; keep FOV stable (sprint removed). */
+		float target_fov = glm_rad(CAMERA_FOV);
 		float k = 1.0f - expf(-FOV_LERP_SPEED * dt);
 
 		a->camera.fov += (target_fov - a->camera.fov) * k;
@@ -252,7 +246,16 @@ static void app_update(struct app *a, float dt, bool jump)
 			dummy_init(a);
 	}
 
-	/* Laser (hold E to lock on) */
+	/* Laser (press E to toggle lock-on; turns off when too far away) */
+	if (input_pressed(&a->input, KEY_E)) {
+		if (a->laser_locked) {
+			a->laser_locked = false;
+			a->laser_tick_timer = 0.0f;
+		} else {
+			a->laser_locked = true;
+			a->laser_tick_timer = 0.0f;
+		}
+	}
 	if (a->laser_beam_timer > 0.0f) {
 		a->laser_beam_timer -= dt;
 		if (a->laser_beam_timer <= 0.0f) {
@@ -260,7 +263,7 @@ static void app_update(struct app *a, float dt, bool jump)
 			a->laser_beam_active = false;
 		}
 	}
-	laser_update(a, dt, input_down(&a->input, KEY_E));
+	laser_update(a, dt);
 
 	a->sim_time += dt;
 }
@@ -480,15 +483,15 @@ static void draw_hud(struct app *a)
 		float sx, sy;
 		vec3 head = { a->player.pos[0], a->player.pos[1] + a->player.height + 0.35f, a->player.pos[2] };
 		if (world_to_screen(a, head, &sx, &sy)) {
-			float name_w = debug_text_measure(&a->text, 16.0f, PLAYER_NAME);
-			debug_text_add_color(&a->text, sx - name_w * 0.5f, sy - 8.0f, 16.0f,
-					     0.85f, 0.95f, 1.0f, 0.95f, "%s", PLAYER_NAME);
+			float name_w = debug_text_measure(&a->text, 24.0f, PLAYER_NAME);
+			debug_text_add_color(&a->text, sx - name_w * 0.5f, sy - 12.0f, 24.0f,
+					     0.0f, 0.0f, 0.0f, 1.0f, "%s", PLAYER_NAME);
 		}
 	}
 
 	/* controls */
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 30.0f, 18.0f,
-		       "WASD move  Space jump  Shift sprint  E laser lock  R respawn  Tab cursor  Esc quit");
+		       "WASD move  Space jump  Shift flash  E toggle laser  R respawn  Tab cursor  Esc quit");
 }
 
 static void app_draw(struct app *a)

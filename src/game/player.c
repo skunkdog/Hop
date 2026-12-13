@@ -17,9 +17,8 @@ void player_init(struct player *p, vec3 pos)
 	p->jump_sustain = 0.0f;
 	p->jumping = false;
 	p->jump_cut = false;
-	p->sprinting = false;
-	p->sprint_exhausted = false;
 	p->stamina = STAMINA_MAX;
+	p->stamina_regen_lockout = 0.0f;
 	p->health = PLAYER_MAX_HEALTH;
 	p->max_health = PLAYER_MAX_HEALTH;
 	p->is_sliding = false;
@@ -276,8 +275,6 @@ void player_update(struct player *p, const struct level *lvl,
 	float fwd = (float)input_down(in, KEY_W) - (float)input_down(in, KEY_S);
 	float side = (float)input_down(in, KEY_D) - (float)input_down(in, KEY_A);
 	bool moving = (fwd != 0.0f || side != 0.0f);
-	bool want_sprint = moving && input_down(in, KEY_LEFT_SHIFT);
-	bool sprinting;
 	float max_speed;
 	float accel;
 	float k;
@@ -287,6 +284,11 @@ void player_update(struct player *p, const struct level *lvl,
 		p->ledge_cooldown -= dt;
 		if (p->ledge_cooldown < 0.0f)
 			p->ledge_cooldown = 0.0f;
+	}
+	if (p->stamina_regen_lockout > 0.0f) {
+		p->stamina_regen_lockout -= dt;
+		if (p->stamina_regen_lockout < 0.0f)
+			p->stamina_regen_lockout = 0.0f;
 	}
 
 	wish[0] = forward[0] * fwd + right[0] * side;
@@ -353,16 +355,36 @@ void player_update(struct player *p, const struct level *lvl,
 		return;
 	}
 
-	/* Sprint hysteresis: once stamina runs dry, sprinting stays off until a
-	 * little stamina has regenerated. Without this the speed limit flickers
-	 * between run and sprint every frame while the shift key is held. */
-	if (p->stamina <= 0.0f)
-		p->sprint_exhausted = true;
-	else if (p->stamina >= STAMINA_SPRINT_MIN)
-		p->sprint_exhausted = false;
-	sprinting = want_sprint && !p->sprint_exhausted;
-	p->sprinting = sprinting;
-	max_speed = sprinting ? SPRINT_SPEED : RUN_SPEED;
+	max_speed = RUN_SPEED;
+
+	/* Flash: instant forward dash (even in air). Costs 1/4 stamina and locks regen for 3s. */
+	if (input_pressed(in, KEY_LEFT_SHIFT) && p->stamina >= FLASH_STAMINA_COST) {
+		vec3 dir = { forward[0], 0.0f, forward[2] };
+
+		if (glm_vec3_norm2(wish) > 1e-6f)
+			glm_vec3_copy(wish, dir);
+		glm_vec3_normalize(dir);
+
+		p->stamina -= FLASH_STAMINA_COST;
+		if (p->stamina < 0.0f)
+			p->stamina = 0.0f;
+		p->stamina_regen_lockout = FLASH_REGEN_LOCKOUT;
+
+		/* Move in small steps so collision still stops us at slabs/walls. */
+		{
+			float remaining = FLASH_DISTANCE;
+
+			while (remaining > 0.001f) {
+				float step = remaining < 0.2f ? remaining : 0.2f;
+
+				p->pos[0] += dir[0] * step;
+				resolve_axis(p, lvl, 0);
+				p->pos[2] += dir[2] * step;
+				resolve_axis(p, lvl, 2);
+				remaining -= step;
+			}
+		}
+	}
 
 	if (jump)
 		p->jump_buffer = JUMP_BUFFER;
@@ -410,13 +432,8 @@ void player_update(struct player *p, const struct level *lvl,
 		p->jump_sustain = 0.0f;
 	}
 
-	/* Stamina drains whenever the sprint is actually active (ground or air),
-	 * so holding shift mid-jump cannot refill the meter for free. */
-	if (sprinting) {
-		p->stamina -= STAMINA_DRAIN_RATE * dt;
-		if (p->stamina < 0.0f)
-			p->stamina = 0.0f;
-	} else {
+	/* Stamina regen (locked for a short time after Flash). */
+	if (p->stamina_regen_lockout <= 0.0f) {
 		float regen = STAMINA_REGEN_RATE;
 
 		if (!moving)

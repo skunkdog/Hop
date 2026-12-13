@@ -203,12 +203,13 @@ static void test_player_wall(void)
 	check(fabsf(p.vel[0]) < 0.1f);
 }
 
-static void test_player_sprint(void)
+static void test_player_flash(void)
 {
 	struct level lvl;
 	struct input in = { 0 };
 	struct player p;
-	int guard;
+	float start_z;
+	float stamina_after;
 
 	level_init(&lvl);
 	level_add_box(&lvl, (vec3){ -500.0f, -1.0f, -500.0f },
@@ -217,41 +218,29 @@ static void test_player_sprint(void)
 	player_init(&p, (vec3){ 0.0f, 0.0f, 0.0f });
 	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
 	check(p.grounded);
-	check(!p.sprinting);
 
-	/* Shift alone (not moving) must not sprint. */
-	in.keys[KEY_LEFT_SHIFT] = true;
-	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(!p.sprinting);
-
-	/* Moving + shift sprints and drains stamina. */
+	/* Flash moves forward instantly and costs 1/4 stamina. */
 	in.keys[KEY_W] = true;
+	in.keys[KEY_LEFT_SHIFT] = true;
+	start_z = p.pos[2];
 	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.sprinting);
-	check(p.stamina < STAMINA_MAX);
+	check(p.pos[2] < start_z - 3.0f);
+	check(p.stamina < STAMINA_MAX - 0.24f);
+	check(p.stamina_regen_lockout > 2.9f);
+	input_end_frame(&in);
 
-	/* Keep sprinting until the meter empties. */
-	guard = 0;
-	while (p.sprinting && guard++ < 2000)
-		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(!p.sprinting);
-	check(p.stamina < STAMINA_SPRINT_MIN);
-
-	/* Hysteresis: stamina regenerates but sprint stays off until the
-	 * threshold, so the speed cap does not flicker every frame. */
-	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.stamina > 0.0f);
-	check(p.stamina < STAMINA_SPRINT_MIN);
-	check(!p.sprinting);
-
-	for (int i = 0; i < 120 && !p.sprinting; i++)
-		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.sprinting);
-
-	/* Releasing shift stops sprinting immediately. */
+	/* Regen lockout blocks stamina recovery for ~3 seconds. */
 	in.keys[KEY_LEFT_SHIFT] = false;
-	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(!p.sprinting);
+	input_end_frame(&in);
+	stamina_after = p.stamina;
+	for (int i = 0; i < 60; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.stamina <= stamina_after + 0.02f);
+
+	/* After lockout expires, stamina regenerates. */
+	for (int i = 0; i < 180; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.stamina > stamina_after + 0.1f);
 }
 
 static void test_player_jump_cut(void)
@@ -335,7 +324,7 @@ int main(void)
 	test_player_land();
 	test_player_jump();
 	test_player_jump_cut();
-	test_player_sprint();
+	test_player_flash();
 	test_player_ledge_grab();
 	test_player_wall();
 

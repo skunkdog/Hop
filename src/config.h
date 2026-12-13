@@ -14,7 +14,6 @@
 /* Hard bounds on the vertical FOV in radians (~20..120 degrees). */
 #define CAMERA_FOV_MIN_RAD 0.349f
 #define CAMERA_FOV_MAX_RAD 2.094f
-#define SPRINT_FOV_KICK 4.0f
 #define FOV_LERP_SPEED 8.0f
 #define MOUSE_SENS   0.0025f
 #define PITCH_LIMIT  1.55f
@@ -28,7 +27,10 @@
 #define JUMP_SPEED    8.5f
 #define JUMP_CUT_MULT 0.5f
 #define RUN_SPEED     7.5f
-#define SPRINT_SPEED  12.0f
+
+#define FLASH_DISTANCE 4.0f
+#define FLASH_STAMINA_COST 0.25f
+#define FLASH_REGEN_LOCKOUT 3.0f
 #define GROUND_ACCEL  16.0f
 #define AIR_ACCEL     3.5f
 #define COYOTE_TIME   0.05f
@@ -98,8 +100,6 @@
 #define STAMINA_DRAIN_RATE 0.55f
 #define STAMINA_REGEN_RATE 0.375f
 #define STAMINA_IDLE_REGEN_MULT 1.5f
-/* Stamina needed to start sprinting again after running dry (hysteresis). */
-#define STAMINA_SPRINT_MIN 0.20f
 
 /* Headless runs without --frames stop after this many steps instead of
  * spinning forever with no window to close. */

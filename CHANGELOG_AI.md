@@ -47,3 +47,4 @@
 - Removed center idle slot from look cycle (left/right clips already return to center) to avoid center-transition flicker.
 - Slowed idle head-look to 2.5s slots with clamped clip time (no loop/pop), applied same idle look to dummy, and added centered Krisp/Dummy name tags above heads.
 - Halved stamina regen and changed laser to hold-E lock-on beam (0.5s ticks: -2 dummy HP, +1 player HP, -0.1 stamina) that stops at slab occlusion.
+- Replaced sprint with Shift flash dash (instant forward move, 1/4 stamina cost, 3s regen lockout) and made overhead name tags bigger/black; E laser remains toggle-lock.
