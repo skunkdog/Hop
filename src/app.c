@@ -271,7 +271,7 @@ static bool ray_hit_actor(const struct actor *ac, vec3 origin, vec3 dir, float m
 	return true;
 }
 
-static void actor_update_laser(struct app *a, struct actor *owner, struct actor *target, float dt, bool toggle_pressed)
+static void actor_update_laser(struct app *a, struct actor *owner, struct actor *target, float dt, bool wants_fire)
 {
 	vec3 robot;
 	vec3 target_pos;
@@ -295,30 +295,8 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 		}
 	}
 
-	if (toggle_pressed) {
-		if (owner->laser_locked) {
-			owner->laser_locked = false;
-			owner->laser_tick_timer = 0.0f;
-		} else if (owner->laser_energy > 0.0f && aimed) {
-			owner->laser_locked = true;
-			owner->laser_tick_timer = 0.0f;
-		}
-	}
-
+	owner->laser_locked = (wants_fire && owner->laser_energy > 0.0f && aimed && target && target->alive);
 	if (!owner->laser_locked) {
-		owner->laser_energy += LASER_REGEN_RATE * dt;
-		if (owner->laser_energy > LASER_MAX_ENERGY)
-			owner->laser_energy = LASER_MAX_ENERGY;
-		return;
-	}
-	if (owner->laser_energy <= 0.0f) {
-		owner->laser_locked = false;
-		owner->laser_tick_timer = 0.0f;
-		return;
-	}
-	if (!target || !target->alive) {
-		owner->laser_locked = false;
-		owner->laser_tick_timer = 0.0f;
 		owner->laser_energy += LASER_REGEN_RATE * dt;
 		if (owner->laser_energy > LASER_MAX_ENERGY)
 			owner->laser_energy = LASER_MAX_ENERGY;
@@ -331,7 +309,8 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 
 	glm_vec3_sub(target_pos, robot, to);
 	dist = sqrtf(glm_vec3_dot(to, to));
-	if (!aimed || dist > LASER_RANGE || dist < LASER_MIN_TARGET_DIST) {
+	if (dist > LASER_RANGE || dist < LASER_MIN_TARGET_DIST) {
+		owner->laser_locked = false;
 		owner->laser_energy += LASER_REGEN_RATE * dt;
 		if (owner->laser_energy > LASER_MAX_ENERGY)
 			owner->laser_energy = LASER_MAX_ENERGY;
@@ -348,6 +327,7 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 		glm_vec3_add(robot, hitp, owner->laser_beam_end);
 		owner->laser_beam_timer = LASER_BEAM_TIME;
 		owner->laser_beam_active = true;
+		owner->laser_locked = false;
 		owner->laser_energy += LASER_REGEN_RATE * dt;
 		if (owner->laser_energy > LASER_MAX_ENERGY)
 			owner->laser_energy = LASER_MAX_ENERGY;
@@ -358,7 +338,7 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	owner->laser_beam_timer = LASER_BEAM_TIME;
 	owner->laser_beam_active = true;
 
-	/* Drain energy, slow target, and deal light damage over time. */
+	/* Drain energy, slow target, and deal damage over time. */
 	owner->laser_energy -= LASER_DRAIN_RATE * dt;
 	if (owner->laser_energy <= 0.0f) {
 		owner->laser_energy = 0.0f;
@@ -617,8 +597,8 @@ static void app_update(struct app *a, float dt, bool jump)
 		actor_try_punch(&a->krisp, &a->dummy, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
 	}
 
-	/* Laser (Krisp) */
-	actor_update_laser(a, &a->krisp, &a->dummy, dt, input_pressed(&a->input, KEY_E));
+	/* Laser (Krisp) - hold RMB to aim/fire */
+	actor_update_laser(a, &a->krisp, &a->dummy, dt, a->input.captured && input_mouse_down(&a->input, MOUSE_RIGHT));
 
 	/* Dummy update */
 	actor_tick_timers(&a->dummy, dt);
@@ -1146,7 +1126,7 @@ static void draw_hud(struct app *a)
 				float e = a->krisp.laser_energy / LASER_MAX_ENERGY;
 				if (e < 0.0f) e = 0.0f;
 				if (e > 1.0f) e = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 1.0f, 0.8f, 0.8f, 0.95f, "E");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 1.0f, 0.8f, 0.8f, 0.95f, "RMB");
 				debug_text_add_color(&a->text, sx + 8.0f, sy + 24.0f, 18.0f, 1.0f, 1.0f, 1.0f, 0.95f, "LASER");
 				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
 				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
@@ -1159,7 +1139,7 @@ static void draw_hud(struct app *a)
 
 	debug_text_rect(&a->text, HUD_MARGIN - 6.0f, (float)a->renderer.height - 112.0f, 760.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
-		       "WASD move  Space jump  Shift flash  E laser  LMB punch  R restart/next  Tab cursor  Esc quit");
+		       "WASD move  Space jump  Shift flash  RMB laser  LMB punch  R restart/next  Tab cursor  Esc quit");
 
 	/* Center aim point (punch/aim direction) */
 	if (a->match.screen == SCREEN_PLAYING) {

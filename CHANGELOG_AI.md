@@ -76,3 +76,4 @@
 - Lowered Mario further in frame by raising camera target and made laser deal 2 damage per second while slowing targets.
 - Made punch work without crosshair aiming, removed punch damage, and clamped punch animation time to reduce flicker.
 - Made laser toggle require current crosshair aim so pressing E while not aiming no longer latches.
+- Moved laser to RMB hold (aim-to-fire) and increased laser damage to 10 DPS for stronger beam pressure.

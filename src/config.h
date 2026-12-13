@@ -123,7 +123,7 @@
 #define LEDGE_CLIMB_TIME 0.45f
 
 /* Step-up (walk over small bumps/slopes without jumping) */
-#define STEP_UP_MAX 0.7f
+#define STEP_UP_MAX 0.2f
 #define LEDGE_CLIMB_FORWARD 0.45f
 #define LEDGE_GRAB_COOLDOWN 0.20f
 
@@ -156,7 +156,7 @@
 #define LASER_BEAM_THICKNESS 0.03f
 #define LASER_SLOW_TIME 0.35f
 #define LASER_SLOW_FACTOR 0.45f
-#define LASER_DAMAGE_PER_SEC 2.0f
+#define LASER_DAMAGE_PER_SEC 10.0f
 #define LASER_MIN_TARGET_DIST 0.35f
 
 #define LASER_MUZZLE_OFFSET_X 0.0f
