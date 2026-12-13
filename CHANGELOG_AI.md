@@ -69,3 +69,4 @@
 - Added a visual-only rifle prop attached to Krisp's hand (no weapon behavior yet).
 - Removed the temporary visual-only rifle prop from Krisp.
 - Added a center-screen aim point during gameplay to indicate punch/aim direction.
+- Added a menu map chooser and a first full Forest Clearing map (box-built, no models) with forest-colored level rendering.

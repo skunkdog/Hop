@@ -20,6 +20,10 @@ struct level {
 void level_init(struct level *lvl);
 bool level_add_box(struct level *lvl, vec3 min, vec3 max);
 void level_init_test(struct level *lvl);
+void level_init_forest(struct level *lvl);
+void level_init_by_id(struct level *lvl, int map_id);
+const char *level_map_name(int map_id);
+int level_map_count(void);
 
 /* Distance along unit `dir` from `origin` until the first padded box surface
  * is hit, clamped to max_dist. Used to keep the third-person camera out of

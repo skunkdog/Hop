@@ -31,7 +31,7 @@ static void match_reset_round(struct app *a)
 
 static void app_load_map(struct app *a)
 {
-	level_init_test(&a->level);
+	level_init_by_id(&a->level, a->map_id);
 }
 
 static void match_start_game(struct app *a)
@@ -621,10 +621,12 @@ static void app_menu_apply(struct app *a)
 		if (!a->headless)
 			window_capture(&a->window, true);
 	} else if (a->menu_index == 1) {
+		a->map_id = (a->map_id + 1) % level_map_count();
+	} else if (a->menu_index == 2) {
 		a->match.rounds_to_win++;
 		if (a->match.rounds_to_win > 9)
 			a->match.rounds_to_win = 1;
-	} else if (a->menu_index == 2) {
+	} else if (a->menu_index == 3) {
 		a->quit_requested = true;
 	}
 }
@@ -643,7 +645,7 @@ static int app_menu_item_at(struct app *a, float mx, float my)
 	float panel_x, panel_w, y0, item_h;
 	int i;
 	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
-	for (i = 0; i < 3; i++) {
+	for (i = 0; i < 4; i++) {
 		float y = y0 + i * item_h;
 		if (mx >= panel_x && mx <= panel_x + panel_w && my >= y - 8.0f && my <= y + 34.0f)
 			return i;
@@ -666,10 +668,18 @@ static void app_menu_update(struct app *a)
 	if (hover >= 0)
 		a->menu_index = hover;
 	if (input_pressed(&a->input, KEY_W) || input_pressed(&a->input, KEY_UP))
-		a->menu_index = (a->menu_index + 2) % 3;
+		a->menu_index = (a->menu_index + 3) % 4;
 	if (input_pressed(&a->input, KEY_S) || input_pressed(&a->input, KEY_DOWN))
-		a->menu_index = (a->menu_index + 1) % 3;
+		a->menu_index = (a->menu_index + 1) % 4;
 	if (a->menu_index == 1) {
+		if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) {
+			a->map_id = (a->map_id + level_map_count() - 1) % level_map_count();
+		}
+		if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) {
+			a->map_id = (a->map_id + 1) % level_map_count();
+		}
+	}
+	if (a->menu_index == 2) {
 		if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) {
 			a->match.rounds_to_win--;
 			if (a->match.rounds_to_win < 1) a->match.rounds_to_win = 9;
@@ -693,6 +703,7 @@ static void app_draw_level(const struct app *a)
 		const struct box *b = &a->level.boxes[i];
 		vec3 center;
 		vec3 half;
+		float sx, sy, sz;
 
 		center[0] = (b->min[0] + b->max[0]) * 0.5f;
 		center[1] = (b->min[1] + b->max[1]) * 0.5f;
@@ -700,13 +711,36 @@ static void app_draw_level(const struct app *a)
 		half[0] = (b->max[0] - b->min[0]) * 0.5f;
 		half[1] = (b->max[1] - b->min[1]) * 0.5f;
 		half[2] = (b->max[2] - b->min[2]) * 0.5f;
-		tint[0] = 0.90f;
-		tint[1] = 0.45f + 0.05f * (float)(i % 3);
-		tint[2] = 0.20f;
-		if (i == a->level.count - 1) {
-			tint[0] = 0.95f;
-			tint[1] = 0.80f;
-			tint[2] = 0.25f;
+		sx = half[0] * 2.0f;
+		sy = half[1] * 2.0f;
+		sz = half[2] * 2.0f;
+
+		if (a->map_id == 0) {
+			/* Forest palette */
+			if (sy <= 1.05f && sx >= 8.0f && sz >= 8.0f) {
+				/* ground */
+				tint[0] = 0.28f; tint[1] = 0.36f; tint[2] = 0.20f;
+			} else if (sx <= 0.9f && sz <= 0.9f && sy >= 2.0f) {
+				/* trunk */
+				tint[0] = 0.38f; tint[1] = 0.24f; tint[2] = 0.14f;
+			} else if (sx >= 2.0f && sz >= 2.0f && b->min[1] >= 1.8f) {
+				/* canopy */
+				tint[0] = 0.18f; tint[1] = 0.42f + 0.04f * (float)(i % 3); tint[2] = 0.16f;
+			} else if (b->max[1] <= 1.3f && sy <= 1.2f) {
+				/* stumps/logs/rocks */
+				tint[0] = 0.42f; tint[1] = 0.32f; tint[2] = 0.20f;
+			} else {
+				tint[0] = 0.34f; tint[1] = 0.28f; tint[2] = 0.18f;
+			}
+		} else {
+			tint[0] = 0.90f;
+			tint[1] = 0.45f + 0.05f * (float)(i % 3);
+			tint[2] = 0.20f;
+			if (i == a->level.count - 1) {
+				tint[0] = 0.95f;
+				tint[1] = 0.80f;
+				tint[2] = 0.25f;
+			}
 		}
 		renderer_box(&a->renderer, center, half, tint);
 	}
@@ -1129,7 +1163,8 @@ static void draw_menu(struct app *a)
 	const char *subtitle = "Duel prototype";
 	float tw = debug_text_measure(&a->text, 72.0f, title);
 	float sw = debug_text_measure(&a->text, 24.0f, subtitle);
-	const char *items[3];
+	const char *items[4];
+	char map_buf[96];
 	char rounds_buf[64];
 	float panel_x, panel_w, y0, item_h;
 	int hover;
@@ -1138,15 +1173,17 @@ static void draw_menu(struct app *a)
 	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
 	hover = app_menu_item_at(a, (float)a->input.cursor_x, (float)a->input.cursor_y);
 
+	(void)snprintf(map_buf, sizeof(map_buf), "Map: %s  (A/D or click)", level_map_name(a->map_id));
 	(void)snprintf(rounds_buf, sizeof(rounds_buf), "Rounds to win: %d  (A/D or click)", a->match.rounds_to_win);
 	items[0] = "Start match vs Dummy";
-	items[1] = rounds_buf;
-	items[2] = "Quit";
+	items[1] = map_buf;
+	items[2] = rounds_buf;
+	items[3] = "Quit";
 
 	debug_text_add_color(&a->text, cx - tw * 0.5f, 120.0f, 72.0f, 0.95f, 0.85f, 0.25f, 1.0f, "%s", title);
 	debug_text_add_color(&a->text, cx - sw * 0.5f, 195.0f, 24.0f, 0.8f, 0.85f, 0.9f, 0.95f, "%s", subtitle);
 
-	for (i = 0; i < 3; i++) {
+	for (i = 0; i < 4; i++) {
 		float y = y0 + i * item_h;
 		bool sel = (a->menu_index == i);
 		bool hov = (hover == i);
@@ -1164,11 +1201,11 @@ static void draw_menu(struct app *a)
 
 	{
 		const char *help1 = "W/S or Up/Down: select   Enter/Space: confirm";
-		const char *help2 = "Mouse: hover + click   A/D: change rounds   Esc: quit";
+		const char *help2 = "Mouse: hover + click   A/D: change map/rounds   Esc: quit";
 		float h1 = debug_text_measure(&a->text, 18.0f, help1);
 		float h2 = debug_text_measure(&a->text, 18.0f, help2);
-		debug_text_add_color(&a->text, cx - h1 * 0.5f, y0 + item_h * 3.0f + 32.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help1);
-		debug_text_add_color(&a->text, cx - h2 * 0.5f, y0 + item_h * 3.0f + 56.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help2);
+		debug_text_add_color(&a->text, cx - h1 * 0.5f, y0 + item_h * 4.0f + 32.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help1);
+		debug_text_add_color(&a->text, cx - h2 * 0.5f, y0 + item_h * 4.0f + 56.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help2);
 	}
 }
 
@@ -1204,6 +1241,7 @@ int app_init(struct app *a, bool headless)
 	actor_spawn_dummy(&a->dummy);
 	match_init(&a->match);
 	a->menu_index = 0;
+	a->map_id = 0;
 	a->quit_requested = false;
 	a->cam_dist = CAM_DISTANCE;
 

@@ -58,6 +58,7 @@ struct app {
 
 	/* menu */
 	int menu_index;
+	int map_id;
 	bool quit_requested;
 };
 

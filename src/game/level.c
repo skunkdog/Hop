@@ -60,6 +60,105 @@ void level_init_test(struct level *lvl)
 		      (vec3){  3.0f, 6.5f, -22.5f });
 }
 
+static void add_box(struct level *lvl, float x0,float y0,float z0,float x1,float y1,float z1)
+{
+	level_add_box(lvl, (vec3){x0,y0,z0}, (vec3){x1,y1,z1});
+}
+
+static void add_tree(struct level *lvl, float x, float z, float trunk_h, float crown_y, float crown_h)
+{
+	/* trunk */
+	add_box(lvl, x - 0.35f, 0.0f, z - 0.35f, x + 0.35f, trunk_h, z + 0.35f);
+	/* canopy (boxy stylized) */
+	add_box(lvl, x - 1.4f, crown_y, z - 1.4f, x + 1.4f, crown_y + crown_h, z + 1.4f);
+}
+
+void level_init_forest(struct level *lvl)
+{
+	level_init(lvl);
+
+	/* Main ground / clearings */
+	add_box(lvl, -18.0f, -1.0f, -18.0f, 18.0f, 0.0f, 18.0f);
+
+	/* Central arena bump (small hill) */
+	add_box(lvl, -3.0f, 0.0f, -3.0f, 3.0f, 0.6f, 3.0f);
+	add_box(lvl, -1.5f, 0.6f, -1.5f, 1.5f, 1.1f, 1.5f);
+
+	/* Spawn side platforms / stumps */
+	add_box(lvl, -8.5f, 0.0f, -2.0f, -5.5f, 1.0f, 2.0f);   /* Krisp side stump */
+	add_box(lvl,  5.5f, 0.0f, -2.0f,  8.5f, 1.0f, 2.0f);   /* Dummy side stump */
+
+	/* Logs/bridges */
+	add_box(lvl, -5.5f, 0.35f, -0.8f, -3.0f, 0.75f, 0.8f);
+	add_box(lvl,  3.0f, 0.35f, -0.8f,  5.5f, 0.75f, 0.8f);
+
+	/* Side routes */
+	add_box(lvl, -10.0f, 0.0f,  5.0f, -6.0f, 1.4f, 8.0f);
+	add_box(lvl,  -8.0f, 1.4f,  6.0f, -4.5f, 2.0f, 8.0f);
+	add_box(lvl,   6.0f, 0.0f, -8.0f, 10.0f, 1.4f, -5.0f);
+	add_box(lvl,   4.5f, 1.4f, -8.0f,  8.0f, 2.0f, -6.0f);
+
+	/* Elevated lookout platforms */
+	add_box(lvl, -12.0f, 0.0f, -10.0f, -9.0f, 2.4f, -7.0f);
+	add_box(lvl,   9.0f, 0.0f,   7.0f, 12.0f, 2.4f, 10.0f);
+	add_box(lvl, -11.5f, 2.4f, -9.5f, -9.5f, 2.8f, -7.5f);
+	add_box(lvl,   9.5f, 2.4f,  7.5f, 11.5f, 2.8f,  9.5f);
+
+	/* Cover rocks / fallen logs */
+	add_box(lvl, -2.5f, 0.0f,  6.0f,  0.5f, 1.0f, 7.2f);
+	add_box(lvl,  1.5f, 0.0f, -7.5f,  4.5f, 1.0f, -6.2f);
+	add_box(lvl, -0.8f, 0.0f, -10.5f, 0.8f, 1.8f, -9.0f);
+	add_box(lvl, -0.8f, 0.0f,  9.0f,  0.8f, 1.8f, 10.5f);
+
+	/* Border trees (visual + collision cover), keep inside bounds */
+	add_tree(lvl, -15.0f, -15.0f, 2.8f, 2.6f, 1.8f);
+	add_tree(lvl, -15.0f,  -8.0f, 2.6f, 2.4f, 1.8f);
+	add_tree(lvl, -15.0f,   0.0f, 3.0f, 2.8f, 1.8f);
+	add_tree(lvl, -15.0f,   8.0f, 2.6f, 2.4f, 1.8f);
+	add_tree(lvl, -15.0f,  15.0f, 2.8f, 2.6f, 1.8f);
+
+	add_tree(lvl,  15.0f, -15.0f, 2.8f, 2.6f, 1.8f);
+	add_tree(lvl,  15.0f,  -8.0f, 2.6f, 2.4f, 1.8f);
+	add_tree(lvl,  15.0f,   0.0f, 3.0f, 2.8f, 1.8f);
+	add_tree(lvl,  15.0f,   8.0f, 2.6f, 2.4f, 1.8f);
+	add_tree(lvl,  15.0f,  15.0f, 2.8f, 2.6f, 1.8f);
+
+	add_tree(lvl, -8.0f, -15.0f, 2.7f, 2.5f, 1.8f);
+	add_tree(lvl,  0.0f, -15.0f, 3.1f, 2.9f, 1.8f);
+	add_tree(lvl,  8.0f, -15.0f, 2.7f, 2.5f, 1.8f);
+
+	add_tree(lvl, -8.0f,  15.0f, 2.7f, 2.5f, 1.8f);
+	add_tree(lvl,  0.0f,  15.0f, 3.1f, 2.9f, 1.8f);
+	add_tree(lvl,  8.0f,  15.0f, 2.7f, 2.5f, 1.8f);
+
+	/* Inner trees for forest feel / lanes */
+	add_tree(lvl, -9.0f, -4.0f, 2.4f, 2.2f, 1.6f);
+	add_tree(lvl,  9.0f,  4.0f, 2.4f, 2.2f, 1.6f);
+}
+
+const char *level_map_name(int map_id)
+{
+	switch (map_id) {
+	case 0: return "Forest Clearing";
+	case 1: return "Test Arena";
+	default: return "Unknown";
+	}
+}
+
+int level_map_count(void)
+{
+	return 2;
+}
+
+void level_init_by_id(struct level *lvl, int map_id)
+{
+	if (map_id == 1)
+		level_init_test(lvl);
+	else
+		level_init_forest(lvl);
+}
+
+
 float level_ray_distance(const struct level *lvl, vec3 origin, vec3 dir,
 			 float max_dist, float pad)
 {
