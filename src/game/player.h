@@ -24,6 +24,8 @@ struct player {
 	bool is_sliding;
 	vec3 slide_normal;
 	float stamina;
+	float health;
+	float max_health;
 
 	/* Ledge hang/climb */
 	bool ledge_hanging;

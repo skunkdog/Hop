@@ -987,7 +987,8 @@ int model_find_anim(struct model *m, const char *name)
 }
 
 void model_draw_animated(struct renderer *r, struct model *m, vec3 pos,
-			 float facing, float scale, int anim, float anim_time)
+			 float facing, float scale, int anim, float anim_time,
+			 vec3 tint_mul)
 {
 	if (!m) return;
 
@@ -1021,7 +1022,7 @@ void model_draw_animated(struct renderer *r, struct model *m, vec3 pos,
 
 		for (int i = 0; i < m->prim_count; i++) {
 			struct model_prim *p = &m->prims[i];
-			vec3 tint = { p->color[0], p->color[1], p->color[2] };
+			vec3 tint = { p->color[0] * tint_mul[0], p->color[1] * tint_mul[1], p->color[2] * tint_mul[2] };
 
 			if (p->skinned) {
 				renderer_mesh_skinned(r, &p->mesh, modelm, &p->tex, tint);
@@ -1039,7 +1040,7 @@ void model_draw_animated(struct renderer *r, struct model *m, vec3 pos,
 	for (int i = 0; i < m->prim_count; i++) {
 		struct model_prim *p = &m->prims[i];
 		mat4 modelm, tmp;
-		vec3 tint = { p->color[0], p->color[1], p->color[2] };
+		vec3 tint = { p->color[0] * tint_mul[0], p->color[1] * tint_mul[1], p->color[2] * tint_mul[2] };
 
 		glm_mat4_identity(modelm);
 		glm_translate(modelm, pos);

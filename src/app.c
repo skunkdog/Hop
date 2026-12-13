@@ -6,6 +6,20 @@
 #include "core/log.h"
 #include "core/time.h"
 
+static void dummy_init(struct app *a)
+{
+	a->dummy.pos[0] = DUMMY_POS_X;
+	a->dummy.pos[1] = DUMMY_POS_Y;
+	a->dummy.pos[2] = DUMMY_POS_Z;
+	a->dummy.facing = DUMMY_FACING;
+	a->dummy.health = DUMMY_MAX_HEALTH;
+	a->dummy.max_health = DUMMY_MAX_HEALTH;
+	a->dummy.alive = true;
+	a->dummy.hit_flash = 0.0f;
+	a->dummy.respawn_timer = 0.0f;
+	a->dummy.anim_time = 0.0f;
+}
+
 static void app_respawn(struct app *a)
 {
 	player_init(&a->player, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z });
@@ -18,6 +32,65 @@ static void app_respawn(struct app *a)
 	a->player_anim_time = 0.0f;
 	a->cam_dist = CAM_DISTANCE;
 	a->jump_pending = false;
+	a->laser_cooldown = 0.0f;
+	a->laser_beam_timer = 0.0f;
+	a->laser_beam_active = false;
+}
+
+static void robot_world_pos(const struct app *a, vec3 out)
+{
+	float bob = sinf((float)a->sim_time * ROBOT_BOB_SPEED) * ROBOT_BOB_AMP;
+	float fy = a->player_facing;
+	/* forward in world space matches facing = atan2(vx,vz) */
+	vec3 fwd = { sinf(fy), 0.0f, cosf(fy) };
+	vec3 right = { cosf(fy), 0.0f, -sinf(fy) };
+
+	out[0] = a->player.pos[0] + right[0] * ROBOT_OFFSET_X + fwd[0] * ROBOT_OFFSET_Z;
+	out[1] = a->player.pos[1] + ROBOT_OFFSET_Y + bob;
+	out[2] = a->player.pos[2] + right[2] * ROBOT_OFFSET_X + fwd[2] * ROBOT_OFFSET_Z;
+}
+
+static void dummy_target_center(const struct dummy_target *d, vec3 out)
+{
+	out[0] = d->pos[0];
+	out[1] = d->pos[1] + PLAYER_HEIGHT * 0.6f;
+	out[2] = d->pos[2];
+}
+
+static void laser_try_fire(struct app *a)
+{
+	vec3 robot;
+	vec3 target;
+	vec3 to;
+	float dist2;
+
+	if (a->laser_cooldown > 0.0f)
+		return;
+	if (!a->dummy.alive)
+		return;
+
+	robot_world_pos(a, robot);
+	robot[1] += LASER_MUZZLE_OFFSET_Y;
+	dummy_target_center(&a->dummy, target);
+
+	glm_vec3_sub(target, robot, to);
+	dist2 = glm_vec3_norm2(to);
+	if (dist2 > LASER_RANGE * LASER_RANGE || dist2 < 0.0001f)
+		return;
+
+	glm_vec3_copy(robot, a->laser_beam_start);
+	glm_vec3_copy(target, a->laser_beam_end);
+	a->laser_beam_timer = LASER_BEAM_TIME;
+	a->laser_beam_active = true;
+	a->laser_cooldown = LASER_COOLDOWN;
+
+	a->dummy.health -= LASER_DAMAGE;
+	a->dummy.hit_flash = DUMMY_HIT_FLASH_TIME;
+	if (a->dummy.health <= 0.0f) {
+		a->dummy.health = 0.0f;
+		a->dummy.alive = false;
+		a->dummy.respawn_timer = DUMMY_RESPAWN_TIME;
+	}
 }
 
 static void camera_follow(struct app *a, float dt)
@@ -119,6 +192,37 @@ static void app_update(struct app *a, float dt, bool jump)
 		if (anim_rate > PLAYER_ANIM_MAX_RATE) anim_rate = PLAYER_ANIM_MAX_RATE;
 		a->player_anim_time += dt * anim_rate;
 	}
+
+	/* Dummy update */
+	if (a->dummy.alive) {
+		a->dummy.anim_time += dt * 0.8f;
+		if (a->dummy.hit_flash > 0.0f) {
+			a->dummy.hit_flash -= dt;
+			if (a->dummy.hit_flash < 0.0f)
+				a->dummy.hit_flash = 0.0f;
+		}
+	} else {
+		a->dummy.respawn_timer -= dt;
+		if (a->dummy.respawn_timer <= 0.0f)
+			dummy_init(a);
+	}
+
+	/* Laser */
+	if (a->laser_cooldown > 0.0f) {
+		a->laser_cooldown -= dt;
+		if (a->laser_cooldown < 0.0f)
+			a->laser_cooldown = 0.0f;
+	}
+	if (a->laser_beam_timer > 0.0f) {
+		a->laser_beam_timer -= dt;
+		if (a->laser_beam_timer <= 0.0f) {
+			a->laser_beam_timer = 0.0f;
+			a->laser_beam_active = false;
+		}
+	}
+	if (input_mouse_down(&a->input, MOUSE_LEFT))
+		laser_try_fire(a);
+
 	a->sim_time += dt;
 }
 
@@ -150,10 +254,148 @@ static void app_draw_level(struct app *a)
 	}
 }
 
+static void draw_robot(struct app *a)
+{
+	vec3 pos;
+	float pulse;
+
+	robot_world_pos(a, pos);
+	pulse = 0.85f + 0.15f * sinf((float)a->sim_time * 8.0f);
+
+	/* body */
+	renderer_box(&a->renderer, pos,
+		     (vec3){ ROBOT_BODY_SCALE * 0.5f, ROBOT_BODY_SCALE * 0.35f, ROBOT_BODY_SCALE * 0.5f },
+		     (vec3){ 0.35f * pulse, 0.75f * pulse, 0.95f });
+	/* eye */
+	{
+		vec3 eye = { pos[0], pos[1], pos[2] + ROBOT_BODY_SCALE * 0.25f };
+		renderer_box(&a->renderer, eye,
+			     (vec3){ ROBOT_EYE_SCALE * 0.5f, ROBOT_EYE_SCALE * 0.5f, ROBOT_EYE_SCALE * 0.2f },
+			     (vec3){ 1.0f, 0.25f, 0.25f });
+	}
+	/* antenna */
+	{
+		vec3 ant = { pos[0], pos[1] + ROBOT_BODY_SCALE * 0.45f, pos[2] };
+		renderer_box(&a->renderer, ant,
+			     (vec3){ 0.015f, 0.07f, 0.015f },
+			     (vec3){ 0.9f, 0.9f, 0.9f });
+	}
+}
+
+static void draw_laser_beam(struct app *a)
+{
+	vec3 dir, p;
+	float len;
+	int i;
+	const int steps = 12;
+
+	if (!a->laser_beam_active)
+		return;
+	glm_vec3_sub(a->laser_beam_end, a->laser_beam_start, dir);
+	len = glm_vec3_norm(dir);
+	if (len < 0.001f)
+		return;
+	for (i = 0; i <= steps; i++) {
+		float t = (float)i / (float)steps;
+		vec3 tint = { 1.0f, 0.25f + 0.35f * (1.0f - t), 0.2f };
+
+		glm_vec3_lerp(a->laser_beam_start, a->laser_beam_end, t, p);
+		renderer_box(&a->renderer, p,
+			     (vec3){ LASER_BEAM_THICKNESS, LASER_BEAM_THICKNESS, LASER_BEAM_THICKNESS },
+			     tint);
+	}
+}
+
+static void draw_dummy_3d(struct app *a)
+{
+	if (!a->dummy.alive)
+		return;
+
+	if (a->player_model_loaded) {
+		vec3 mpos;
+		vec3 tint = { 0.85f, 0.45f, 0.45f };
+		int anim = a->player_anim_idle >= 0 ? a->player_anim_idle : 0;
+
+		if (a->dummy.hit_flash > 0.0f) {
+			tint[0] = 1.0f;
+			tint[1] = 0.25f;
+			tint[2] = 0.25f;
+		}
+		glm_vec3_copy(a->dummy.pos, mpos);
+		mpos[1] += PLAYER_MODEL_Y_OFFSET;
+		model_draw_animated(&a->renderer, &a->player_model, mpos,
+				    a->dummy.facing + PLAYER_MODEL_YAW_OFFSET,
+				    a->player_model_scale, anim, a->dummy.anim_time, tint);
+	} else {
+		vec3 center = { a->dummy.pos[0], a->dummy.pos[1] + a->player.height * 0.5f, a->dummy.pos[2] };
+		vec3 half = { a->player.radius, a->player.height * 0.5f, a->player.radius };
+		vec3 tint = { 0.9f, 0.2f, 0.2f };
+		renderer_box(&a->renderer, center, half, tint);
+	}
+
+	/* simple 3D overhead health bar */
+	{
+		vec3 bg = { a->dummy.pos[0], a->dummy.pos[1] + a->player.height + 0.35f, a->dummy.pos[2] };
+		vec3 fill;
+		float ratio = a->dummy.max_health > 0.0f ? a->dummy.health / a->dummy.max_health : 0.0f;
+		float w = 0.5f;
+
+		if (ratio < 0.0f) ratio = 0.0f;
+		glm_vec3_copy(bg, fill);
+		renderer_box(&a->renderer, bg, (vec3){ w, 0.05f, 0.03f }, (vec3){ 0.2f, 0.1f, 0.1f });
+		fill[0] = bg[0] - w + w * ratio;
+		renderer_box(&a->renderer, fill, (vec3){ w * ratio, 0.04f, 0.035f }, (vec3){ 0.2f, 0.9f, 0.25f });
+	}
+}
+
+static void draw_hud(struct app *a)
+{
+	float x = HUD_MARGIN;
+	float y = HUD_MARGIN;
+	float hp_ratio = a->player.max_health > 0.0f ? a->player.health / a->player.max_health : 0.0f;
+	float st_ratio = a->player.stamina / STAMINA_MAX;
+
+	if (hp_ratio < 0.0f) hp_ratio = 0.0f;
+	if (hp_ratio > 1.0f) hp_ratio = 1.0f;
+	if (st_ratio < 0.0f) st_ratio = 0.0f;
+	if (st_ratio > 1.0f) st_ratio = 1.0f;
+
+	/* avatar panel */
+	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE, HUD_AVATAR_SIZE, 0.08f, 0.10f, 0.14f, 0.85f);
+	debug_text_rect(&a->text, x + 4, y + 4, HUD_AVATAR_SIZE - 8, HUD_AVATAR_SIZE - 8, 0.18f, 0.35f, 0.45f, 0.9f);
+	debug_text_add_color(&a->text, x + 16.0f, y + 28.0f, 3.0f, 0.95f, 0.95f, 0.95f, 1.0f, "K");
+	debug_text_add_color(&a->text, x + 6.0f, y + HUD_AVATAR_SIZE + 6.0f, 2.0f, 0.9f, 0.95f, 1.0f, 0.95f, "%s", PLAYER_NAME);
+
+	/* bars */
+	{
+		float bx = x + HUD_AVATAR_SIZE + 12.0f;
+		float by = y + 8.0f;
+
+		debug_text_add_color(&a->text, bx, by - 2.0f, 2.0f, 0.95f, 0.8f, 0.8f, 0.95f, "HP %.0f/%.0f", a->player.health, a->player.max_health);
+		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W, HUD_BAR_H, 0.15f, 0.08f, 0.08f, 0.9f);
+		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W * hp_ratio, HUD_BAR_H, 0.85f, 0.2f, 0.2f, 0.95f);
+
+		debug_text_add_color(&a->text, bx, by + 42.0f, 2.0f, 0.8f, 0.95f, 0.85f, 0.95f, "STAMINA");
+		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W, HUD_BAR_H, 0.08f, 0.14f, 0.1f, 0.9f);
+		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W * st_ratio, HUD_BAR_H, 0.2f, 0.85f, 0.35f, 0.95f);
+	}
+
+	/* target info */
+	if (a->dummy.alive) {
+		debug_text_add_color(&a->text, HUD_MARGIN, y + HUD_AVATAR_SIZE + 30.0f, 2.0f,
+				     1.0f, 0.6f, 0.6f, 0.95f, "Dummy HP: %.0f", a->dummy.health);
+	} else {
+		debug_text_add_color(&a->text, HUD_MARGIN, y + HUD_AVATAR_SIZE + 30.0f, 2.0f,
+				     0.7f, 0.7f, 0.7f, 0.9f, "Dummy respawning...");
+	}
+
+	/* controls */
+	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 28.0f, 2.0f,
+		       "WASD move  Space jump  Shift sprint  LMB laser  R respawn  Tab cursor  Esc quit");
+}
+
 static void app_draw(struct app *a)
 {
-	vec3 center, half, tint;
-
 	renderer_begin(&a->renderer, &a->camera);
 	app_draw_level(a);
 
@@ -205,9 +447,13 @@ static void app_draw(struct app *a)
 			mpos[1] += PLAYER_MODEL_Y_OFFSET;
 			model_draw_animated(&a->renderer, &a->player_model, mpos,
 					    a->player_facing + PLAYER_MODEL_YAW_OFFSET, a->player_model_scale,
-					    anim, a->player_anim_time);
+					    anim, a->player_anim_time, (vec3){1.0f, 1.0f, 1.0f});
 		}
 	} else {
+		vec3 center;
+		vec3 half;
+		vec3 tint;
+
 		center[0] = a->player.pos[0];
 		center[1] = a->player.pos[1] + a->player.height * 0.5f;
 		center[2] = a->player.pos[2];
@@ -220,31 +466,18 @@ static void app_draw(struct app *a)
 		renderer_box(&a->renderer, center, half, tint);
 	}
 
-	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
-	debug_text_add(&a->text, 10.0f, 10.0f, 2.0f, "%.0f fps  frame %ld", a->fps, a->frame);
-	debug_text_add(&a->text, 10.0f, 34.0f, 2.0f, "pos %.1f %.1f %.1f  vel %.1f %.1f %.1f %s",
-		       a->player.pos[0], a->player.pos[1], a->player.pos[2],
-		       a->player.vel[0], a->player.vel[1], a->player.vel[2],
-		       a->player.grounded ? "ground" : "air");
-	{
-		bool sprinting = a->player.sprinting;
+	draw_dummy_3d(a);
+	draw_robot(a);
+	draw_laser_beam(a);
 
-		debug_text_add(&a->text, 10.0f, 58.0f, 2.0f, "wasd move  space jump  shift sprint");
-		debug_text_add(&a->text, 10.0f, 82.0f, 2.0f, "stamina: %3.0f%% %s",
-			       (a->player.stamina / STAMINA_MAX) * 100.0f,
-			       sprinting ? "[SPRINT]" : "");
-		debug_text_add(&a->text, 10.0f, 106.0f, 2.0f, "r respawn  tab cursor  esc quit");
-		if (a->goal_reached) {
-			debug_text_add(&a->text, 10.0f, 130.0f, 2.0f, "GOAL! You reached the golden platform.");
-		} else if (a->level.count > 0) {
-			const struct box *g = &a->level.boxes[a->level.count - 1];
-			float gx = (g->min[0] + g->max[0]) * 0.5f;
-			float gz = (g->min[2] + g->max[2]) * 0.5f;
-			float dx = a->player.pos[0] - gx;
-			float dz = a->player.pos[2] - gz;
-			debug_text_add(&a->text, 10.0f, 130.0f, 2.0f, "goal: %.1fm", sqrtf(dx*dx + dz*dz));
-		}
+	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
+	draw_hud(a);
+	if (a->goal_reached) {
+		debug_text_add_color(&a->text, HUD_MARGIN, (float)a->renderer.height - 56.0f, 2.0f,
+				     1.0f, 0.9f, 0.25f, 1.0f, "GOAL! You reached the golden platform.");
 	}
+	debug_text_add_color(&a->text, (float)a->renderer.width - 180.0f, HUD_MARGIN, 2.0f,
+			     0.8f, 0.85f, 0.9f, 0.7f, "%.0f fps", a->fps);
 	debug_text_end(&a->text);
 }
 
@@ -255,6 +488,12 @@ int app_init(struct app *a, bool headless)
 
 	level_init_test(&a->level);
 	player_init(&a->player, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z });
+	dummy_init(a);
+	a->laser_cooldown = 0.0f;
+	a->laser_beam_timer = 0.0f;
+	a->laser_beam_active = false;
+	glm_vec3_zero(a->laser_beam_start);
+	glm_vec3_zero(a->laser_beam_end);
 
 	camera_init(&a->camera, (vec3){ SPAWN_X, SPAWN_Y + CAM_TARGET_HEIGHT, SPAWN_Z + CAM_DISTANCE },
 		    16.0f / 9.0f);

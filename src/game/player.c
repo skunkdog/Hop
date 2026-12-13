@@ -20,6 +20,8 @@ void player_init(struct player *p, vec3 pos)
 	p->sprinting = false;
 	p->sprint_exhausted = false;
 	p->stamina = STAMINA_MAX;
+	p->health = PLAYER_MAX_HEALTH;
+	p->max_health = PLAYER_MAX_HEALTH;
 	p->is_sliding = false;
 	glm_vec3_zero(p->slide_normal);
 	p->ledge_hanging = false;

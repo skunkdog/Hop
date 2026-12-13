@@ -101,4 +101,43 @@
  * spinning forever with no window to close. */
 #define HEADLESS_DEFAULT_FRAMES 600
 
+/* Krisp (player character) */
+#define PLAYER_NAME "Krisp"
+#define PLAYER_MAX_HEALTH 100.0f
+
+/* Robot companion (hovering near Krisp's head) */
+#define ROBOT_OFFSET_X 0.55f
+#define ROBOT_OFFSET_Y 1.75f
+#define ROBOT_OFFSET_Z 0.15f
+#define ROBOT_BOB_AMP 0.06f
+#define ROBOT_BOB_SPEED 3.5f
+#define ROBOT_BODY_SCALE 0.18f
+#define ROBOT_EYE_SCALE 0.06f
+
+/* Laser weapon (auto-aim, short range) */
+#define LASER_RANGE 10.0f
+#define LASER_DAMAGE 20.0f
+#define LASER_COOLDOWN 0.35f
+#define LASER_BEAM_TIME 0.10f
+#define LASER_BEAM_THICKNESS 0.03f
+#define LASER_MUZZLE_OFFSET_X 0.0f
+#define LASER_MUZZLE_OFFSET_Y 0.0f
+#define LASER_MUZZLE_OFFSET_Z 0.12f
+
+/* Dummy target */
+#define DUMMY_MAX_HEALTH 100.0f
+#define DUMMY_POS_X 0.0f
+#define DUMMY_POS_Y 2.5f
+#define DUMMY_POS_Z -12.0f
+#define DUMMY_FACING 0.0f
+#define DUMMY_HIT_FLASH_TIME 0.15f
+#define DUMMY_RESPAWN_TIME 2.0f
+
+/* HUD */
+#define HUD_MARGIN 16.0f
+#define HUD_AVATAR_SIZE 72.0f
+#define HUD_BAR_W 180.0f
+#define HUD_BAR_H 16.0f
+#define HUD_BAR_GAP 8.0f
+
 #endif

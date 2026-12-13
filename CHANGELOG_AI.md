@@ -36,3 +36,4 @@
 - Fixed skinned model lying on the ground: skin/joint setup now runs before primitive load so joint indices are not clamped to 0 (which bound every vertex to the identity root joint and reproduced the bind pose).
 - Added ledge grab/climb: when airborne near a platform edge the player snaps to a hang (Fast ledge grab/Idle on ledge anims), jump climbs up (Slow ledge climb up), and S/drop releases; includes a unit test and config tunables.
 - Fixed ledge grab placement: hang position now nudges up when floor geometry blocks the ideal hand-on-top pose, so the player grabs the ledge top instead of sinking to the block bottom.
+- Added Krisp shooter basics: named player HUD with avatar/health/stamina, hovering robot companion, auto-aim short-range laser on LMB, and a respawning dummy (same model) with overhead health bar taking 20 damage per hit.

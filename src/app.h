@@ -3,6 +3,8 @@
 
 #include <stdbool.h>
 
+#include <cglm/cglm.h>
+
 #include "core/input.h"
 #include "game/level.h"
 #include "game/player.h"
@@ -11,6 +13,17 @@
 #include "gfx/model.h"
 #include "gfx/renderer.h"
 #include "platform/window.h"
+
+struct dummy_target {
+	vec3 pos;
+	float facing;
+	float health;
+	float max_health;
+	bool alive;
+	float hit_flash;
+	float respawn_timer;
+	float anim_time;
+};
 
 struct app {
 	struct window window;
@@ -41,6 +54,13 @@ struct app {
 	float fps;
 	float cam_lean;
 	bool goal_reached;
+
+	struct dummy_target dummy;
+	float laser_cooldown;
+	float laser_beam_timer;
+	vec3 laser_beam_start;
+	vec3 laser_beam_end;
+	bool laser_beam_active;
 };
 
 int app_init(struct app *a, bool headless);
