@@ -359,30 +359,35 @@ static void draw_hud(struct app *a)
 	float y = HUD_MARGIN;
 	float hp_ratio = a->player.max_health > 0.0f ? a->player.health / a->player.max_health : 0.0f;
 	float st_ratio = a->player.stamina / STAMINA_MAX;
+	float panel_w = HUD_AVATAR_SIZE + 28.0f + HUD_BAR_W + 20.0f;
+	float panel_h = HUD_AVATAR_SIZE + 42.0f;
 
 	if (hp_ratio < 0.0f) hp_ratio = 0.0f;
 	if (hp_ratio > 1.0f) hp_ratio = 1.0f;
 	if (st_ratio < 0.0f) st_ratio = 0.0f;
 	if (st_ratio > 1.0f) st_ratio = 1.0f;
 
+	/* panel background */
+	debug_text_rect(&a->text, x - 6.0f, y - 6.0f, panel_w, panel_h, 0.05f, 0.07f, 0.1f, 0.65f);
+
 	/* avatar panel */
-	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE, HUD_AVATAR_SIZE, 0.08f, 0.10f, 0.14f, 0.85f);
-	debug_text_rect(&a->text, x + 4, y + 4, HUD_AVATAR_SIZE - 8, HUD_AVATAR_SIZE - 8, 0.18f, 0.35f, 0.45f, 0.9f);
-	debug_text_add_color(&a->text, x + 16.0f, y + 28.0f, 3.0f, 0.95f, 0.95f, 0.95f, 1.0f, "K");
-	debug_text_add_color(&a->text, x + 6.0f, y + HUD_AVATAR_SIZE + 6.0f, 2.0f, 0.9f, 0.95f, 1.0f, 0.95f, "%s", PLAYER_NAME);
+	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE, HUD_AVATAR_SIZE, 0.10f, 0.14f, 0.20f, 0.95f);
+	debug_text_rect(&a->text, x + 5.0f, y + 5.0f, HUD_AVATAR_SIZE - 10.0f, HUD_AVATAR_SIZE - 10.0f, 0.20f, 0.46f, 0.60f, 0.95f);
+	debug_text_add_color(&a->text, x + 26.0f, y + 30.0f, 4.0f, 0.96f, 0.98f, 1.0f, 1.0f, "K");
+	debug_text_add_color(&a->text, x + 6.0f, y + HUD_AVATAR_SIZE + 10.0f, 3.0f, 0.92f, 0.96f, 1.0f, 1.0f, "%s", PLAYER_NAME);
 
 	/* bars */
 	{
-		float bx = x + HUD_AVATAR_SIZE + 12.0f;
-		float by = y + 8.0f;
+		float bx = x + HUD_AVATAR_SIZE + 18.0f;
+		float by = y + 6.0f;
 
-		debug_text_add_color(&a->text, bx, by - 2.0f, 2.0f, 0.95f, 0.8f, 0.8f, 0.95f, "HP %.0f/%.0f", a->player.health, a->player.max_health);
-		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W, HUD_BAR_H, 0.15f, 0.08f, 0.08f, 0.9f);
-		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W * hp_ratio, HUD_BAR_H, 0.85f, 0.2f, 0.2f, 0.95f);
+		debug_text_add_color(&a->text, bx, by, 3.0f, 1.0f, 0.85f, 0.85f, 1.0f, "HP  %.0f/%.0f", a->player.health, a->player.max_health);
+		debug_text_rect(&a->text, bx, by + 26.0f, HUD_BAR_W, HUD_BAR_H, 0.18f, 0.10f, 0.10f, 0.95f);
+		debug_text_rect(&a->text, bx, by + 26.0f, HUD_BAR_W * hp_ratio, HUD_BAR_H, 0.86f, 0.22f, 0.22f, 0.98f);
 
-		debug_text_add_color(&a->text, bx, by + 42.0f, 2.0f, 0.8f, 0.95f, 0.85f, 0.95f, "STAMINA");
-		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W, HUD_BAR_H, 0.08f, 0.14f, 0.1f, 0.9f);
-		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W * st_ratio, HUD_BAR_H, 0.2f, 0.85f, 0.35f, 0.95f);
+		debug_text_add_color(&a->text, bx, by + 56.0f, 3.0f, 0.85f, 1.0f, 0.88f, 1.0f, "STAMINA  %.0f%%", st_ratio * 100.0f);
+		debug_text_rect(&a->text, bx, by + 82.0f, HUD_BAR_W, HUD_BAR_H, 0.10f, 0.16f, 0.12f, 0.95f);
+		debug_text_rect(&a->text, bx, by + 82.0f, HUD_BAR_W * st_ratio, HUD_BAR_H, 0.22f, 0.86f, 0.36f, 0.98f);
 	}
 
 	/* target info + overhead health bar */
@@ -390,29 +395,30 @@ static void draw_hud(struct app *a)
 		float sx, sy;
 		vec3 head = { a->dummy.pos[0], a->dummy.pos[1] + a->player.height + 0.45f, a->dummy.pos[2] };
 
-		debug_text_add_color(&a->text, HUD_MARGIN, y + HUD_AVATAR_SIZE + 30.0f, 2.0f,
-				     1.0f, 0.6f, 0.6f, 0.95f, "Dummy HP: %.0f", a->dummy.health);
+		debug_text_add_color(&a->text, HUD_MARGIN, y + panel_h + 8.0f, 3.0f,
+				     1.0f, 0.65f, 0.65f, 1.0f, "Dummy HP: %.0f", a->dummy.health);
 		if (world_to_screen(a, head, &sx, &sy)) {
-			float w = 80.0f;
-			float h = 8.0f;
+			float w = 110.0f;
+			float h = 12.0f;
 			float ratio = a->dummy.max_health > 0.0f ? a->dummy.health / a->dummy.max_health : 0.0f;
 			float bx = sx - w * 0.5f;
-			float by = sy - 18.0f;
+			float by = sy - 22.0f;
 
 			if (ratio < 0.0f) ratio = 0.0f;
 			if (ratio > 1.0f) ratio = 1.0f;
-			debug_text_rect(&a->text, bx - 1.0f, by - 1.0f, w + 2.0f, h + 2.0f, 0.05f, 0.05f, 0.05f, 0.85f);
-			debug_text_rect(&a->text, bx, by, w, h, 0.35f, 0.1f, 0.1f, 0.9f);
-			debug_text_rect(&a->text, bx, by, w * ratio, h, 0.2f, 0.9f, 0.25f, 0.95f);
+			debug_text_rect(&a->text, bx - 2.0f, by - 2.0f, w + 4.0f, h + 4.0f, 0.05f, 0.05f, 0.05f, 0.9f);
+			debug_text_rect(&a->text, bx, by, w, h, 0.35f, 0.1f, 0.1f, 0.95f);
+			debug_text_rect(&a->text, bx, by, w * ratio, h, 0.2f, 0.9f, 0.25f, 0.98f);
 		}
 	} else {
-		debug_text_add_color(&a->text, HUD_MARGIN, y + HUD_AVATAR_SIZE + 30.0f, 2.0f,
-				     0.7f, 0.7f, 0.7f, 0.9f, "Dummy respawning...");
+		debug_text_add_color(&a->text, HUD_MARGIN, y + panel_h + 8.0f, 3.0f,
+				     0.75f, 0.75f, 0.75f, 0.95f, "Dummy respawning...");
 	}
 
 	/* controls */
-	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 28.0f, 2.0f,
-		       "WASD move  Space jump  Shift sprint  LMB laser  R respawn  Tab cursor  Esc quit");
+	debug_text_add_color(&a->text, HUD_MARGIN, (float)a->renderer.height - 34.0f, 2.0f,
+			     0.95f, 0.95f, 0.95f, 0.85f,
+			     "WASD move  Space jump  Shift sprint  LMB laser  R respawn  Tab cursor  Esc quit");
 }
 
 static void app_draw(struct app *a)

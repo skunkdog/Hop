@@ -134,10 +134,10 @@
 #define DUMMY_RESPAWN_TIME 2.0f
 
 /* HUD */
-#define HUD_MARGIN 16.0f
-#define HUD_AVATAR_SIZE 72.0f
-#define HUD_BAR_W 180.0f
-#define HUD_BAR_H 16.0f
-#define HUD_BAR_GAP 8.0f
+#define HUD_MARGIN 20.0f
+#define HUD_AVATAR_SIZE 96.0f
+#define HUD_BAR_W 280.0f
+#define HUD_BAR_H 22.0f
+#define HUD_BAR_GAP 10.0f
 
 #endif
