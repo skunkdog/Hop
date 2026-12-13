@@ -451,14 +451,26 @@ static void app_draw(struct app *a)
 		float speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 		int anim = a->player_anim_idle;
 
-		if (a->player.ledge_climbing)
+		if (a->player.ledge_climbing) {
 			anim = a->player_anim_ledge_climb;
-		else if (a->player.ledge_hanging)
+		} else if (a->player.ledge_hanging) {
 			anim = a->player_anim_ledge_idle;
-		else if (!a->player.grounded)
+		} else if (!a->player.grounded) {
 			anim = a->player_anim_jump;
-		else if (speed > 0.3f)
+		} else if (speed > 0.3f) {
 			anim = a->player_anim_run;
+		} else {
+			/* Break up the standing loop: cycle through idle look variants. */
+			float t = fmodf((float)a->sim_time, 12.0f);
+			if (t < 6.0f)
+				anim = a->player_anim_idle;
+			else if (t < 8.0f)
+				anim = a->player_anim_idle_left;
+			else if (t < 10.0f)
+				anim = a->player_anim_idle;
+			else
+				anim = a->player_anim_idle_right;
+		}
 		if (anim < 0)
 			anim = 0;
 		{
@@ -549,6 +561,12 @@ int app_init(struct app *a, bool headless)
 		a->player_anim_idle = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_NAME);
 		if (a->player_anim_idle < 0)
 			a->player_anim_idle = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_FALLBACK);
+		a->player_anim_idle_left = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_LEFT_NAME);
+		a->player_anim_idle_right = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_RIGHT_NAME);
+		if (a->player_anim_idle_left < 0)
+			a->player_anim_idle_left = a->player_anim_idle;
+		if (a->player_anim_idle_right < 0)
+			a->player_anim_idle_right = a->player_anim_idle;
 		a->player_anim_run = model_find_anim(&a->player_model, PLAYER_ANIM_RUN_NAME);
 		if (a->player_anim_run < 0)
 			a->player_anim_run = model_find_anim(&a->player_model, PLAYER_ANIM_WALK_NAME);

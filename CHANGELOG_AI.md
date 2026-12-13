@@ -41,3 +41,4 @@
 - Swapped HUD font to Monocraft (Minecraft-style, OFL) for a less official look while keeping the AA truetype atlas renderer.
 - Fixed stuck movement when switching keyboard layout by matching key releases via scancode fallback (prevents infinite input after layout change).
 - Made keyboard/mouse button state polling-based each frame (authoritative) to prevent stuck movement when layout switch causes missed release events.
+- Added idle look-around cycle (Idle head center/left/right) so standing no longer looks like a single looped clip; zip model checked and has the same 193 anims as current mario.glb.

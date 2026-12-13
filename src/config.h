@@ -67,6 +67,8 @@
 /* Clip name preferences (substring, case-insensitive). Missing clips fall back. */
 #define PLAYER_ANIM_IDLE_NAME "Idle head center"
 #define PLAYER_ANIM_IDLE_FALLBACK "A pose"
+#define PLAYER_ANIM_IDLE_LEFT_NAME "Idle head left"
+#define PLAYER_ANIM_IDLE_RIGHT_NAME "Idle head right"
 #define PLAYER_ANIM_RUN_NAME "Running"
 #define PLAYER_ANIM_WALK_NAME "Walking"
 #define PLAYER_ANIM_JUMP_NAME "General fall"

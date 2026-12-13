@@ -38,6 +38,8 @@ struct app {
 	float player_model_scale;
 	float player_facing;
 	int player_anim_idle;
+	int player_anim_idle_left;
+	int player_anim_idle_right;
 	int player_anim_run;
 	int player_anim_jump;
 	int player_anim_ledge_grab;
