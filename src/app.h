@@ -83,6 +83,18 @@ struct app {
 	float punch_combo_timer;
 	int punch_combo_step;
 	vec3 punch_hit_pos;
+
+	/* Round state */
+	bool round_over;
+	bool player_won;
+	float round_over_timer;
+	bool robot_rescue_used;
+	float robot_rescue_timer;
+
+	/* Dummy attack */
+	float dummy_punch_cooldown;
+	float dummy_punch_anim_timer;
+	int dummy_punch_combo_step;
 };
 
 int app_init(struct app *a, bool headless);

@@ -33,6 +33,15 @@ static void app_respawn(struct app *a)
 	a->player_anim_time = 0.0f;
 	a->cam_dist = CAM_DISTANCE;
 	a->jump_pending = false;
+	a->round_over = false;
+	a->player_won = false;
+	a->round_over_timer = 0.0f;
+	a->robot_rescue_used = false;
+	a->robot_rescue_timer = 0.0f;
+	a->dummy_punch_cooldown = 0.0f;
+	a->dummy_punch_anim_timer = 0.0f;
+	a->dummy_punch_combo_step = 0;
+	dummy_init(a);
 	a->laser_tick_timer = 0.0f;
 	a->laser_beam_timer = 0.0f;
 	a->laser_energy = LASER_MAX_ENERGY;
@@ -141,11 +150,11 @@ static void dummy_update_physics(struct dummy_target *d, const struct level *lvl
 		if (fabsf(d->vel[2]) < 0.05f) d->vel[2] = 0.0f;
 	}
 
-	/* Fell off world: respawn */
+	/* Fell off world: dies */
 	if (d->pos[1] < RESPAWN_Y) {
 		d->health = 0.0f;
 		d->alive = false;
-		d->respawn_timer = DUMMY_RESPAWN_TIME;
+		d->respawn_timer = 0.0f;
 		glm_vec3_zero(d->vel);
 	}
 }
@@ -287,9 +296,11 @@ static void laser_update(struct app *a, float dt)
 		if (a->dummy.health <= 0.0f) {
 			a->dummy.health = 0.0f;
 			a->dummy.alive = false;
-			a->dummy.respawn_timer = DUMMY_RESPAWN_TIME;
+			a->dummy.respawn_timer = 0.0f;
 			a->laser_locked = false;
 			a->laser_tick_timer = 0.0f;
+			a->round_over = true;
+			a->player_won = true;
 			break;
 		}
 
@@ -338,6 +349,15 @@ static void camera_follow(struct app *a, float dt)
 static void app_update(struct app *a, float dt, bool jump)
 {
 	float speed;
+
+	if (a->round_over) {
+		a->round_over_timer += dt;
+		a->laser_locked = false;
+		a->laser_beam_active = false;
+		camera_follow(a, dt);
+		return;
+	}
+
 	player_update(&a->player, &a->level, &a->input, jump, a->camera.yaw, dt);
 
 	/* Flash FX + rule: if you/opponent flashed, laser stops. */
@@ -356,10 +376,30 @@ static void app_update(struct app *a, float dt, bool jump)
 		if (a->flash_fx_timer < 0.0f)
 			a->flash_fx_timer = 0.0f;
 	}
+	if (a->robot_rescue_timer > 0.0f) {
+		a->robot_rescue_timer -= dt;
+		if (a->robot_rescue_timer < 0.0f)
+			a->robot_rescue_timer = 0.0f;
+	}
 
-	/* Fall-respawn: keep the sandbox playable if the player slips off. */
-	if (a->player.pos[1] < RESPAWN_Y)
-		app_respawn(a);
+	/* Fall: robot rescues Krisp once per game, otherwise player dies. */
+	if (a->player.pos[1] < RESPAWN_Y) {
+		if (!a->robot_rescue_used && !a->round_over) {
+			a->robot_rescue_used = true;
+			a->robot_rescue_timer = ROBOT_RESCUE_TIME;
+			a->player.pos[0] = SPAWN_X;
+			a->player.pos[1] = ROBOT_RESCUE_Y;
+			a->player.pos[2] = SPAWN_Z;
+			glm_vec3_zero(a->player.vel);
+			a->player.grounded = false;
+			a->player.ledge_hanging = false;
+			a->player.ledge_climbing = false;
+		} else if (!a->round_over) {
+			a->player.health = 0.0f;
+			a->round_over = true;
+			a->player_won = false;
+		}
+	}
 
 	/* Goal detection: last platform is the golden goal. */
 	if (!a->goal_reached && a->level.count > 0) {
@@ -444,11 +484,58 @@ static void app_update(struct app *a, float dt, bool jump)
 			if (a->dummy.hit_flash < 0.0f)
 				a->dummy.hit_flash = 0.0f;
 		}
+		if (a->dummy_punch_cooldown > 0.0f) {
+			a->dummy_punch_cooldown -= dt;
+			if (a->dummy_punch_cooldown < 0.0f)
+				a->dummy_punch_cooldown = 0.0f;
+		}
+		if (a->dummy_punch_anim_timer > 0.0f) {
+			a->dummy_punch_anim_timer -= dt;
+			if (a->dummy_punch_anim_timer < 0.0f)
+				a->dummy_punch_anim_timer = 0.0f;
+		}
 		dummy_update_physics(&a->dummy, &a->level, dt);
+
+		/* Dummy punches player when close. */
+		{
+			vec3 to_player;
+			float dist;
+			glm_vec3_sub(a->player.pos, a->dummy.pos, to_player);
+			to_player[1] = 0.0f;
+			dist = sqrtf(glm_vec3_dot(to_player, to_player));
+			if (dist > 0.0001f)
+				a->dummy.facing = atan2f(to_player[0], to_player[2]);
+			if (dist < DUMMY_PUNCH_RANGE && a->dummy_punch_cooldown <= 0.0f && !a->round_over) {
+				vec3 dir = { to_player[0], 0.0f, to_player[2] };
+				if (dist > 0.0001f)
+					glm_vec3_scale(dir, 1.0f / dist, dir);
+				else { dir[0] = 0.0f; dir[2] = 1.0f; }
+				a->dummy_punch_cooldown = DUMMY_PUNCH_COOLDOWN;
+				a->dummy_punch_anim_timer = DUMMY_PUNCH_ANIM_TIME;
+				a->dummy_punch_combo_step = (a->dummy_punch_combo_step + 1) % 3;
+				a->player.health -= DUMMY_PUNCH_DAMAGE;
+				if (a->player.health < 0.0f) a->player.health = 0.0f;
+				a->player.vel[0] += dir[0] * DUMMY_PUNCH_KNOCKBACK;
+				a->player.vel[1] = DUMMY_PUNCH_UPWARD;
+				a->player.vel[2] += dir[2] * DUMMY_PUNCH_KNOCKBACK;
+				a->player.grounded = false;
+				if (a->player.health <= 0.0f) {
+					a->round_over = true;
+					a->player_won = false;
+				}
+			}
+		}
+
+		if (!a->dummy.alive && !a->round_over) {
+			a->round_over = true;
+			a->player_won = true;
+		}
 	} else {
-		a->dummy.respawn_timer -= dt;
-		if (a->dummy.respawn_timer <= 0.0f)
-			dummy_init(a);
+		/* No respawn during round-over flow; dummy stays dead. */
+		if (!a->round_over) {
+			a->round_over = true;
+			a->player_won = true;
+		}
 	}
 
 	/* Laser (press E to toggle lock-on; turns off when too far away/energy empty) */
@@ -716,7 +803,14 @@ static void draw_dummy_3d(struct app *a)
 		int anim = a->player_anim_idle >= 0 ? a->player_anim_idle : 0;
 		float anim_time = a->dummy.anim_time;
 
-		idle_look_anim(a, &anim, &anim_time);
+		if (a->dummy_punch_anim_timer > 0.0f) {
+			if (a->dummy_punch_combo_step == 1) anim = a->player_anim_punch2;
+			else if (a->dummy_punch_combo_step == 2) anim = a->player_anim_punch3;
+			else anim = a->player_anim_punch1;
+			anim_time = DUMMY_PUNCH_ANIM_TIME - a->dummy_punch_anim_timer;
+		} else {
+			idle_look_anim(a, &anim, &anim_time);
+		}
 		if (a->dummy.hit_flash > 0.0f) {
 			tint[0] = 1.0f;
 			tint[1] = 0.25f;
@@ -853,6 +947,26 @@ static void draw_hud(struct app *a)
 	/* controls */
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
 		       "WASD move  Space jump  Shift flash  E laser  LMB punch  R respawn  Tab cursor  Esc quit");
+
+	if (a->robot_rescue_timer > 0.0f) {
+		const char *msg = "ROBOT RESCUE! (one time)";
+		float w = debug_text_measure(&a->text, 28.0f, msg);
+		debug_text_add_color(&a->text, ((float)a->renderer.width - w) * 0.5f, (float)a->renderer.height * 0.35f, 28.0f,
+				     0.3f, 1.0f, 1.0f, 1.0f, "%s", msg);
+	}
+
+	if (a->round_over) {
+		const char *title = a->player_won ? "ROUND FINISHED - YOU WIN!" : "ROUND FINISHED - YOU LOSE";
+		const char *sub = "Press R to restart";
+		float tw = debug_text_measure(&a->text, 36.0f, title);
+		float sw = debug_text_measure(&a->text, 22.0f, sub);
+		float cx = (float)a->renderer.width * 0.5f;
+		float cy = (float)a->renderer.height * 0.42f;
+		debug_text_rect(&a->text, cx - 260.0f, cy - 30.0f, 520.0f, 110.0f, 0.0f, 0.0f, 0.0f, 0.65f);
+		debug_text_add_color(&a->text, cx - tw * 0.5f, cy, 36.0f,
+				     a->player_won ? 0.3f : 1.0f, a->player_won ? 1.0f : 0.35f, 0.35f, 1.0f, "%s", title);
+		debug_text_add_color(&a->text, cx - sw * 0.5f, cy + 44.0f, 22.0f, 0.95f, 0.95f, 0.95f, 0.95f, "%s", sub);
+	}
 }
 
 static void app_draw(struct app *a)
@@ -977,6 +1091,14 @@ int app_init(struct app *a, bool headless)
 	a->punch_combo_timer = 0.0f;
 	a->punch_combo_step = 0;
 	glm_vec3_zero(a->punch_hit_pos);
+	a->round_over = false;
+	a->player_won = false;
+	a->round_over_timer = 0.0f;
+	a->robot_rescue_used = false;
+	a->robot_rescue_timer = 0.0f;
+	a->dummy_punch_cooldown = 0.0f;
+	a->dummy_punch_anim_timer = 0.0f;
+	a->dummy_punch_combo_step = 0;
 	glm_vec3_zero(a->laser_beam_start);
 	glm_vec3_zero(a->laser_beam_end);
 
