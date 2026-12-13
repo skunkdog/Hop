@@ -70,3 +70,4 @@
 - Removed the temporary visual-only rifle prop from Krisp.
 - Added a center-screen aim point during gameplay to indicate punch/aim direction.
 - Added a menu map chooser and a first full Forest Clearing map (box-built, no models) with forest-colored level rendering.
+- Added small step-up movement so the player can walk over low bumps/slopes without jumping.

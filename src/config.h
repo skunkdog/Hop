@@ -121,6 +121,9 @@
 #define LEDGE_HANG_Y_OFFSET 0.1f   /* player.pos.y = ledge_top - height*offset (hands at ledge top) */
 #define LEDGE_HANG_WALL_DIST 0.05f  /* extra gap from wall when hanging */
 #define LEDGE_CLIMB_TIME 0.45f
+
+/* Step-up (walk over small bumps/slopes without jumping) */
+#define STEP_UP_MAX 0.35f
 #define LEDGE_CLIMB_FORWARD 0.45f
 #define LEDGE_GRAB_COOLDOWN 0.20f
 

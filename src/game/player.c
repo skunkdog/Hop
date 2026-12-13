@@ -48,6 +48,22 @@ static bool overlaps(const struct box *b, vec3 min, vec3 max)
 	       min[2] < b->max[2] && max[2] > b->min[2];
 }
 
+static bool player_blocked_at(const struct player *p, const struct level *lvl, vec3 pos)
+{
+	vec3 min, max;
+	min[0] = pos[0] - p->radius;
+	min[1] = pos[1];
+	min[2] = pos[2] - p->radius;
+	max[0] = pos[0] + p->radius;
+	max[1] = pos[1] + p->height;
+	max[2] = pos[2] + p->radius;
+	for (int i = 0; i < lvl->count; i++) {
+		if (overlaps(&lvl->boxes[i], min, max))
+			return true;
+	}
+	return false;
+}
+
 static void resolve_axis(struct player *p, const struct level *lvl, int axis)
 {
 	vec3 min, max;
@@ -402,17 +418,80 @@ void player_update(struct player *p, const struct level *lvl,
 	p->vel[0] += (wish[0] * max_speed - p->vel[0]) * k;
 	p->vel[2] += (wish[2] * max_speed - p->vel[2]) * k;
 
-	p->grounded = false;
-	p->vel[1] -= GRAVITY * dt;
-	if (p->vel[1] < TERMINAL_VEL)
-		p->vel[1] = TERMINAL_VEL;
+	{
+		bool was_grounded = (p->coyote > 0.0f);
+		p->grounded = false;
+		p->vel[1] -= GRAVITY * dt;
+		if (p->vel[1] < TERMINAL_VEL)
+			p->vel[1] = TERMINAL_VEL;
 
-	p->pos[0] += p->vel[0] * dt;
-	resolve_axis(p, lvl, 0);
-	p->pos[2] += p->vel[2] * dt;
-	resolve_axis(p, lvl, 2);
-	p->pos[1] += p->vel[1] * dt;
-	resolve_axis(p, lvl, 1);
+		/* X with step-up for small bumps/slopes */
+		{
+			float old_x = p->pos[0];
+			float old_vx = p->vel[0];
+			p->pos[0] += p->vel[0] * dt;
+			resolve_axis(p, lvl, 0);
+			if (was_grounded && old_vx != 0.0f && p->vel[0] == 0.0f && fabsf(p->pos[0] - (old_x + old_vx * dt)) > 0.0001f) {
+				vec3 try_pos;
+				float step;
+				bool stepped = false;
+				for (step = 0.05f; step <= STEP_UP_MAX; step += 0.05f) {
+					glm_vec3_copy(p->pos, try_pos);
+					try_pos[0] = old_x + old_vx * dt;
+					try_pos[1] = p->pos[1] + step;
+					if (player_blocked_at(p, lvl, try_pos))
+						continue;
+					/* also make sure original raised position is clear */
+					{
+						vec3 up_pos;
+						glm_vec3_copy(p->pos, up_pos);
+						up_pos[1] = p->pos[1] + step;
+						if (player_blocked_at(p, lvl, up_pos))
+							continue;
+					}
+					p->pos[0] = try_pos[0];
+					p->pos[1] = try_pos[1];
+					p->vel[0] = old_vx;
+					stepped = true;
+					break;
+				}
+				(void)stepped;
+			}
+		}
+
+		/* Z with step-up for small bumps/slopes */
+		{
+			float old_z = p->pos[2];
+			float old_vz = p->vel[2];
+			p->pos[2] += p->vel[2] * dt;
+			resolve_axis(p, lvl, 2);
+			if (was_grounded && old_vz != 0.0f && p->vel[2] == 0.0f && fabsf(p->pos[2] - (old_z + old_vz * dt)) > 0.0001f) {
+				vec3 try_pos;
+				float step;
+				for (step = 0.05f; step <= STEP_UP_MAX; step += 0.05f) {
+					glm_vec3_copy(p->pos, try_pos);
+					try_pos[2] = old_z + old_vz * dt;
+					try_pos[1] = p->pos[1] + step;
+					if (player_blocked_at(p, lvl, try_pos))
+						continue;
+					{
+						vec3 up_pos;
+						glm_vec3_copy(p->pos, up_pos);
+						up_pos[1] = p->pos[1] + step;
+						if (player_blocked_at(p, lvl, up_pos))
+							continue;
+					}
+					p->pos[2] = try_pos[2];
+					p->pos[1] = try_pos[1];
+					p->vel[2] = old_vz;
+					break;
+				}
+			}
+		}
+
+		p->pos[1] += p->vel[1] * dt;
+		resolve_axis(p, lvl, 1);
+	}
 
 	/* Air damping: gradually reduce horizontal velocity when airborne
 	 * with no movement input, making jump arcs more predictable. */
