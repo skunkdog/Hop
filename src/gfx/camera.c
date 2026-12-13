@@ -38,7 +38,7 @@ void camera_update(struct camera *cam)
 
 void camera_mouse(struct camera *cam, float dx, float dy)
 {
-	cam->yaw += dx * MOUSE_SENS;
+	cam->yaw -= dx * MOUSE_SENS;
 	cam->pitch -= dy * MOUSE_SENS;
 	if (cam->pitch > cam->pitch_max)
 		cam->pitch = cam->pitch_max;
