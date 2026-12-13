@@ -31,6 +31,8 @@
 #define FLASH_DISTANCE 4.0f
 #define FLASH_STAMINA_COST 0.25f
 #define FLASH_REGEN_LOCKOUT 3.0f
+#define FLASH_FX_DURATION 0.25f
+#define FLASH_FOV_PULSE 8.0f
 #define GROUND_ACCEL  16.0f
 #define AIR_ACCEL     3.5f
 #define COYOTE_TIME   0.05f

@@ -19,12 +19,15 @@ struct player {
 	float jump_sustain;
 	bool jumping;
 	bool jump_cut; /* jump was started with Space held, so release can shorten it */
-	float stamina_regen_lockout; /* seconds remaining before stamina can regenerate */
 	bool is_sliding;
 	vec3 slide_normal;
 	float stamina;
+	float stamina_regen_lockout; /* seconds remaining before stamina can regenerate */
 	float health;
 	float max_health;
+	bool flash_triggered;
+	vec3 flash_start;
+	vec3 flash_end;
 
 	/* Ledge hang/climb */
 	bool ledge_hanging;

@@ -13,6 +13,8 @@ bool renderer_init(struct renderer *r, int width, int height)
 
 	if (!shader_load(&r->lit, SHADER_DIR "/lit.vert", SHADER_DIR "/lit.frag"))
 		return false;
+	if (!shader_load(&r->fx, SHADER_DIR "/fx.vert", SHADER_DIR "/fx.frag"))
+		return false;
 	if (!mesh_cube(&r->cube))
 		return false;
 	if (!mesh_disc(&r->disc, 24))
@@ -91,6 +93,50 @@ void renderer_disc(const struct renderer *r, vec3 center, float radius, vec3 tin
 	mesh_draw(&r->disc);
 }
 
+void renderer_fx_begin(const struct renderer *r, const struct camera *cam)
+{
+	mat4 view;
+	mat4 proj;
+
+	camera_view(cam, view);
+	camera_projection(cam, proj);
+
+	shader_use(&r->fx);
+	shader_set_mat4(&r->fx, "u_view", &view[0][0]);
+	shader_set_mat4(&r->fx, "u_proj", &proj[0][0]);
+
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+	glDepthMask(GL_FALSE);
+	glDisable(GL_CULL_FACE);
+}
+
+void renderer_fx_end(const struct renderer *r)
+{
+	(void)r;
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
+	glEnable(GL_CULL_FACE);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+void renderer_fx_box(const struct renderer *r, vec3 center, vec3 half, vec4 color)
+{
+	mat4 model;
+	vec3 size = { half[0] * 2.0f, half[1] * 2.0f, half[2] * 2.0f };
+	int loc;
+
+	glm_mat4_identity(model);
+	glm_translate(model, center);
+	glm_scale(model, size);
+
+	shader_use(&r->fx);
+	shader_set_mat4(&r->fx, "u_model", &model[0][0]);
+	loc = glGetUniformLocation(r->fx.program, "u_color");
+	glUniform4f(loc, color[0], color[1], color[2], color[3]);
+	mesh_draw(&r->cube);
+}
+
 void renderer_mesh(const struct renderer *r, const struct mesh *mesh, mat4 model,
 		   const struct texture *texture, vec3 tint)
 {
@@ -130,5 +176,6 @@ void renderer_shutdown(struct renderer *r)
 	texture_destroy(&r->checker);
 	mesh_destroy(&r->disc);
 	mesh_destroy(&r->cube);
+	shader_destroy(&r->fx);
 	shader_destroy(&r->lit);
 }

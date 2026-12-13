@@ -227,7 +227,11 @@ static void test_player_flash(void)
 	check(p.pos[2] < start_z - 3.0f);
 	check(p.stamina < STAMINA_MAX - 0.24f);
 	check(p.stamina_regen_lockout > 2.9f);
+	check(p.flash_triggered);
+	check(p.flash_end[2] < p.flash_start[2]);
 	input_end_frame(&in);
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(!p.flash_triggered);
 
 	/* Regen lockout blocks stamina recovery for ~3 seconds. */
 	in.keys[KEY_LEFT_SHIFT] = false;

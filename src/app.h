@@ -64,6 +64,13 @@ struct app {
 	vec3 laser_beam_end;
 	bool laser_beam_active;
 	bool laser_locked;
+
+	/* Flash VFX */
+	bool flash_just_triggered;
+	float flash_fx_timer;
+	vec3 flash_fx_start;
+	vec3 flash_fx_end;
+	vec3 flash_fx_dir;
 };
 
 int app_init(struct app *a, bool headless);

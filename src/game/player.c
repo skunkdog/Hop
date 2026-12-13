@@ -21,6 +21,9 @@ void player_init(struct player *p, vec3 pos)
 	p->stamina_regen_lockout = 0.0f;
 	p->health = PLAYER_MAX_HEALTH;
 	p->max_health = PLAYER_MAX_HEALTH;
+	p->flash_triggered = false;
+	glm_vec3_zero(p->flash_start);
+	glm_vec3_zero(p->flash_end);
 	p->is_sliding = false;
 	glm_vec3_zero(p->slide_normal);
 	p->ledge_hanging = false;
@@ -280,6 +283,7 @@ void player_update(struct player *p, const struct level *lvl,
 	float k;
 	bool drop_ledge = false;
 
+	p->flash_triggered = false;
 	if (p->ledge_cooldown > 0.0f) {
 		p->ledge_cooldown -= dt;
 		if (p->ledge_cooldown < 0.0f)
@@ -369,6 +373,8 @@ void player_update(struct player *p, const struct level *lvl,
 		if (p->stamina < 0.0f)
 			p->stamina = 0.0f;
 		p->stamina_regen_lockout = FLASH_REGEN_LOCKOUT;
+		p->flash_triggered = true;
+		glm_vec3_copy(p->pos, p->flash_start);
 
 		/* Move in small steps so collision still stops us at slabs/walls. */
 		{
@@ -384,6 +390,7 @@ void player_update(struct player *p, const struct level *lvl,
 				remaining -= step;
 			}
 		}
+		glm_vec3_copy(p->pos, p->flash_end);
 	}
 
 	if (jump)

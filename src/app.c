@@ -36,6 +36,10 @@ static void app_respawn(struct app *a)
 	a->laser_beam_timer = 0.0f;
 	a->laser_beam_active = false;
 	a->laser_locked = false;
+	a->flash_fx_timer = 0.0f;
+	glm_vec3_zero(a->flash_fx_start);
+	glm_vec3_zero(a->flash_fx_end);
+	glm_vec3_zero(a->flash_fx_dir);
 }
 
 static void robot_world_pos(const struct app *a, vec3 out)
@@ -175,6 +179,23 @@ static void app_update(struct app *a, float dt, bool jump)
 	float speed;
 	player_update(&a->player, &a->level, &a->input, jump, a->camera.yaw, dt);
 
+	/* Flash FX + rule: if you/opponent flashed, laser stops. */
+	if (a->player.flash_triggered) {
+		a->flash_fx_timer = FLASH_FX_DURATION;
+		glm_vec3_copy(a->player.flash_start, a->flash_fx_start);
+		glm_vec3_copy(a->player.flash_end, a->flash_fx_end);
+		glm_vec3_sub(a->flash_fx_end, a->flash_fx_start, a->flash_fx_dir);
+		a->laser_locked = false;
+		a->laser_tick_timer = 0.0f;
+		a->laser_beam_active = false;
+		a->laser_beam_timer = 0.0f;
+	}
+	if (a->flash_fx_timer > 0.0f) {
+		a->flash_fx_timer -= dt;
+		if (a->flash_fx_timer < 0.0f)
+			a->flash_fx_timer = 0.0f;
+	}
+
 	/* Fall-respawn: keep the sandbox playable if the player slips off. */
 	if (a->player.pos[1] < RESPAWN_Y)
 		app_respawn(a);
@@ -206,11 +227,14 @@ static void app_update(struct app *a, float dt, bool jump)
 
 	camera_follow(a, dt);
 	{
-		/* camera.fov is in radians; keep FOV stable (sprint removed). */
+		/* camera.fov is in radians; flash gives a quick FOV punch. */
 		float target_fov = glm_rad(CAMERA_FOV);
-		float k = 1.0f - expf(-FOV_LERP_SPEED * dt);
-
-		a->camera.fov += (target_fov - a->camera.fov) * k;
+		if (a->flash_fx_timer > 0.0f)
+			target_fov += glm_rad(FLASH_FOV_PULSE) * (a->flash_fx_timer / FLASH_FX_DURATION);
+		{
+			float k = 1.0f - expf(-FOV_LERP_SPEED * dt);
+			a->camera.fov += (target_fov - a->camera.fov) * k;
+		}
 	}
 	speed = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 	if (a->player.ledge_hanging || a->player.ledge_climbing) {
@@ -335,6 +359,84 @@ static void idle_look_anim(const struct app *a, int *anim, float *anim_time)
 		*anim = a->player_anim_idle;
 }
 
+static void draw_flash_fx(struct app *a)
+{
+	vec3 dir, mid, p;
+	float len;
+	float tnorm;
+	int i;
+
+	if (a->flash_fx_timer <= 0.0f)
+		return;
+	tnorm = a->flash_fx_timer / FLASH_FX_DURATION;
+	if (tnorm < 0.0f) tnorm = 0.0f;
+	if (tnorm > 1.0f) tnorm = 1.0f;
+
+	glm_vec3_sub(a->flash_fx_end, a->flash_fx_start, dir);
+	len = glm_vec3_norm(dir);
+	if (len < 0.001f)
+		return;
+	glm_vec3_scale(dir, 1.0f / len, dir);
+	glm_vec3_lerp(a->flash_fx_start, a->flash_fx_end, 0.5f, mid);
+	mid[1] += a->player.height * 0.5f;
+
+	renderer_fx_begin(&a->renderer, &a->camera);
+
+	/* Speed streak */
+	for (i = 0; i <= 16; i++) {
+		float t = (float)i / 16.0f;
+		vec4 c = { 0.35f, 0.95f, 1.0f, 0.18f * tnorm };
+
+		glm_vec3_lerp(a->flash_fx_start, a->flash_fx_end, t, p);
+		p[1] += a->player.height * 0.5f;
+		renderer_fx_box(&a->renderer, p,
+				(vec3){ 0.18f, 0.18f, 0.18f }, c);
+	}
+	/* Core streak */
+	for (i = 0; i <= 16; i++) {
+		float t = (float)i / 16.0f;
+		vec4 c = { 0.75f, 1.0f, 1.0f, 0.35f * tnorm };
+
+		glm_vec3_lerp(a->flash_fx_start, a->flash_fx_end, t, p);
+		p[1] += a->player.height * 0.5f;
+		renderer_fx_box(&a->renderer, p,
+				(vec3){ 0.07f, 0.07f, 0.07f }, c);
+	}
+
+	/* Afterimage ghosts (simple glowing silhouettes) */
+	for (i = 1; i <= 3; i++) {
+		float t = (float)i / 4.0f;
+		float aalpha = (0.22f * tnorm) * (1.0f - t);
+		vec4 c = { 0.25f, 0.85f, 1.0f, aalpha };
+		vec4 c2 = { 0.7f, 1.0f, 1.0f, aalpha * 0.7f };
+		vec3 gp;
+
+		glm_vec3_lerp(a->flash_fx_start, a->flash_fx_end, t, gp);
+		/* body */
+		renderer_fx_box(&a->renderer,
+				(vec3){ gp[0], gp[1] + a->player.height * 0.45f, gp[2] },
+				(vec3){ 0.22f, 0.45f, 0.18f }, c);
+		/* head */
+		renderer_fx_box(&a->renderer,
+				(vec3){ gp[0], gp[1] + a->player.height * 0.92f, gp[2] },
+				(vec3){ 0.16f, 0.16f, 0.16f }, c2);
+	}
+
+	/* Start/end burst */
+	{
+		vec4 burst = { 0.45f, 1.0f, 1.0f, 0.30f * tnorm };
+		vec4 burst2 = { 0.8f, 1.0f, 1.0f, 0.45f * tnorm };
+		vec3 s = { a->flash_fx_start[0], a->flash_fx_start[1] + a->player.height * 0.5f, a->flash_fx_start[2] };
+		vec3 e = { a->flash_fx_end[0], a->flash_fx_end[1] + a->player.height * 0.5f, a->flash_fx_end[2] };
+		renderer_fx_box(&a->renderer, s, (vec3){ 0.35f, 0.55f, 0.35f }, burst);
+		renderer_fx_box(&a->renderer, s, (vec3){ 0.12f, 0.20f, 0.12f }, burst2);
+		renderer_fx_box(&a->renderer, e, (vec3){ 0.35f, 0.55f, 0.35f }, burst);
+		renderer_fx_box(&a->renderer, e, (vec3){ 0.12f, 0.20f, 0.12f }, burst2);
+	}
+
+	renderer_fx_end(&a->renderer);
+}
+
 static void draw_robot(struct app *a)
 {
 	vec3 pos;
@@ -368,7 +470,8 @@ static void draw_laser_beam(struct app *a)
 	vec3 dir, p;
 	float len;
 	int i;
-	const int steps = 12;
+	const int steps = 18;
+	float pulse;
 
 	if (!a->laser_beam_active)
 		return;
@@ -376,15 +479,49 @@ static void draw_laser_beam(struct app *a)
 	len = glm_vec3_norm(dir);
 	if (len < 0.001f)
 		return;
+	pulse = 0.85f + 0.15f * sinf((float)a->sim_time * 18.0f);
+
+	renderer_fx_begin(&a->renderer, &a->camera);
+	/* Outer glow */
 	for (i = 0; i <= steps; i++) {
 		float t = (float)i / (float)steps;
-		vec3 tint = { 1.0f, 0.25f + 0.35f * (1.0f - t), 0.2f };
+		vec4 c = { 0.25f, 0.9f, 1.0f, 0.10f * pulse };
 
 		glm_vec3_lerp(a->laser_beam_start, a->laser_beam_end, t, p);
-		renderer_box(&a->renderer, p,
-			     (vec3){ LASER_BEAM_THICKNESS, LASER_BEAM_THICKNESS, LASER_BEAM_THICKNESS },
-			     tint);
+		renderer_fx_box(&a->renderer, p,
+				(vec3){ LASER_BEAM_THICKNESS * 4.5f, LASER_BEAM_THICKNESS * 4.5f, LASER_BEAM_THICKNESS * 4.5f },
+				c);
 	}
+	/* Inner glow */
+	for (i = 0; i <= steps; i++) {
+		float t = (float)i / (float)steps;
+		vec4 c = { 0.35f, 1.0f, 1.0f, 0.22f * pulse };
+
+		glm_vec3_lerp(a->laser_beam_start, a->laser_beam_end, t, p);
+		renderer_fx_box(&a->renderer, p,
+				(vec3){ LASER_BEAM_THICKNESS * 2.2f, LASER_BEAM_THICKNESS * 2.2f, LASER_BEAM_THICKNESS * 2.2f },
+				c);
+	}
+	/* Core */
+	for (i = 0; i <= steps; i++) {
+		float t = (float)i / (float)steps;
+		vec4 c = { 0.85f, 1.0f, 1.0f, 0.75f };
+
+		glm_vec3_lerp(a->laser_beam_start, a->laser_beam_end, t, p);
+		renderer_fx_box(&a->renderer, p,
+				(vec3){ LASER_BEAM_THICKNESS, LASER_BEAM_THICKNESS, LASER_BEAM_THICKNESS },
+				c);
+	}
+	/* Muzzle/impact glow */
+	{
+		vec4 glow = { 0.45f, 1.0f, 1.0f, 0.35f * pulse };
+		vec4 core = { 0.9f, 1.0f, 1.0f, 0.65f };
+		renderer_fx_box(&a->renderer, a->laser_beam_start, (vec3){ 0.10f, 0.10f, 0.10f }, glow);
+		renderer_fx_box(&a->renderer, a->laser_beam_start, (vec3){ 0.04f, 0.04f, 0.04f }, core);
+		renderer_fx_box(&a->renderer, a->laser_beam_end, (vec3){ 0.14f, 0.14f, 0.14f }, glow);
+		renderer_fx_box(&a->renderer, a->laser_beam_end, (vec3){ 0.05f, 0.05f, 0.05f }, core);
+	}
+	renderer_fx_end(&a->renderer);
 }
 
 static void draw_dummy_3d(struct app *a)
@@ -463,10 +600,10 @@ static void draw_hud(struct app *a)
 			float ratio = a->dummy.max_health > 0.0f ? a->dummy.health / a->dummy.max_health : 0.0f;
 			float bx = sx - w * 0.5f;
 			float by = sy - 10.0f;
-			float name_w = debug_text_measure(&a->text, 16.0f, DUMMY_NAME);
+			float name_w = debug_text_measure(&a->text, 24.0f, DUMMY_NAME);
 
-			debug_text_add_color(&a->text, sx - name_w * 0.5f, by - 22.0f, 16.0f,
-					     1.0f, 0.8f, 0.8f, 0.95f, "%s", DUMMY_NAME);
+			debug_text_add_color(&a->text, sx - name_w * 0.5f, by - 28.0f, 24.0f,
+					     0.0f, 0.0f, 0.0f, 1.0f, "%s", DUMMY_NAME);
 			if (ratio < 0.0f) ratio = 0.0f;
 			if (ratio > 1.0f) ratio = 1.0f;
 			debug_text_rect(&a->text, bx - 1.0f, by - 1.0f, w + 2.0f, h + 2.0f, 0.05f, 0.05f, 0.05f, 0.85f);
@@ -573,6 +710,7 @@ static void app_draw(struct app *a)
 	draw_dummy_3d(a);
 	draw_robot(a);
 	draw_laser_beam(a);
+	draw_flash_fx(a);
 
 	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
 	draw_hud(a);
@@ -597,6 +735,10 @@ int app_init(struct app *a, bool headless)
 	a->laser_beam_timer = 0.0f;
 	a->laser_beam_active = false;
 	a->laser_locked = false;
+	a->flash_fx_timer = 0.0f;
+	glm_vec3_zero(a->flash_fx_start);
+	glm_vec3_zero(a->flash_fx_end);
+	glm_vec3_zero(a->flash_fx_dir);
 	glm_vec3_zero(a->laser_beam_start);
 	glm_vec3_zero(a->laser_beam_end);
 
