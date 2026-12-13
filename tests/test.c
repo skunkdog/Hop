@@ -250,11 +250,15 @@ static void test_player_flash(void)
 	check(fabsf(p.pos[2] - start_z) < 0.5f);
 	input_end_frame(&in);
 
-	/* Recharge gives one charge after 10 seconds. */
+	/* Recharge gives one charge after FLASH_RECHARGE_TIME (5s). */
 	in.keys[KEY_LEFT_SHIFT] = false;
-	for (int i = 0; i < 600; i++)
+	for (int i = 0; i < 300; i++)
 		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
 	check(p.flash_charges == 1);
+	/* Second charge after another 5s. */
+	for (int i = 0; i < 300; i++)
+		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.flash_charges == FLASH_MAX_CHARGES);
 }
 
 static void test_player_jump_cut(void)
