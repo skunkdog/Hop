@@ -272,6 +272,27 @@ static bool world_to_screen(const struct app *a, vec3 world, float *sx, float *s
 	       *sy >= -200.0f && *sy <= (float)a->renderer.height + 200.0f;
 }
 
+static void idle_look_anim(const struct app *a, int *anim, float *anim_time)
+{
+	float slot = IDLE_LOOK_SLOT_TIME;
+	float t = fmodf((float)a->sim_time, slot * 2.0f);
+	float local = fmodf(t, slot);
+	int pick = (t < slot) ? a->player_anim_idle_left : a->player_anim_idle_right;
+	float dur = model_anim_duration(&a->player_model, pick);
+
+	*anim = pick;
+	if (dur > 0.05f) {
+		float max_t = dur - IDLE_LOOK_CLIP_EPS;
+		if (max_t < 0.0f)
+			max_t = 0.0f;
+		*anim_time = (local < max_t) ? local : max_t;
+	} else {
+		*anim_time = fmodf((float)a->sim_time, 1.0f);
+	}
+	if (*anim < 0)
+		*anim = a->player_anim_idle;
+}
+
 static void draw_robot(struct app *a)
 {
 	vec3 pos;
@@ -333,7 +354,9 @@ static void draw_dummy_3d(struct app *a)
 		vec3 mpos;
 		vec3 tint = { 0.85f, 0.45f, 0.45f };
 		int anim = a->player_anim_idle >= 0 ? a->player_anim_idle : 0;
+		float anim_time = a->dummy.anim_time;
 
+		idle_look_anim(a, &anim, &anim_time);
 		if (a->dummy.hit_flash > 0.0f) {
 			tint[0] = 1.0f;
 			tint[1] = 0.25f;
@@ -343,7 +366,7 @@ static void draw_dummy_3d(struct app *a)
 		mpos[1] += PLAYER_MODEL_Y_OFFSET;
 		model_draw_animated(&a->renderer, &a->player_model, mpos,
 				    a->dummy.facing + PLAYER_MODEL_YAW_OFFSET,
-				    a->player_model_scale, anim, a->dummy.anim_time, tint);
+				    a->player_model_scale, anim, anim_time, tint);
 	} else {
 		vec3 center = { a->dummy.pos[0], a->dummy.pos[1] + a->player.height * 0.5f, a->dummy.pos[2] };
 		vec3 half = { a->player.radius, a->player.height * 0.5f, a->player.radius };
@@ -385,7 +408,7 @@ static void draw_hud(struct app *a)
 		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W * st_ratio, HUD_BAR_H, 0.2f, 0.85f, 0.35f, 0.95f);
 	}
 
-	/* target info + overhead health bar */
+	/* target info + overhead health bar/name */
 	if (a->dummy.alive) {
 		float sx, sy;
 		vec3 head = { a->dummy.pos[0], a->dummy.pos[1] + a->player.height + 0.45f, a->dummy.pos[2] };
@@ -397,8 +420,11 @@ static void draw_hud(struct app *a)
 			float h = 8.0f;
 			float ratio = a->dummy.max_health > 0.0f ? a->dummy.health / a->dummy.max_health : 0.0f;
 			float bx = sx - w * 0.5f;
-			float by = sy - 18.0f;
+			float by = sy - 10.0f;
+			float name_w = debug_text_measure(&a->text, 16.0f, DUMMY_NAME);
 
+			debug_text_add_color(&a->text, sx - name_w * 0.5f, by - 22.0f, 16.0f,
+					     1.0f, 0.8f, 0.8f, 0.95f, "%s", DUMMY_NAME);
 			if (ratio < 0.0f) ratio = 0.0f;
 			if (ratio > 1.0f) ratio = 1.0f;
 			debug_text_rect(&a->text, bx - 1.0f, by - 1.0f, w + 2.0f, h + 2.0f, 0.05f, 0.05f, 0.05f, 0.85f);
@@ -408,6 +434,17 @@ static void draw_hud(struct app *a)
 	} else {
 		debug_text_add_color(&a->text, HUD_MARGIN, y + HUD_AVATAR_SIZE + 30.0f, 18.0f,
 				     0.7f, 0.7f, 0.7f, 0.9f, "Dummy respawning...");
+	}
+
+	/* player name tag */
+	{
+		float sx, sy;
+		vec3 head = { a->player.pos[0], a->player.pos[1] + a->player.height + 0.35f, a->player.pos[2] };
+		if (world_to_screen(a, head, &sx, &sy)) {
+			float name_w = debug_text_measure(&a->text, 16.0f, PLAYER_NAME);
+			debug_text_add_color(&a->text, sx - name_w * 0.5f, sy - 8.0f, 16.0f,
+					     0.85f, 0.95f, 1.0f, 0.95f, "%s", PLAYER_NAME);
+		}
 	}
 
 	/* controls */
@@ -461,14 +498,7 @@ static void app_draw(struct app *a)
 		} else if (speed > 0.3f) {
 			anim = a->player_anim_run;
 		} else {
-			/* Idle look: alternate left/right clips; each clip already moves
-			 * head out and back to center, so no separate center slot (avoids pop). */
-			float t = fmodf((float)a->sim_time, 2.0f);
-			anim_time = fmodf(t, 1.0f);
-			if (t < 1.0f)
-				anim = a->player_anim_idle_left;
-			else
-				anim = a->player_anim_idle_right;
+			idle_look_anim(a, &anim, &anim_time);
 		}
 		if (anim < 0)
 			anim = 0;

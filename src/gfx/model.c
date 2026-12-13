@@ -986,6 +986,18 @@ int model_find_anim(struct model *m, const char *name)
 	return -1;
 }
 
+float model_anim_duration(const struct model *m, int anim)
+{
+	const cgltf_data *data;
+
+	if (!m || !m->gltf || anim < 0)
+		return 0.0f;
+	data = (const cgltf_data *)m->gltf;
+	if ((cgltf_size)anim >= data->animations_count)
+		return 0.0f;
+	return animation_duration(&data->animations[anim]);
+}
+
 void model_draw_animated(struct renderer *r, struct model *m, vec3 pos,
 			 float facing, float scale, int anim, float anim_time,
 			 vec3 tint_mul)

@@ -69,6 +69,8 @@
 #define PLAYER_ANIM_IDLE_FALLBACK "A pose"
 #define PLAYER_ANIM_IDLE_LEFT_NAME "Idle head left"
 #define PLAYER_ANIM_IDLE_RIGHT_NAME "Idle head right"
+#define IDLE_LOOK_SLOT_TIME 2.5f
+#define IDLE_LOOK_CLIP_EPS 0.02f
 #define PLAYER_ANIM_RUN_NAME "Running"
 #define PLAYER_ANIM_WALK_NAME "Walking"
 #define PLAYER_ANIM_JUMP_NAME "General fall"
@@ -127,6 +129,7 @@
 #define LASER_MUZZLE_OFFSET_Z 0.12f
 
 /* Dummy target */
+#define DUMMY_NAME "Dummy"
 #define DUMMY_MAX_HEALTH 100.0f
 #define DUMMY_POS_X 0.0f
 #define DUMMY_POS_Y 2.5f

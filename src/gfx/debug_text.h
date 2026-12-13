@@ -32,6 +32,7 @@ void debug_text_begin(struct debug_text *t, int width, int height);
 void debug_text_add(struct debug_text *t, float x, float y, float scale, const char *fmt, ...);
 void debug_text_add_color(struct debug_text *t, float x, float y, float scale,
 			  float r, float g, float b, float a, const char *fmt, ...);
+float debug_text_measure(struct debug_text *t, float scale, const char *text);
 void debug_text_rect(struct debug_text *t, float x, float y, float w, float h,
 		     float r, float g, float b, float a);
 void debug_text_end(struct debug_text *t);

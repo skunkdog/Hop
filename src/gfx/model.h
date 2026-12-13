@@ -67,6 +67,7 @@ void model_use_pose(struct model *m, int anim);
 void model_free(struct model *m);
 void model_set_orientation(struct model *m, float rot_x, float rot_y, float rot_z);
 int model_find_anim(struct model *m, const char *name);
+float model_anim_duration(const struct model *m, int anim);
 void model_draw_animated(struct renderer *r, struct model *m, vec3 pos,
 			 float facing, float scale, int anim, float anim_time,
 			 vec3 tint_mul);

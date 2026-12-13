@@ -268,6 +268,34 @@ void debug_text_add_color(struct debug_text *t, float x, float y, float scale,
 	add_text(t, x, y, scale, r, g, b, a, line);
 }
 
+float debug_text_measure(struct debug_text *t, float scale, const char *text)
+{
+	const stbtt_bakedchar *cdata = (const stbtt_bakedchar *)t->cdata;
+	float s;
+	float pen_x = 0.0f;
+	float pen_y;
+	const unsigned char *p;
+
+	if (!t->font_ready || !cdata || !text)
+		return 0.0f;
+	s = scale / t->bake_size;
+	if (s <= 0.0f)
+		s = 1.0f;
+	pen_y = t->ascent;
+	for (p = (const unsigned char *)text; *p; p++) {
+		int ch = *p;
+		stbtt_aligned_quad q;
+
+		if (ch == '\n')
+			break;
+		if (ch < DEBUG_TEXT_FIRST_CHAR || ch >= DEBUG_TEXT_FIRST_CHAR + DEBUG_TEXT_NUM_CHARS)
+			ch = '?';
+		stbtt_GetBakedQuad(cdata, FONT_ATLAS_W, FONT_ATLAS_H,
+				   ch - DEBUG_TEXT_FIRST_CHAR, &pen_x, &pen_y, &q, 1);
+	}
+	return pen_x * s;
+}
+
 void debug_text_add(struct debug_text *t, float x, float y, float scale, const char *fmt, ...)
 {
 	char line[256];
