@@ -26,6 +26,7 @@ void renderer_disc(const struct renderer *r, vec3 center, float radius, vec3 tin
 void renderer_fx_begin(const struct renderer *r, const struct camera *cam);
 void renderer_fx_end(const struct renderer *r);
 void renderer_fx_box(const struct renderer *r, vec3 center, vec3 half, vec4 color);
+void renderer_fx_beam(const struct renderer *r, vec3 start, vec3 end, float thickness, vec4 color);
 void renderer_mesh(const struct renderer *r, const struct mesh *mesh, mat4 model,
 		   const struct texture *texture, vec3 tint);
 

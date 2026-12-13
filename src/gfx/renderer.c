@@ -137,6 +137,43 @@ void renderer_fx_box(const struct renderer *r, vec3 center, vec3 half, vec4 colo
 	mesh_draw(&r->cube);
 }
 
+void renderer_fx_beam(const struct renderer *r, vec3 start, vec3 end, float thickness, vec4 color)
+{
+	mat4 model;
+	vec3 dir, mid, xaxis, yaxis, zaxis, up;
+	float len;
+	int loc;
+
+	glm_vec3_sub(end, start, dir);
+	len = glm_vec3_norm(dir);
+	if (len < 0.0001f)
+		return;
+	glm_vec3_scale(dir, 1.0f / len, zaxis);
+	glm_vec3_copy((vec3){0.0f, 1.0f, 0.0f}, up);
+	if (fabsf(glm_vec3_dot(zaxis, up)) > 0.99f)
+		glm_vec3_copy((vec3){1.0f, 0.0f, 0.0f}, up);
+	glm_vec3_cross(up, zaxis, xaxis);
+	glm_vec3_normalize(xaxis);
+	glm_vec3_cross(zaxis, xaxis, yaxis);
+	glm_vec3_normalize(yaxis);
+
+	glm_vec3_add(start, end, mid);
+	glm_vec3_scale(mid, 0.5f, mid);
+
+	glm_mat4_identity(model);
+	model[0][0] = xaxis[0]; model[0][1] = xaxis[1]; model[0][2] = xaxis[2];
+	model[1][0] = yaxis[0]; model[1][1] = yaxis[1]; model[1][2] = yaxis[2];
+	model[2][0] = zaxis[0]; model[2][1] = zaxis[1]; model[2][2] = zaxis[2];
+	model[3][0] = mid[0];   model[3][1] = mid[1];   model[3][2] = mid[2];
+	glm_scale(model, (vec3){ thickness * 2.0f, thickness * 2.0f, len });
+
+	shader_use(&r->fx);
+	shader_set_mat4(&r->fx, "u_model", &model[0][0]);
+	loc = glGetUniformLocation(r->fx.program, "u_color");
+	glUniform4f(loc, color[0], color[1], color[2], color[3]);
+	mesh_draw(&r->cube);
+}
+
 void renderer_mesh(const struct renderer *r, const struct mesh *mesh, mat4 model,
 		   const struct texture *texture, vec3 tint)
 {

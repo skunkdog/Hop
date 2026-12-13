@@ -714,52 +714,50 @@ static void app_draw_level(const struct app *a)
 
 static void draw_laser_beam(struct app *a, const struct actor *owner)
 {
-	vec3 dir, p;
-	vec3 start, end;
+	vec3 start, endv, dir;
 	float len;
-	int i;
-	const int steps = 18;
 	float pulse;
 
 	if (!owner->laser_beam_active)
 		return;
 	glm_vec3_copy((float *)owner->laser_beam_start, start);
-	glm_vec3_copy((float *)owner->laser_beam_end, end);
-	glm_vec3_sub(end, start, dir);
+	glm_vec3_copy((float *)owner->laser_beam_end, endv);
+	glm_vec3_sub(endv, start, dir);
 	len = glm_vec3_norm(dir);
 	if (len < 0.001f)
 		return;
-	pulse = 0.85f + 0.15f * sinf((float)a->sim_time * 18.0f);
+	pulse = 0.85f + 0.15f * sinf((float)a->sim_time * 22.0f);
 
 	renderer_fx_begin(&a->renderer, &a->camera);
-	for (i = 0; i <= steps; i++) {
-		float t = (float)i / (float)steps;
-		vec4 c = { 0.25f, 0.9f, 1.0f, 0.10f * pulse };
-		glm_vec3_lerp(start, end, t, p);
-		renderer_fx_box(&a->renderer, p,
-				(vec3){ LASER_BEAM_THICKNESS * 4.5f, LASER_BEAM_THICKNESS * 4.5f, LASER_BEAM_THICKNESS * 4.5f }, c);
-	}
-	for (i = 0; i <= steps; i++) {
-		float t = (float)i / (float)steps;
-		vec4 c = { 0.35f, 1.0f, 1.0f, 0.22f * pulse };
-		glm_vec3_lerp(start, end, t, p);
-		renderer_fx_box(&a->renderer, p,
-				(vec3){ LASER_BEAM_THICKNESS * 2.2f, LASER_BEAM_THICKNESS * 2.2f, LASER_BEAM_THICKNESS * 2.2f }, c);
-	}
-	for (i = 0; i <= steps; i++) {
-		float t = (float)i / (float)steps;
-		vec4 c = { 0.85f, 1.0f, 1.0f, 0.75f };
-		glm_vec3_lerp(start, end, t, p);
-		renderer_fx_box(&a->renderer, p,
-				(vec3){ LASER_BEAM_THICKNESS, LASER_BEAM_THICKNESS, LASER_BEAM_THICKNESS }, c);
-	}
+	/* Smooth single-beam layers (no cube segments) */
 	{
-		vec4 glow = { 0.45f, 1.0f, 1.0f, 0.35f * pulse };
-		vec4 core = { 0.9f, 1.0f, 1.0f, 0.65f };
-		renderer_fx_box(&a->renderer, (vec3){owner->laser_beam_start[0],owner->laser_beam_start[1],owner->laser_beam_start[2]}, (vec3){ 0.10f, 0.10f, 0.10f }, glow);
-		renderer_fx_box(&a->renderer, (vec3){owner->laser_beam_start[0],owner->laser_beam_start[1],owner->laser_beam_start[2]}, (vec3){ 0.04f, 0.04f, 0.04f }, core);
-		renderer_fx_box(&a->renderer, (vec3){owner->laser_beam_end[0],owner->laser_beam_end[1],owner->laser_beam_end[2]}, (vec3){ 0.14f, 0.14f, 0.14f }, glow);
-		renderer_fx_box(&a->renderer, (vec3){owner->laser_beam_end[0],owner->laser_beam_end[1],owner->laser_beam_end[2]}, (vec3){ 0.05f, 0.05f, 0.05f }, core);
+		vec4 outer = { 1.0f, 0.65f, 0.15f, 0.10f * pulse };
+		vec4 inner = { 1.0f, 0.85f, 0.25f, 0.22f * pulse };
+		vec4 core  = { 1.0f, 0.98f, 0.75f, 0.85f };
+		renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 2.8f, outer);
+		renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 1.2f, inner);
+		renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 0.35f, core);
+	}
+
+	/* Muzzle/impact yellow effects */
+	{
+		vec4 glow  = { 1.0f, 0.75f, 0.20f, 0.35f * pulse };
+		vec4 spark = { 1.0f, 0.95f, 0.70f, 0.75f * pulse };
+		int i;
+		renderer_fx_box(&a->renderer, start, (vec3){ 0.07f, 0.07f, 0.07f }, glow);
+		renderer_fx_box(&a->renderer, start, (vec3){ 0.025f, 0.025f, 0.025f }, spark);
+		renderer_fx_box(&a->renderer, endv, (vec3){ 0.10f, 0.10f, 0.10f }, glow);
+		renderer_fx_box(&a->renderer, endv, (vec3){ 0.035f, 0.035f, 0.035f }, spark);
+		for (i = 0; i < 4; i++) {
+			float a1 = (float)i * 1.5707963f + (float)a->sim_time * 10.0f;
+			vec3 sp = {
+				endv[0] + cosf(a1) * 0.08f,
+				endv[1] + sinf(a1 * 1.3f) * 0.06f,
+				endv[2] + sinf(a1) * 0.08f
+			};
+			vec4 sc = { 1.0f, 0.85f, 0.30f, 0.28f * pulse };
+			renderer_fx_box(&a->renderer, sp, (vec3){ 0.018f, 0.018f, 0.018f }, sc);
+		}
 	}
 	renderer_fx_end(&a->renderer);
 }

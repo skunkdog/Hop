@@ -61,3 +61,4 @@
 - Deferred map load until match start (menu now dark background only) and added dark translucent backplates behind in-game text for readability.
 - Fixed model leak on shutdown by calling model_free during app cleanup.
 - Centered main menu layout and added mouse-hover highlighting for menu buttons.
+- Replaced blocky laser beam with smooth yellow additive beam layers and small muzzle/impact spark effects (no new dependencies).
