@@ -62,3 +62,4 @@
 - Fixed model leak on shutdown by calling model_free during app cleanup.
 - Centered main menu layout and added mouse-hover highlighting for menu buttons.
 - Replaced blocky laser beam with smooth yellow additive beam layers and small muzzle/impact spark effects (no new dependencies).
+- Made laser beam color shift gradually from yellow to red as laser energy depletes.
