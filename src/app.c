@@ -254,6 +254,24 @@ static void app_draw_level(struct app *a)
 	}
 }
 
+static bool world_to_screen(const struct app *a, vec3 world, float *sx, float *sy)
+{
+	mat4 view, proj, vp;
+	vec4 in = { world[0], world[1], world[2], 1.0f };
+	vec4 clip;
+
+	camera_view(&a->camera, view);
+	camera_projection(&a->camera, proj);
+	glm_mat4_mul(proj, view, vp);
+	glm_mat4_mulv(vp, in, clip);
+	if (clip[3] <= 0.001f)
+		return false;
+	*sx = (clip[0] / clip[3] * 0.5f + 0.5f) * (float)a->renderer.width;
+	*sy = (1.0f - (clip[1] / clip[3] * 0.5f + 0.5f)) * (float)a->renderer.height;
+	return *sx >= -200.0f && *sx <= (float)a->renderer.width + 200.0f &&
+	       *sy >= -200.0f && *sy <= (float)a->renderer.height + 200.0f;
+}
+
 static void draw_robot(struct app *a)
 {
 	vec3 pos;
@@ -333,19 +351,6 @@ static void draw_dummy_3d(struct app *a)
 		renderer_box(&a->renderer, center, half, tint);
 	}
 
-	/* simple 3D overhead health bar */
-	{
-		vec3 bg = { a->dummy.pos[0], a->dummy.pos[1] + a->player.height + 0.35f, a->dummy.pos[2] };
-		vec3 fill;
-		float ratio = a->dummy.max_health > 0.0f ? a->dummy.health / a->dummy.max_health : 0.0f;
-		float w = 0.5f;
-
-		if (ratio < 0.0f) ratio = 0.0f;
-		glm_vec3_copy(bg, fill);
-		renderer_box(&a->renderer, bg, (vec3){ w, 0.05f, 0.03f }, (vec3){ 0.2f, 0.1f, 0.1f });
-		fill[0] = bg[0] - w + w * ratio;
-		renderer_box(&a->renderer, fill, (vec3){ w * ratio, 0.04f, 0.035f }, (vec3){ 0.2f, 0.9f, 0.25f });
-	}
 }
 
 static void draw_hud(struct app *a)
@@ -380,10 +385,26 @@ static void draw_hud(struct app *a)
 		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W * st_ratio, HUD_BAR_H, 0.2f, 0.85f, 0.35f, 0.95f);
 	}
 
-	/* target info */
+	/* target info + overhead health bar */
 	if (a->dummy.alive) {
+		float sx, sy;
+		vec3 head = { a->dummy.pos[0], a->dummy.pos[1] + a->player.height + 0.45f, a->dummy.pos[2] };
+
 		debug_text_add_color(&a->text, HUD_MARGIN, y + HUD_AVATAR_SIZE + 30.0f, 2.0f,
 				     1.0f, 0.6f, 0.6f, 0.95f, "Dummy HP: %.0f", a->dummy.health);
+		if (world_to_screen(a, head, &sx, &sy)) {
+			float w = 80.0f;
+			float h = 8.0f;
+			float ratio = a->dummy.max_health > 0.0f ? a->dummy.health / a->dummy.max_health : 0.0f;
+			float bx = sx - w * 0.5f;
+			float by = sy - 18.0f;
+
+			if (ratio < 0.0f) ratio = 0.0f;
+			if (ratio > 1.0f) ratio = 1.0f;
+			debug_text_rect(&a->text, bx - 1.0f, by - 1.0f, w + 2.0f, h + 2.0f, 0.05f, 0.05f, 0.05f, 0.85f);
+			debug_text_rect(&a->text, bx, by, w, h, 0.35f, 0.1f, 0.1f, 0.9f);
+			debug_text_rect(&a->text, bx, by, w * ratio, h, 0.2f, 0.9f, 0.25f, 0.95f);
+		}
 	} else {
 		debug_text_add_color(&a->text, HUD_MARGIN, y + HUD_AVATAR_SIZE + 30.0f, 2.0f,
 				     0.7f, 0.7f, 0.7f, 0.9f, "Dummy respawning...");
