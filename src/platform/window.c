@@ -158,9 +158,40 @@ bool window_init(struct window *w, struct input *in, int width, int height)
 	return true;
 }
 
+static void poll_keys(struct window *w)
+{
+	GLFWwindow *handle = (GLFWwindow *)w->handle;
+	struct input *in = w->input;
+	static const struct { int glfw; enum key key; } map[] = {
+		{ GLFW_KEY_SPACE, KEY_SPACE },
+		{ GLFW_KEY_ESCAPE, KEY_ESCAPE },
+		{ GLFW_KEY_TAB, KEY_TAB },
+		{ GLFW_KEY_ENTER, KEY_ENTER },
+		{ GLFW_KEY_LEFT_SHIFT, KEY_LEFT_SHIFT },
+		{ GLFW_KEY_LEFT_CONTROL, KEY_LEFT_CONTROL },
+		{ GLFW_KEY_LEFT_ALT, KEY_LEFT_ALT },
+		{ GLFW_KEY_UP, KEY_UP },
+		{ GLFW_KEY_DOWN, KEY_DOWN },
+		{ GLFW_KEY_LEFT, KEY_LEFT },
+		{ GLFW_KEY_RIGHT, KEY_RIGHT },
+	};
+	size_t i;
+	int k;
+
+	for (i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+		in->keys[map[i].key] = glfwGetKey(handle, map[i].glfw) == GLFW_PRESS;
+	for (k = GLFW_KEY_A; k <= GLFW_KEY_Z; k++)
+		in->keys[KEY_A + (k - GLFW_KEY_A)] = glfwGetKey(handle, k) == GLFW_PRESS;
+	for (k = GLFW_KEY_0; k <= GLFW_KEY_9; k++)
+		in->keys[KEY_0 + (k - GLFW_KEY_0)] = glfwGetKey(handle, k) == GLFW_PRESS;
+	for (k = 0; k < MOUSE_COUNT; k++)
+		in->mouse[k] = glfwGetMouseButton(handle, k) == GLFW_PRESS;
+}
+
 void window_poll(struct window *w)
 {
 	glfwPollEvents();
+	poll_keys(w);
 	glfwGetFramebufferSize((GLFWwindow *)w->handle, &w->fb_width, &w->fb_height);
 }
 

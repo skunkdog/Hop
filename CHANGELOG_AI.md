@@ -40,3 +40,4 @@
 - Replaced stb_easy_font HUD text with stb_truetype-baked AA font atlas (Liberation Sans), keeping HUD rects/colors and updating text scales for crisp readable UI.
 - Swapped HUD font to Monocraft (Minecraft-style, OFL) for a less official look while keeping the AA truetype atlas renderer.
 - Fixed stuck movement when switching keyboard layout by matching key releases via scancode fallback (prevents infinite input after layout change).
+- Made keyboard/mouse button state polling-based each frame (authoritative) to prevent stuck movement when layout switch causes missed release events.
