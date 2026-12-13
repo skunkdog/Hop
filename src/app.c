@@ -55,16 +55,14 @@ static void app_update(struct app *a, float dt, bool jump)
 		}
 	}
 
-	// Camera lean: tilt based on movement direction when grounded
+	/* Camera lean: subtle vertical bob when moving (avoids angle-wrap flicker). */
 	float speed_horiz = sqrtf(a->player.vel[0] * a->player.vel[0] + a->player.vel[2] * a->player.vel[2]);
 	if (a->player.grounded && speed_horiz > 0.3f) {
-		// Tilt camera in direction of movement
-		float vel_yaw = atan2f(a->player.vel[0], a->player.vel[2]);
-		float target = vel_yaw * 0.05f;  // ~±3 degrees max
+		float target = speed_horiz * 0.01f;
+		if (target > 0.10f) target = 0.10f;
 		float k = 1.0f - expf(-6.0f * dt);
 		a->cam_lean += (target - a->cam_lean) * k;
 	} else {
-		// Return to neutral when not moving or in air
 		float k = 1.0f - expf(-4.0f * dt);
 		a->cam_lean += (0.0f - a->cam_lean) * k;
 	}
@@ -248,11 +246,11 @@ int app_init(struct app *a, bool headless)
 			a->player_model_scale = PLAYER_MODEL_SCALE;
 		if (PLAYER_MODEL_SCALE > 0.0f && PLAYER_MODEL_SCALE != 1.0f)
 			a->player_model_scale = PLAYER_MODEL_SCALE;
-		a->player_anim_idle = model_find_anim(&a->player_model, "Idle head center");
-		if (a->player_anim_idle < 0) a->player_anim_idle = model_find_anim(&a->player_model, "Idle");
+		a->player_anim_idle = model_find_anim(&a->player_model, "Idle");
 		if (a->player_anim_idle < 0) a->player_anim_idle = 0;
-		a->player_anim_run = model_find_anim(&a->player_model, "Running");
-		if (a->player_anim_run < 0) a->player_anim_run = model_find_anim(&a->player_model, "Walk");
+		a->player_anim_run = model_find_anim(&a->player_model, "Walking");
+		if (a->player_anim_run < 0) a->player_anim_run = model_find_anim(&a->player_model, "Running");
+		if (a->player_anim_run < 0) a->player_anim_run = model_find_anim(&a->player_model, "Run");
 		if (a->player_anim_run < 0) a->player_anim_run = a->player_anim_idle;
 		a->player_anim_jump = model_find_anim(&a->player_model, "General fall");
 		if (a->player_anim_jump < 0) a->player_anim_jump = model_find_anim(&a->player_model, "Jump");

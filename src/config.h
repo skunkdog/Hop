@@ -15,8 +15,8 @@
 #define FOV_LERP_SPEED 8.0f
 #define MOUSE_SENS   0.0025f
 #define PITCH_LIMIT  1.55f
-#define THIRD_PITCH_MIN (-1.45f)
-#define THIRD_PITCH_MAX 0.55f
+#define THIRD_PITCH_MIN (-1.10f)
+#define THIRD_PITCH_MAX 0.20f
 
 #define PLAYER_RADIUS 0.4f
 #define PLAYER_HEIGHT 1.4f

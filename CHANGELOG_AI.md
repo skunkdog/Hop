@@ -22,3 +22,4 @@
 - Reverted horizontal camera orbit to original non-inverted direction after feedback (kept closer camera distance).
 - Flipped vertical camera pitch response to address reported inverted Y-axis feel (camera/movement remain direction-consistent).
 - Reverted vertical pitch inversion (restored original mouse Y) to prevent third-person camera from flipping under the map.
+- Fixed camera flicker/under-map glitch by replacing angle-wrap-prone camera lean with a clamped speed bob and tightening third-person pitch limits.
