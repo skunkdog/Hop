@@ -33,3 +33,4 @@
 - Hardened the CLI: `--frames` rejects non-positive/garbage values, and a bare `--headless` run now stops after `HEADLESS_DEFAULT_FRAMES` instead of looping forever.
 - Model loader now releases already-uploaded primitives when skin scratch allocation fails, so a failed load cannot leak GPU objects.
 - Fixed upside-down/inside-out rendering: sprint FOV used degrees where camera.fov is radians (lerped to 60 rad), now converted with glm_rad and clamped to a sane radian range in projection.
+- Fixed skinned model lying on the ground: skin/joint setup now runs before primitive load so joint indices are not clamped to 0 (which bound every vertex to the identity root joint and reproduced the bind pose).

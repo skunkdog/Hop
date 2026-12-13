@@ -777,6 +777,11 @@ bool model_load(struct model *m, const char *path)
 		return false;
 	}
 
+	/* Skin must be set up before loading primitives so joint indices are
+	 * not clamped to 0 by a not-yet-known joint_count. */
+	setup_skin(m, data);
+	setup_skin_node(m, data);
+
 	if (data->scene) {
 		for (cgltf_size i = 0; i < data->scene->nodes_count; i++)
 			process_node(m, data->scene->nodes[i]);
@@ -785,9 +790,6 @@ bool model_load(struct model *m, const char *path)
 			if (data->nodes[i].parent == NULL)
 				process_node(m, &data->nodes[i]);
 	}
-
-	setup_skin(m, data);
-	setup_skin_node(m, data);
 
 	if (m->prim_count == 0) {
 		log_warn("model has no drawable primitives: %s", path);
