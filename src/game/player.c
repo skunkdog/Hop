@@ -29,6 +29,7 @@ void player_init(struct player *p, vec3 pos)
 	p->ledge_top_y = 0.0f;
 	glm_vec3_zero(p->ledge_climb_start);
 	glm_vec3_zero(p->ledge_climb_target);
+	p->speed_mult = 1.0f;
 }
 
 static void bounds(const struct player *p, vec3 min, vec3 max)

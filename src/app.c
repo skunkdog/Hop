@@ -231,6 +231,46 @@ static void actor_update_flash(struct app *a, struct actor *ac, float dt)
 	}
 }
 
+static bool ray_hit_actor(const struct actor *ac, vec3 origin, vec3 dir, float max_dist, float *out_t)
+{
+	/* Ray vs actor AABB (simple/robust). */
+	vec3 bmin, bmax;
+	float tmin = 0.0f;
+	float tmax = max_dist;
+	int i;
+	if (!ac || !ac->alive)
+		return false;
+	bmin[0] = ac->body.pos[0] - ac->body.radius;
+	bmin[1] = ac->body.pos[1];
+	bmin[2] = ac->body.pos[2] - ac->body.radius;
+	bmax[0] = ac->body.pos[0] + ac->body.radius;
+	bmax[1] = ac->body.pos[1] + ac->body.height;
+	bmax[2] = ac->body.pos[2] + ac->body.radius;
+	for (i = 0; i < 3; i++) {
+		float o = origin[i];
+		float d = dir[i];
+		float minv = bmin[i];
+		float maxv = bmax[i];
+		if (fabsf(d) < 0.00001f) {
+			if (o < minv || o > maxv)
+				return false;
+		} else {
+			float inv = 1.0f / d;
+			float t1 = (minv - o) * inv;
+			float t2 = (maxv - o) * inv;
+			float tn = t1 < t2 ? t1 : t2;
+			float tf = t1 > t2 ? t1 : t2;
+			if (tn > tmin) tmin = tn;
+			if (tf < tmax) tmax = tf;
+			if (tmin > tmax)
+				return false;
+		}
+	}
+	if (tmin < 0.0f) tmin = 0.0f;
+	if (out_t) *out_t = tmin;
+	return true;
+}
+
 static void actor_update_laser(struct app *a, struct actor *owner, struct actor *target, float dt, bool toggle_pressed)
 {
 	vec3 robot;
@@ -239,7 +279,8 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	vec3 dir;
 	float dist;
 	float hit;
-	bool using_laser = false;
+	bool aimed = false;
+	float aim_t = 0.0f;
 
 	if (!owner->has_laser || !owner->alive)
 		return;
@@ -274,15 +315,21 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 		return;
 	}
 
+	/* Must aim crosshair at target (and not be blocked by world). */
+	aimed = ray_hit_actor(target, a->camera.pos, a->camera.forward, LASER_RANGE + 12.0f, &aim_t);
+	if (aimed) {
+		float wall = level_ray_distance(&a->level, a->camera.pos, a->camera.forward, aim_t, 0.0f);
+		if (wall < aim_t - 0.05f)
+			aimed = false;
+	}
+
 	robot_world_pos(owner, robot);
 	robot[1] += LASER_MUZZLE_OFFSET_Y;
 	actor_target_center(target, target_pos);
 
 	glm_vec3_sub(target_pos, robot, to);
 	dist = sqrtf(glm_vec3_dot(to, to));
-	if (dist > LASER_RANGE || dist < 0.0001f) {
-		owner->laser_locked = false;
-		owner->laser_tick_timer = 0.0f;
+	if (!aimed || dist > LASER_RANGE || dist < LASER_MIN_TARGET_DIST) {
 		owner->laser_energy += LASER_REGEN_RATE * dt;
 		if (owner->laser_energy > LASER_MAX_ENERGY)
 			owner->laser_energy = LASER_MAX_ENERGY;
@@ -299,7 +346,6 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 		glm_vec3_add(robot, hitp, owner->laser_beam_end);
 		owner->laser_beam_timer = LASER_BEAM_TIME;
 		owner->laser_beam_active = true;
-		owner->laser_tick_timer = 0.0f;
 		owner->laser_energy += LASER_REGEN_RATE * dt;
 		if (owner->laser_energy > LASER_MAX_ENERGY)
 			owner->laser_energy = LASER_MAX_ENERGY;
@@ -309,36 +355,17 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	glm_vec3_copy(target_pos, owner->laser_beam_end);
 	owner->laser_beam_timer = LASER_BEAM_TIME;
 	owner->laser_beam_active = true;
-	using_laser = true;
 
-	if (using_laser) {
-		owner->laser_energy -= LASER_DRAIN_RATE * dt;
-		if (owner->laser_energy <= 0.0f) {
-			owner->laser_energy = 0.0f;
-			owner->laser_locked = false;
-			owner->laser_tick_timer = 0.0f;
-			return;
-		}
+	/* Drain energy and slow target (no damage). */
+	owner->laser_energy -= LASER_DRAIN_RATE * dt;
+	if (owner->laser_energy <= 0.0f) {
+		owner->laser_energy = 0.0f;
+		owner->laser_locked = false;
+		owner->laser_tick_timer = 0.0f;
+		return;
 	}
-
-	owner->laser_tick_timer += dt;
-	while (owner->laser_tick_timer >= LASER_TICK_INTERVAL) {
-		owner->laser_tick_timer -= LASER_TICK_INTERVAL;
-
-		target->body.health -= LASER_DAMAGE_PER_TICK;
-		target->hit_flash = DUMMY_HIT_FLASH_TIME;
-		if (target->body.health <= 0.0f) {
-			target->body.health = 0.0f;
-			target->alive = false;
-			owner->laser_locked = false;
-			owner->laser_tick_timer = 0.0f;
-			break;
-		}
-
-		owner->body.health += LASER_SELF_HEAL_PER_TICK;
-		if (owner->body.health > owner->body.max_health)
-			owner->body.health = owner->body.max_health;
-	}
+	target->slow_timer = LASER_SLOW_TIME;
+	target->hit_flash = 0.06f;
 }
 
 static void actor_try_punch(struct actor *attacker, struct actor *target, vec3 forward, float range, float radius, float knockback, float upward, float damage, float anim_time, float cooldown)
@@ -416,6 +443,11 @@ static void actor_tick_timers(struct actor *a, float dt)
 			a->laser_beam_timer = 0.0f;
 			a->laser_beam_active = false;
 		}
+	}
+	if (a->slow_timer > 0.0f) {
+		a->slow_timer -= dt;
+		if (a->slow_timer < 0.0f)
+			a->slow_timer = 0.0f;
 	}
 	if (a->robot_rescue_timer > 0.0f) {
 		a->robot_rescue_timer -= dt;
@@ -508,6 +540,7 @@ static void app_update(struct app *a, float dt, bool jump)
 	}
 
 	/* Round running */
+	a->krisp.body.speed_mult = (a->krisp.slow_timer > 0.0f) ? LASER_SLOW_FACTOR : 1.0f;
 	player_update(&a->krisp.body, &a->level, &a->input, jump, a->camera.yaw, dt);
 
 	/* Flash (Krisp ability) */
@@ -570,9 +603,25 @@ static void app_update(struct app *a, float dt, bool jump)
 	/* Punch (Krisp) */
 	actor_tick_timers(&a->krisp, dt);
 	if (a->input.captured && input_mouse_pressed(&a->input, MOUSE_LEFT) && a->krisp.alive) {
-		vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
-		glm_vec3_normalize(forward);
-		actor_try_punch(&a->krisp, &a->dummy, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
+		float aim_t = 0.0f;
+		bool aimed = ray_hit_actor(&a->dummy, a->camera.pos, a->camera.forward, 30.0f, &aim_t);
+		if (aimed) {
+			float wall = level_ray_distance(&a->level, a->camera.pos, a->camera.forward, aim_t, 0.0f);
+			if (wall < aim_t - 0.05f)
+				aimed = false;
+		}
+		if (aimed) {
+			vec3 to_target;
+			float d;
+			glm_vec3_sub(a->dummy.body.pos, a->krisp.body.pos, to_target);
+			to_target[1] = 0.0f;
+			d = sqrtf(glm_vec3_dot(to_target, to_target));
+			if (d <= PUNCH_RANGE + a->dummy.body.radius + 0.2f) {
+				vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
+				glm_vec3_normalize(forward);
+				actor_try_punch(&a->krisp, &a->dummy, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
+			}
+		}
 	}
 
 	/* Laser (Krisp) */
@@ -762,18 +811,12 @@ static void draw_laser_beam(struct app *a, const struct actor *owner)
 		return;
 	pulse = 0.85f + 0.15f * sinf((float)a->sim_time * 22.0f);
 	{
-		float e = owner->laser_energy / LASER_MAX_ENERGY;
-		float t; /* 0 = full energy (yellow), 1 = empty (red) */
-		if (e < 0.0f) e = 0.0f;
-		if (e > 1.0f) e = 1.0f;
-		t = 1.0f - e;
-
 		renderer_fx_begin(&a->renderer, &a->camera);
-		/* Smooth single-beam layers (yellow -> red as energy depletes) */
+		/* Smooth blue beam (slows target, no damage) */
 		{
-			vec4 outer = { 1.0f, 0.65f * (1.0f - t) + 0.15f * t, 0.15f * (1.0f - t), 0.10f * pulse };
-			vec4 inner = { 1.0f, 0.85f * (1.0f - t) + 0.20f * t, 0.25f * (1.0f - t), 0.22f * pulse };
-			vec4 core  = { 1.0f, 0.98f * (1.0f - t) + 0.35f * t, 0.75f * (1.0f - t) + 0.20f * t, 0.85f };
+			vec4 outer = { 0.20f, 0.55f, 1.0f, 0.10f * pulse };
+			vec4 inner = { 0.35f, 0.75f, 1.0f, 0.22f * pulse };
+			vec4 core  = { 0.75f, 0.92f, 1.0f, 0.85f };
 			renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 2.8f, outer);
 			renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 1.2f, inner);
 			renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 0.35f, core);
@@ -781,8 +824,8 @@ static void draw_laser_beam(struct app *a, const struct actor *owner)
 
 		/* Muzzle/impact effects */
 		{
-			vec4 glow  = { 1.0f, 0.75f * (1.0f - t) + 0.20f * t, 0.20f * (1.0f - t), 0.35f * pulse };
-			vec4 spark = { 1.0f, 0.95f * (1.0f - t) + 0.35f * t, 0.70f * (1.0f - t) + 0.15f * t, 0.75f * pulse };
+			vec4 glow  = { 0.30f, 0.70f, 1.0f, 0.35f * pulse };
+			vec4 spark = { 0.75f, 0.92f, 1.0f, 0.75f * pulse };
 			int i;
 			renderer_fx_box(&a->renderer, start, (vec3){ 0.07f, 0.07f, 0.07f }, glow);
 			renderer_fx_box(&a->renderer, start, (vec3){ 0.025f, 0.025f, 0.025f }, spark);
@@ -795,7 +838,7 @@ static void draw_laser_beam(struct app *a, const struct actor *owner)
 					endv[1] + sinf(a1 * 1.3f) * 0.06f,
 					endv[2] + sinf(a1) * 0.08f
 				};
-				vec4 sc = { 1.0f, 0.85f * (1.0f - t) + 0.25f * t, 0.30f * (1.0f - t), 0.28f * pulse };
+				vec4 sc = { 0.35f, 0.80f, 1.0f, 0.28f * pulse };
 				renderer_fx_box(&a->renderer, sp, (vec3){ 0.018f, 0.018f, 0.018f }, sc);
 			}
 		}
@@ -945,6 +988,9 @@ static void draw_actor(struct app *a, const struct actor *ac)
 		tint[0] = 1.0f; tint[1] = 1.0f; tint[2] = 1.0f;
 	} else {
 		tint[0] = 0.85f; tint[1] = 0.45f; tint[2] = 0.45f;
+	}
+	if (ac->slow_timer > 0.0f) {
+		tint[0] = 0.45f; tint[1] = 0.75f; tint[2] = 1.0f;
 	}
 	if (ac->hit_flash > 0.0f) {
 		tint[0] = 1.0f; tint[1] = 0.25f; tint[2] = 0.25f;

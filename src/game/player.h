@@ -33,6 +33,8 @@ struct player {
 	float ledge_top_y;
 	vec3 ledge_climb_start;
 	vec3 ledge_climb_target;
+
+	float speed_mult;
 };
 
 void player_init(struct player *p, vec3 pos);

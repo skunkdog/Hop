@@ -49,6 +49,9 @@ struct actor {
 	bool has_robot_rescue;
 	bool robot_rescue_used;
 	float robot_rescue_timer;
+
+	/* status */
+	float slow_timer;
 };
 
 void actor_init(struct actor *a, enum char_kind kind, vec3 spawn, float facing);
