@@ -1,7 +1,12 @@
+#include <math.h>
 #include <stddef.h>
 
 #include "gfx/gl.h"
 #include "gfx/mesh.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 static const float cube_vertices[] = {
 	/* +X */
@@ -110,6 +115,47 @@ bool mesh_upload_skinned(struct mesh *m, const float *vertices, int vertex_count
 bool mesh_cube(struct mesh *m)
 {
 	return mesh_upload(m, cube_vertices, 24, cube_indices, 36);
+}
+
+bool mesh_disc(struct mesh *m, int segments)
+{
+	float verts[8 * (64 + 1)];
+	unsigned int idx[3 * 64];
+	int i;
+
+	if (segments < 3)
+		segments = 3;
+	if (segments > 64)
+		segments = 64;
+
+	/* center */
+	verts[0] = 0.0f; verts[1] = 0.0f; verts[2] = 0.0f;
+	verts[3] = 0.0f; verts[4] = 1.0f; verts[5] = 0.0f;
+	verts[6] = 0.5f; verts[7] = 0.5f;
+
+	for (i = 0; i <= segments; i++) {
+		float a = (float)i / (float)segments * 2.0f * (float)M_PI;
+		float c = cosf(a);
+		float s = sinf(a);
+		int v = (i + 1) * 8;
+
+		verts[v + 0] = c * 0.5f;
+		verts[v + 1] = 0.0f;
+		verts[v + 2] = s * 0.5f;
+		verts[v + 3] = 0.0f;
+		verts[v + 4] = 1.0f;
+		verts[v + 5] = 0.0f;
+		verts[v + 6] = 0.5f + c * 0.5f;
+		verts[v + 7] = 0.5f + s * 0.5f;
+	}
+
+	for (i = 0; i < segments; i++) {
+		idx[i * 3 + 0] = 0;
+		idx[i * 3 + 1] = (unsigned int)(i + 1);
+		idx[i * 3 + 2] = (unsigned int)(i + 2);
+	}
+
+	return mesh_upload(m, verts, segments + 2, idx, segments * 3);
 }
 
 void mesh_draw(const struct mesh *m)

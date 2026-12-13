@@ -157,7 +157,7 @@ static void app_draw(struct app *a)
 	renderer_begin(&a->renderer, &a->camera);
 	app_draw_level(a);
 
-	/* Simple shadow blob projected onto the surface below the player. */
+	/* Simple round shadow blob projected onto the surface below the player. */
 	{
 		float best_y = -1000.0f;
 		bool found = false;
@@ -176,9 +176,11 @@ static void app_draw(struct app *a)
 			float d = a->player.pos[1] - best_y;
 			float s = 1.0f - d * 0.08f;
 			if (s < 0.35f) s = 0.35f;
-			vec3 sc = { a->player.pos[0], best_y + 0.02f, a->player.pos[2] };
-			vec3 sh = { a->player.radius * s, 0.02f, a->player.radius * s };
-			renderer_box(&a->renderer, sc, sh, (vec3){0.15f, 0.15f, 0.15f});
+			{
+				vec3 sc = { a->player.pos[0], best_y + 0.02f, a->player.pos[2] };
+
+				renderer_disc(&a->renderer, sc, a->player.radius * s, (vec3){0.15f, 0.15f, 0.15f});
+			}
 		}
 	}
 
