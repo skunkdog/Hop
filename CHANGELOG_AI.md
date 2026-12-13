@@ -67,3 +67,4 @@
 - Moved rifle aim camera to a front-of-head sight position so aiming no longer uses the behind-camera view.
 - Removed the rifle weapon/aim feature and restored previous punch-only combat controls.
 - Added a visual-only rifle prop attached to Krisp's hand (no weapon behavior yet).
+- Removed the temporary visual-only rifle prop from Krisp.

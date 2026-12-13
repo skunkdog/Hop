@@ -77,24 +77,6 @@ void renderer_box(const struct renderer *r, vec3 center, vec3 half, vec3 tint)
 	mesh_draw(&r->cube);
 }
 
-void renderer_box_rot(const struct renderer *r, vec3 center, vec3 half, float yaw, vec3 tint)
-{
-	mat4 model;
-	/* The unit cube spans +/-0.5, so scale by the full extent. */
-	vec3 size = { half[0] * 2.0f, half[1] * 2.0f, half[2] * 2.0f };
-
-	glm_mat4_identity(model);
-	glm_translate(model, center);
-	glm_rotate_y(model, yaw, model);
-	glm_scale(model, size);
-
-	shader_set_int(&r->lit, "u_skinned", 0);
-	shader_set_mat4(&r->lit, "u_model", &model[0][0]);
-	shader_set_vec3(&r->lit, "u_tint", tint[0], tint[1], tint[2]);
-	texture_bind(&r->checker, 0);
-	mesh_draw(&r->cube);
-}
-
 void renderer_disc(const struct renderer *r, vec3 center, float radius, vec3 tint)
 {
 	mat4 model;

@@ -901,45 +901,6 @@ static void draw_actor_model(struct app *a, const struct actor *ac, vec3 tint)
 	}
 }
 
-static void draw_rifle_prop(const struct app *a, const struct actor *ac)
-{
-	/* Simple visual-only rifle prop attached approximately to Krisp's hand. */
-	vec3 fwd = { sinf(ac->facing), 0.0f, cosf(ac->facing) };
-	vec3 right = { cosf(ac->facing), 0.0f, -sinf(ac->facing) };
-	vec3 base, p, c;
-	float hand_h = ac->body.pos[1] + ac->body.height * 0.58f;
-
-	glm_vec3_copy((float *)ac->body.pos, base);
-	base[1] = hand_h;
-	/* place near right hand, slightly forward */
-	glm_vec3_scale(right, 0.28f, p); glm_vec3_add(base, p, base);
-	glm_vec3_scale(fwd, 0.32f, p);   glm_vec3_add(base, p, base);
-
-	/* body */
-	glm_vec3_copy(base, c);
-	renderer_box_rot(&a->renderer, c, (vec3){0.05f, 0.05f, 0.18f}, ac->facing, (vec3){0.18f, 0.18f, 0.20f});
-	/* barrel */
-	glm_vec3_copy(base, c);
-	glm_vec3_scale(fwd, 0.28f, p); glm_vec3_add(c, p, c);
-	c[1] += 0.01f;
-	renderer_box_rot(&a->renderer, c, (vec3){0.025f, 0.025f, 0.18f}, ac->facing, (vec3){0.25f, 0.25f, 0.28f});
-	/* stock */
-	glm_vec3_copy(base, c);
-	glm_vec3_scale(fwd, -0.20f, p); glm_vec3_add(c, p, c);
-	c[1] -= 0.02f;
-	renderer_box_rot(&a->renderer, c, (vec3){0.045f, 0.06f, 0.10f}, ac->facing, (vec3){0.35f, 0.22f, 0.12f});
-	/* grip */
-	glm_vec3_copy(base, c);
-	glm_vec3_scale(fwd, -0.02f, p); glm_vec3_add(c, p, c);
-	c[1] -= 0.11f;
-	renderer_box_rot(&a->renderer, c, (vec3){0.035f, 0.08f, 0.05f}, ac->facing, (vec3){0.20f, 0.14f, 0.10f});
-	/* magazine */
-	glm_vec3_copy(base, c);
-	glm_vec3_scale(fwd, 0.06f, p); glm_vec3_add(c, p, c);
-	c[1] -= 0.12f;
-	renderer_box_rot(&a->renderer, c, (vec3){0.03f, 0.09f, 0.05f}, ac->facing, (vec3){0.12f, 0.12f, 0.14f});
-}
-
 static void draw_actor(struct app *a, const struct actor *ac)
 {
 	vec3 tint;
@@ -955,8 +916,6 @@ static void draw_actor(struct app *a, const struct actor *ac)
 		tint[0] = 1.0f; tint[1] = 0.25f; tint[2] = 0.25f;
 	}
 	draw_actor_model(a, ac, tint);
-	if (ac->kind == CHAR_KRISP)
-		draw_rifle_prop(a, ac);
 }
 
 static void draw_world(struct app *a)
