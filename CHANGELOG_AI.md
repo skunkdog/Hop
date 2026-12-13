@@ -66,3 +66,4 @@
 - Added Krisp rifle: hold RMB to enter aim sight (zoom/crosshair), LMB fires hitscan shots with headshots dealing half max HP.
 - Moved rifle aim camera to a front-of-head sight position so aiming no longer uses the behind-camera view.
 - Removed the rifle weapon/aim feature and restored previous punch-only combat controls.
+- Added a visual-only rifle prop attached to Krisp's hand (no weapon behavior yet).
