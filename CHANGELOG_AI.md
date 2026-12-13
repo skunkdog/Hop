@@ -50,3 +50,4 @@
 - Replaced sprint with Shift flash dash (instant forward move, 1/4 stamina cost, 3s regen lockout) and made overhead name tags bigger/black; E laser remains toggle-lock.
 - Added emissive FX pass for a glowing pulsing laser beam/impact and a flash dash VFX (streak, ghosts, burst, FOV punch); flashing now cancels active laser lock.
 - Rescaled stamina to a 0-100 system (max/regen/flash/laser costs adjusted proportionally) and show stamina value on HUD.
+- Removed stamina and added a bottom ability bar (Flash/Laser): Flash has 2 charges with 10s recharge, Laser uses 10s energy that drains while active and regenerates when unused.

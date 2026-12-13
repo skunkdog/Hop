@@ -209,7 +209,6 @@ static void test_player_flash(void)
 	struct input in = { 0 };
 	struct player p;
 	float start_z;
-	float stamina_after;
 
 	level_init(&lvl);
 	level_add_box(&lvl, (vec3){ -500.0f, -1.0f, -500.0f },
@@ -218,34 +217,44 @@ static void test_player_flash(void)
 	player_init(&p, (vec3){ 0.0f, 0.0f, 0.0f });
 	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
 	check(p.grounded);
+	check(p.flash_charges == FLASH_MAX_CHARGES);
 
-	/* Flash moves forward instantly and costs 1/4 stamina. */
+	/* Flash moves forward instantly and consumes 1 charge. */
 	in.keys[KEY_W] = true;
 	in.keys[KEY_LEFT_SHIFT] = true;
 	start_z = p.pos[2];
 	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
 	check(p.pos[2] < start_z - 3.0f);
-	check(p.stamina < STAMINA_MAX - (FLASH_STAMINA_COST - 1.0f));
-	check(p.stamina > STAMINA_MAX - (FLASH_STAMINA_COST + 1.0f));
-	check(p.stamina_regen_lockout > 2.9f);
+	check(p.flash_charges == FLASH_MAX_CHARGES - 1);
 	check(p.flash_triggered);
 	check(p.flash_end[2] < p.flash_start[2]);
 	input_end_frame(&in);
 	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
 	check(!p.flash_triggered);
 
-	/* Regen lockout blocks stamina recovery for ~3 seconds. */
+	/* Second flash uses second charge. */
 	in.keys[KEY_LEFT_SHIFT] = false;
 	input_end_frame(&in);
-	stamina_after = p.stamina;
-	for (int i = 0; i < 60; i++)
-		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.stamina <= stamina_after + 0.01f);
+	in.keys[KEY_LEFT_SHIFT] = true;
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.flash_charges == 0);
+	input_end_frame(&in);
 
-	/* After lockout expires, stamina regenerates. */
-	for (int i = 0; i < 180; i++)
+	/* No third flash without recharge. */
+	in.keys[KEY_LEFT_SHIFT] = false;
+	input_end_frame(&in);
+	in.keys[KEY_LEFT_SHIFT] = true;
+	start_z = p.pos[2];
+	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
+	check(p.flash_charges == 0);
+	check(fabsf(p.pos[2] - start_z) < 0.5f);
+	input_end_frame(&in);
+
+	/* Recharge gives one charge after 10 seconds. */
+	in.keys[KEY_LEFT_SHIFT] = false;
+	for (int i = 0; i < 600; i++)
 		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.stamina > stamina_after + 10.0f);
+	check(p.flash_charges == 1);
 }
 
 static void test_player_jump_cut(void)

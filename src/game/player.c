@@ -17,10 +17,10 @@ void player_init(struct player *p, vec3 pos)
 	p->jump_sustain = 0.0f;
 	p->jumping = false;
 	p->jump_cut = false;
-	p->stamina = STAMINA_MAX;
-	p->stamina_regen_lockout = 0.0f;
 	p->health = PLAYER_MAX_HEALTH;
 	p->max_health = PLAYER_MAX_HEALTH;
+	p->flash_charges = FLASH_MAX_CHARGES;
+	p->flash_recharge_timer = 0.0f;
 	p->flash_triggered = false;
 	glm_vec3_zero(p->flash_start);
 	glm_vec3_zero(p->flash_end);
@@ -277,7 +277,6 @@ void player_update(struct player *p, const struct level *lvl,
 	vec3 right = { cosf(cam_yaw), 0.0f, -sinf(cam_yaw) };
 	float fwd = (float)input_down(in, KEY_W) - (float)input_down(in, KEY_S);
 	float side = (float)input_down(in, KEY_D) - (float)input_down(in, KEY_A);
-	bool moving = (fwd != 0.0f || side != 0.0f);
 	float max_speed;
 	float accel;
 	float k;
@@ -289,10 +288,14 @@ void player_update(struct player *p, const struct level *lvl,
 		if (p->ledge_cooldown < 0.0f)
 			p->ledge_cooldown = 0.0f;
 	}
-	if (p->stamina_regen_lockout > 0.0f) {
-		p->stamina_regen_lockout -= dt;
-		if (p->stamina_regen_lockout < 0.0f)
-			p->stamina_regen_lockout = 0.0f;
+	if (p->flash_charges < FLASH_MAX_CHARGES) {
+		p->flash_recharge_timer += dt;
+		while (p->flash_recharge_timer >= FLASH_RECHARGE_TIME && p->flash_charges < FLASH_MAX_CHARGES) {
+			p->flash_recharge_timer -= FLASH_RECHARGE_TIME;
+			p->flash_charges++;
+		}
+		if (p->flash_charges >= FLASH_MAX_CHARGES)
+			p->flash_recharge_timer = 0.0f;
 	}
 
 	wish[0] = forward[0] * fwd + right[0] * side;
@@ -361,18 +364,15 @@ void player_update(struct player *p, const struct level *lvl,
 
 	max_speed = RUN_SPEED;
 
-	/* Flash: instant forward dash (even in air). Costs 1/4 stamina and locks regen for 3s. */
-	if (input_pressed(in, KEY_LEFT_SHIFT) && p->stamina >= FLASH_STAMINA_COST) {
+	/* Flash: instant forward dash (even in air). Uses a charge (2 max, 10s recharge). */
+	if (input_pressed(in, KEY_LEFT_SHIFT) && p->flash_charges > 0) {
 		vec3 dir = { forward[0], 0.0f, forward[2] };
 
 		if (glm_vec3_norm2(wish) > 1e-6f)
 			glm_vec3_copy(wish, dir);
 		glm_vec3_normalize(dir);
 
-		p->stamina -= FLASH_STAMINA_COST;
-		if (p->stamina < 0.0f)
-			p->stamina = 0.0f;
-		p->stamina_regen_lockout = FLASH_REGEN_LOCKOUT;
+		p->flash_charges--;
 		p->flash_triggered = true;
 		glm_vec3_copy(p->pos, p->flash_start);
 
@@ -439,16 +439,7 @@ void player_update(struct player *p, const struct level *lvl,
 		p->jump_sustain = 0.0f;
 	}
 
-	/* Stamina regen (locked for a short time after Flash). */
-	if (p->stamina_regen_lockout <= 0.0f) {
-		float regen = STAMINA_REGEN_RATE;
-
-		if (!moving)
-			regen *= STAMINA_IDLE_REGEN_MULT;
-		p->stamina += regen * dt;
-		if (p->stamina > STAMINA_MAX)
-			p->stamina = STAMINA_MAX;
-	}
+	/* (stamina removed: abilities use charges/energy instead) */
 
 	accel = p->grounded ? GROUND_ACCEL : AIR_ACCEL;
 	k = 1.0f - expf(-accel * dt);

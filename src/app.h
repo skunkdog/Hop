@@ -60,6 +60,7 @@ struct app {
 	struct dummy_target dummy;
 	float laser_tick_timer;
 	float laser_beam_timer;
+	float laser_energy;
 	vec3 laser_beam_start;
 	vec3 laser_beam_end;
 	bool laser_beam_active;

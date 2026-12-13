@@ -34,6 +34,7 @@ static void app_respawn(struct app *a)
 	a->jump_pending = false;
 	a->laser_tick_timer = 0.0f;
 	a->laser_beam_timer = 0.0f;
+	a->laser_energy = LASER_MAX_ENERGY;
 	a->laser_beam_active = false;
 	a->laser_locked = false;
 	a->flash_fx_timer = 0.0f;
@@ -70,12 +71,26 @@ static void laser_update(struct app *a, float dt)
 	vec3 dir;
 	float dist;
 	float hit;
+	bool using_laser = false;
 
-	if (!a->laser_locked)
+	if (!a->laser_locked) {
+		/* Regenerate when not using. */
+		a->laser_energy += LASER_REGEN_RATE * dt;
+		if (a->laser_energy > LASER_MAX_ENERGY)
+			a->laser_energy = LASER_MAX_ENERGY;
 		return;
+	}
+	if (a->laser_energy <= 0.0f) {
+		a->laser_locked = false;
+		a->laser_tick_timer = 0.0f;
+		return;
+	}
 	if (!a->dummy.alive) {
 		a->laser_locked = false;
 		a->laser_tick_timer = 0.0f;
+		a->laser_energy += LASER_REGEN_RATE * dt;
+		if (a->laser_energy > LASER_MAX_ENERGY)
+			a->laser_energy = LASER_MAX_ENERGY;
 		return;
 	}
 
@@ -89,6 +104,9 @@ static void laser_update(struct app *a, float dt)
 		/* Turn off only when too far away / invalid. */
 		a->laser_locked = false;
 		a->laser_tick_timer = 0.0f;
+		a->laser_energy += LASER_REGEN_RATE * dt;
+		if (a->laser_energy > LASER_MAX_ENERGY)
+			a->laser_energy = LASER_MAX_ENERGY;
 		return;
 	}
 
@@ -105,6 +123,10 @@ static void laser_update(struct app *a, float dt)
 		a->laser_beam_timer = LASER_BEAM_TIME;
 		a->laser_beam_active = true;
 		a->laser_tick_timer = 0.0f;
+		/* Blocked = not using; regenerate. */
+		a->laser_energy += LASER_REGEN_RATE * dt;
+		if (a->laser_energy > LASER_MAX_ENERGY)
+			a->laser_energy = LASER_MAX_ENERGY;
 		return;
 	}
 
@@ -112,6 +134,17 @@ static void laser_update(struct app *a, float dt)
 	glm_vec3_copy(target, a->laser_beam_end);
 	a->laser_beam_timer = LASER_BEAM_TIME;
 	a->laser_beam_active = true;
+	using_laser = true;
+
+	if (using_laser) {
+		a->laser_energy -= LASER_DRAIN_RATE * dt;
+		if (a->laser_energy <= 0.0f) {
+			a->laser_energy = 0.0f;
+			a->laser_locked = false;
+			a->laser_tick_timer = 0.0f;
+			return;
+		}
+	}
 
 	a->laser_tick_timer += dt;
 	while (a->laser_tick_timer >= LASER_TICK_INTERVAL) {
@@ -131,10 +164,6 @@ static void laser_update(struct app *a, float dt)
 		a->player.health += LASER_SELF_HEAL_PER_TICK;
 		if (a->player.health > a->player.max_health)
 			a->player.health = a->player.max_health;
-
-		a->player.stamina -= LASER_STAMINA_COST_PER_TICK;
-		if (a->player.stamina < 0.0f)
-			a->player.stamina = 0.0f;
 	}
 }
 
@@ -270,12 +299,12 @@ static void app_update(struct app *a, float dt, bool jump)
 			dummy_init(a);
 	}
 
-	/* Laser (press E to toggle lock-on; turns off when too far away) */
+	/* Laser (press E to toggle lock-on; turns off when too far away/energy empty) */
 	if (input_pressed(&a->input, KEY_E)) {
 		if (a->laser_locked) {
 			a->laser_locked = false;
 			a->laser_tick_timer = 0.0f;
-		} else {
+		} else if (a->laser_energy > 0.0f) {
 			a->laser_locked = true;
 			a->laser_tick_timer = 0.0f;
 		}
@@ -560,12 +589,9 @@ static void draw_hud(struct app *a)
 	float x = HUD_MARGIN;
 	float y = HUD_MARGIN;
 	float hp_ratio = a->player.max_health > 0.0f ? a->player.health / a->player.max_health : 0.0f;
-	float st_ratio = a->player.stamina / STAMINA_MAX;
 
 	if (hp_ratio < 0.0f) hp_ratio = 0.0f;
 	if (hp_ratio > 1.0f) hp_ratio = 1.0f;
-	if (st_ratio < 0.0f) st_ratio = 0.0f;
-	if (st_ratio > 1.0f) st_ratio = 1.0f;
 
 	/* avatar panel */
 	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE, HUD_AVATAR_SIZE, 0.08f, 0.10f, 0.14f, 0.85f);
@@ -573,7 +599,7 @@ static void draw_hud(struct app *a)
 	debug_text_add_color(&a->text, x + 18.0f, y + 18.0f, 40.0f, 0.95f, 0.95f, 0.95f, 1.0f, "K");
 	debug_text_add_color(&a->text, x + 4.0f, y + HUD_AVATAR_SIZE + 6.0f, 20.0f, 0.9f, 0.95f, 1.0f, 0.95f, "%s", PLAYER_NAME);
 
-	/* bars */
+	/* HP bar */
 	{
 		float bx = x + HUD_AVATAR_SIZE + 12.0f;
 		float by = y + 8.0f;
@@ -581,10 +607,6 @@ static void draw_hud(struct app *a)
 		debug_text_add_color(&a->text, bx, by - 4.0f, 18.0f, 0.95f, 0.8f, 0.8f, 0.95f, "HP %.0f/%.0f", a->player.health, a->player.max_health);
 		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W, HUD_BAR_H, 0.15f, 0.08f, 0.08f, 0.9f);
 		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W * hp_ratio, HUD_BAR_H, 0.85f, 0.2f, 0.2f, 0.95f);
-
-		debug_text_add_color(&a->text, bx, by + 40.0f, 18.0f, 0.8f, 0.95f, 0.85f, 0.95f, "STAMINA %.0f/%.0f", a->player.stamina, STAMINA_MAX);
-		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W, HUD_BAR_H, 0.08f, 0.14f, 0.1f, 0.9f);
-		debug_text_rect(&a->text, bx, by + 62.0f, HUD_BAR_W * st_ratio, HUD_BAR_H, 0.2f, 0.85f, 0.35f, 0.95f);
 	}
 
 	/* target info + overhead health bar/name */
@@ -626,8 +648,58 @@ static void draw_hud(struct app *a)
 		}
 	}
 
+	/* ability bar (bottom) */
+	{
+		int slots = ABILITY_BAR_SLOTS;
+		float slot_w = 96.0f;
+		float slot_h = 64.0f;
+		float gap = 8.0f;
+		float total_w = slots * slot_w + (slots - 1) * gap;
+		float bar_x = ((float)a->renderer.width - total_w) * 0.5f;
+		float bar_y = (float)a->renderer.height - slot_h - 20.0f;
+		int i;
+
+		for (i = 0; i < slots; i++) {
+			float sx = bar_x + i * (slot_w + gap);
+			float sy = bar_y;
+			float bg = 0.10f + (i % 2) * 0.02f;
+			debug_text_rect(&a->text, sx, sy, slot_w, slot_h, bg, bg, bg + 0.02f, 0.82f);
+			debug_text_rect(&a->text, sx, sy, slot_w, 2.0f, 0.35f, 0.35f, 0.40f, 0.9f);
+
+			if (i == 0) {
+				/* Flash */
+				float recharge = 0.0f;
+				if (a->player.flash_charges < FLASH_MAX_CHARGES)
+					recharge = a->player.flash_recharge_timer / FLASH_RECHARGE_TIME;
+				if (recharge < 0.0f) recharge = 0.0f;
+				if (recharge > 1.0f) recharge = 1.0f;
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 0.75f, 0.95f, 1.0f, 0.95f, "SHIFT");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 24.0f, 18.0f, 1.0f, 1.0f, 1.0f, 0.95f, "FLASH");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.8f, 0.9f, 1.0f, 0.95f, "%d/%d", a->player.flash_charges, FLASH_MAX_CHARGES);
+				/* recharge bar */
+				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
+				if (a->player.flash_charges < FLASH_MAX_CHARGES)
+					debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f * recharge, 6.0f, 0.35f, 0.8f, 1.0f, 0.95f);
+				else
+					debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.35f, 0.8f, 1.0f, 0.95f);
+			} else if (i == 1) {
+				/* Laser */
+				float e = a->laser_energy / LASER_MAX_ENERGY;
+				if (e < 0.0f) e = 0.0f;
+				if (e > 1.0f) e = 1.0f;
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 1.0f, 0.8f, 0.8f, 0.95f, "E");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 24.0f, 18.0f, 1.0f, 1.0f, 1.0f, 0.95f, "LASER");
+				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->laser_energy);
+				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
+				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f * e, 6.0f, 1.0f, 0.35f, 0.35f, 0.95f);
+			} else {
+				debug_text_add_color(&a->text, sx + 30.0f, sy + 24.0f, 16.0f, 0.45f, 0.45f, 0.45f, 0.7f, "-");
+			}
+		}
+	}
+
 	/* controls */
-	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 30.0f, 18.0f,
+	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
 		       "WASD move  Space jump  Shift flash  E toggle laser  R respawn  Tab cursor  Esc quit");
 }
 
@@ -733,6 +805,7 @@ int app_init(struct app *a, bool headless)
 	dummy_init(a);
 	a->laser_tick_timer = 0.0f;
 	a->laser_beam_timer = 0.0f;
+	a->laser_energy = LASER_MAX_ENERGY;
 	a->laser_beam_active = false;
 	a->laser_locked = false;
 	a->flash_fx_timer = 0.0f;

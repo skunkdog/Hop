@@ -21,10 +21,10 @@ struct player {
 	bool jump_cut; /* jump was started with Space held, so release can shorten it */
 	bool is_sliding;
 	vec3 slide_normal;
-	float stamina;
-	float stamina_regen_lockout; /* seconds remaining before stamina can regenerate */
 	float health;
 	float max_health;
+	int flash_charges;
+	float flash_recharge_timer; /* counts up toward FLASH_RECHARGE_TIME */
 	bool flash_triggered;
 	vec3 flash_start;
 	vec3 flash_end;
