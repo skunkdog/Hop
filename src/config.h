@@ -52,8 +52,8 @@
 #define SLIDE_FRICTION 0.1f
 #define SLIDE_GRAVITY_SCALE 0.3f
 
-#define CAM_DISTANCE      3.8f
-#define CAM_TARGET_HEIGHT 1.5f
+#define CAM_DISTANCE      4.8f
+#define CAM_TARGET_HEIGHT 1.9f
 #define CAM_SMOOTH        10.0f
 /* Third-person camera collision: keep the camera out of level geometry. */
 #define CAM_COLLIDE_PAD     0.30f
@@ -67,7 +67,7 @@
 #define RESPAWN_Y -20.0f
 
 #define SHADER_DIR "assets/shaders"
-#define PLAYER_MODEL "assets/models/player/mario.glb"
+#define PLAYER_MODEL "assets/models/player.glb"
 #define PLAYER_MODEL_SCALE 1.0f
 /* The bundled model faces +Z, which is also our facing-angle convention. */
 #define PLAYER_MODEL_YAW_OFFSET 0.0f

@@ -72,3 +72,4 @@
 - Added a menu map chooser and a first full Forest Clearing map (box-built, no models) with forest-colored level rendering.
 - Added small step-up movement so the player can walk over low bumps/slopes without jumping.
 - Made laser aim-required and blue (slows targets instead of damaging) and made punches land only when crosshair is on the enemy in range.
+- Raised camera target and distance so the crosshair sits higher than Mario, and fixed player model path to the re-downloaded player.glb.
