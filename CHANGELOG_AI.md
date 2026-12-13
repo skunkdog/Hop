@@ -44,3 +44,4 @@
 - Added idle look-around cycle (Idle head center/left/right) so standing no longer looks like a single looped clip; zip model checked and has the same 193 anims as current mario.glb.
 - Adjusted idle look cycle to sweep left->center->right->center for a full head turn both ways.
 - Fixed idle look sequencing to play each head-look clip once per slot (local anim time) so it sweeps left/right instead of repeating the same clip.
+- Removed center idle slot from look cycle (left/right clips already return to center) to avoid center-transition flicker.

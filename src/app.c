@@ -461,18 +461,14 @@ static void app_draw(struct app *a)
 		} else if (speed > 0.3f) {
 			anim = a->player_anim_run;
 		} else {
-			/* Break up standing loop: one clip cycle per slot (clips are ~1s).
-			 * Left looks left+returns, center rests, right looks right+returns. */
-			float t = fmodf((float)a->sim_time, 4.0f);
+			/* Idle look: alternate left/right clips; each clip already moves
+			 * head out and back to center, so no separate center slot (avoids pop). */
+			float t = fmodf((float)a->sim_time, 2.0f);
 			anim_time = fmodf(t, 1.0f);
 			if (t < 1.0f)
 				anim = a->player_anim_idle_left;
-			else if (t < 2.0f)
-				anim = a->player_anim_idle;
-			else if (t < 3.0f)
-				anim = a->player_anim_idle_right;
 			else
-				anim = a->player_anim_idle;
+				anim = a->player_anim_idle_right;
 		}
 		if (anim < 0)
 			anim = 0;
