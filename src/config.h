@@ -37,7 +37,7 @@
 #define SLIDE_FRICTION 0.1f
 #define SLIDE_GRAVITY_SCALE 0.3f
 
-#define CAM_DISTANCE      5.5f
+#define CAM_DISTANCE      3.8f
 #define CAM_TARGET_HEIGHT 1.5f
 #define CAM_SMOOTH        10.0f
 
@@ -47,14 +47,14 @@
 #define RESPAWN_Y -20.0f
 
 #define SHADER_DIR "assets/shaders"
-#define PLAYER_MODEL "assets/models/player/model.glb"
+#define PLAYER_MODEL "assets/models/player/mario.glb"
 #define PLAYER_MODEL_SCALE 1.0f
-#define PLAYER_MODEL_YAW_OFFSET -1.57079632679f
+#define PLAYER_MODEL_YAW_OFFSET 3.14159265359f
 #define PLAYER_MODEL_Y_OFFSET 0.0f
-#define PLAYER_ANIM_SPEED 0.5f
-#define PLAYER_RUN_ANIM_SPEED 2.0f
+#define PLAYER_ANIM_SPEED 8.0f
+#define PLAYER_RUN_ANIM_SPEED 14.0f
 #define PLAYER_MODEL_ROT_X 0.0f
-#define PLAYER_MODEL_ROT_Y 1.57079632679f
+#define PLAYER_MODEL_ROT_Y 0.0f
 #define PLAYER_MODEL_ROT_Z 0.0f
 
 #define STAMINA_MAX 1.0f

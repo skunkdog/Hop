@@ -17,3 +17,5 @@
 - Added a simple projected shadow blob under the player that shrinks with height to improve jump/landing depth perception.
 - Added a manual R-key respawn (with shared respawn helper) and HUD hint so players can quickly retry the course.
 - Tightened coyote time further (0.05s) to make late ledge jumps less permissive while keeping jump-buffer timing unchanged.
+- Added real skinned player rendering/animation: extracted the bundled SM64 GLB, extended the cgltf model loader to load skins+joints+animation clips, and draw animated idle/walk/fall poses in-game (auto-scaled to player height) instead of the static tree fallback.
+- Fixed third-person camera feel by inverting horizontal orbit direction and pulling camera distance closer (tunable in config).

@@ -73,8 +73,9 @@ static void test_camera(void)
 	check(fabsf(cam.forward[1]) < 1e-6f);
 	check(fabsf(cam.forward[2] + 1.0f) < 1e-6f);
 
+	/* positive mouse dx should turn camera right in third-person orbit */
 	camera_mouse(&cam, 100.0f, 0.0f);
-	check(cam.forward[0] > 0.0f);
+	check(cam.forward[0] < 0.0f);
 
 	camera_mouse(&cam, 0.0f, -100.0f);
 	check(cam.forward[1] > 0.0f);
