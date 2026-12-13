@@ -10,6 +10,7 @@ TEST_SRC := tests/test.c \
 	src/core/log.c \
 	src/core/rng.c \
 	src/game/level.c \
+	src/game/match.c \
 	src/game/player.c \
 	src/gfx/camera.c
 TEST_BIN := build/tests

@@ -23,11 +23,6 @@ struct player {
 	vec3 slide_normal;
 	float health;
 	float max_health;
-	int flash_charges;
-	float flash_recharge_timer; /* counts up toward FLASH_RECHARGE_TIME */
-	bool flash_triggered;
-	vec3 flash_start;
-	vec3 flash_end;
 
 	/* Ledge hang/climb */
 	bool ledge_hanging;

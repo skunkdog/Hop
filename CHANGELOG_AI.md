@@ -57,3 +57,4 @@
 - Reduced punch knockback, removed temporary punch FX, and wired LMB punch to the model's "First punch fast" animation.
 - Added 3-hit LMB punch combo cycling through GLB animations (First punch fast, Second punch fast, Ground kick) within a combo window.
 - Added round-over state (win/lose screen) on player or dummy death, dummy close-range punch attacks, and one-time robot rescue that lifts Krisp back up after a fall.
+- Refactored gameplay into character-owned actors/match state (Krisp vs Dummy), added menu-selectable rounds with round/match flow, kept robot rescue once per round, and made R context-sensitive (removed old respawn).

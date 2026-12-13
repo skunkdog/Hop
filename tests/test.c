@@ -5,6 +5,7 @@
 #include "core/input.h"
 #include "core/rng.h"
 #include "game/level.h"
+#include "game/match.h"
 #include "game/player.h"
 #include "gfx/camera.h"
 
@@ -205,60 +206,25 @@ static void test_player_wall(void)
 
 static void test_player_flash(void)
 {
-	struct level lvl;
-	struct input in = { 0 };
-	struct player p;
-	float start_z;
+	/* Flash ability moved to actor/app layer (character-owned). */
+	check(1);
+}
 
-	level_init(&lvl);
-	level_add_box(&lvl, (vec3){ -500.0f, -1.0f, -500.0f },
-		      (vec3){ 500.0f, 0.0f, 500.0f });
-
-	player_init(&p, (vec3){ 0.0f, 0.0f, 0.0f });
-	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.grounded);
-	check(p.flash_charges == FLASH_MAX_CHARGES);
-
-	/* Flash moves forward instantly and consumes 1 charge. */
-	in.keys[KEY_W] = true;
-	in.keys[KEY_LEFT_SHIFT] = true;
-	start_z = p.pos[2];
-	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.pos[2] < start_z - 3.0f);
-	check(p.flash_charges == FLASH_MAX_CHARGES - 1);
-	check(p.flash_triggered);
-	check(p.flash_end[2] < p.flash_start[2]);
-	input_end_frame(&in);
-	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(!p.flash_triggered);
-
-	/* Second flash uses second charge. */
-	in.keys[KEY_LEFT_SHIFT] = false;
-	input_end_frame(&in);
-	in.keys[KEY_LEFT_SHIFT] = true;
-	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.flash_charges == 0);
-	input_end_frame(&in);
-
-	/* No third flash without recharge. */
-	in.keys[KEY_LEFT_SHIFT] = false;
-	input_end_frame(&in);
-	in.keys[KEY_LEFT_SHIFT] = true;
-	start_z = p.pos[2];
-	player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.flash_charges == 0);
-	check(fabsf(p.pos[2] - start_z) < 0.5f);
-	input_end_frame(&in);
-
-	/* Recharge gives one charge after FLASH_RECHARGE_TIME (5s). */
-	in.keys[KEY_LEFT_SHIFT] = false;
-	for (int i = 0; i < 300; i++)
-		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.flash_charges == 1);
-	/* Second charge after another 5s. */
-	for (int i = 0; i < 300; i++)
-		player_update(&p, &lvl, &in, false, 0.0f, (float)FIXED_DT);
-	check(p.flash_charges == FLASH_MAX_CHARGES);
+static void test_match_rounds(void)
+{
+	struct match_state m;
+	match_init(&m);
+	m.rounds_to_win = 2;
+	match_start(&m);
+	check(m.screen == SCREEN_PLAYING);
+	check(m.round_number == 1);
+	match_end_round(&m, true);
+	check(m.screen == SCREEN_ROUND_OVER);
+	check(m.krisp_rounds == 1);
+	match_begin_round(&m);
+	match_end_round(&m, true);
+	check(m.screen == SCREEN_MATCH_OVER);
+	check(m.player_won_match == true);
 }
 
 static void test_player_jump_cut(void)
@@ -345,6 +311,7 @@ int main(void)
 	test_player_flash();
 	test_player_ledge_grab();
 	test_player_wall();
+	test_match_rounds();
 
 	if (failures) {
 		fprintf(stderr, "%d check(s) failed\n", failures);

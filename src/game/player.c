@@ -19,11 +19,6 @@ void player_init(struct player *p, vec3 pos)
 	p->jump_cut = false;
 	p->health = PLAYER_MAX_HEALTH;
 	p->max_health = PLAYER_MAX_HEALTH;
-	p->flash_charges = FLASH_MAX_CHARGES;
-	p->flash_recharge_timer = 0.0f;
-	p->flash_triggered = false;
-	glm_vec3_zero(p->flash_start);
-	glm_vec3_zero(p->flash_end);
 	p->is_sliding = false;
 	glm_vec3_zero(p->slide_normal);
 	p->ledge_hanging = false;
@@ -282,20 +277,10 @@ void player_update(struct player *p, const struct level *lvl,
 	float k;
 	bool drop_ledge = false;
 
-	p->flash_triggered = false;
 	if (p->ledge_cooldown > 0.0f) {
 		p->ledge_cooldown -= dt;
 		if (p->ledge_cooldown < 0.0f)
 			p->ledge_cooldown = 0.0f;
-	}
-	if (p->flash_charges < FLASH_MAX_CHARGES) {
-		p->flash_recharge_timer += dt;
-		while (p->flash_recharge_timer >= FLASH_RECHARGE_TIME && p->flash_charges < FLASH_MAX_CHARGES) {
-			p->flash_recharge_timer -= FLASH_RECHARGE_TIME;
-			p->flash_charges++;
-		}
-		if (p->flash_charges >= FLASH_MAX_CHARGES)
-			p->flash_recharge_timer = 0.0f;
 	}
 
 	wish[0] = forward[0] * fwd + right[0] * side;
@@ -363,35 +348,6 @@ void player_update(struct player *p, const struct level *lvl,
 	}
 
 	max_speed = RUN_SPEED;
-
-	/* Flash: instant forward dash (even in air). Uses a charge (2 max, 10s recharge). */
-	if (input_pressed(in, KEY_LEFT_SHIFT) && p->flash_charges > 0) {
-		vec3 dir = { forward[0], 0.0f, forward[2] };
-
-		if (glm_vec3_norm2(wish) > 1e-6f)
-			glm_vec3_copy(wish, dir);
-		glm_vec3_normalize(dir);
-
-		p->flash_charges--;
-		p->flash_triggered = true;
-		glm_vec3_copy(p->pos, p->flash_start);
-
-		/* Move in small steps so collision still stops us at slabs/walls. */
-		{
-			float remaining = FLASH_DISTANCE;
-
-			while (remaining > 0.001f) {
-				float step = remaining < 0.2f ? remaining : 0.2f;
-
-				p->pos[0] += dir[0] * step;
-				resolve_axis(p, lvl, 0);
-				p->pos[2] += dir[2] * step;
-				resolve_axis(p, lvl, 2);
-				remaining -= step;
-			}
-		}
-		glm_vec3_copy(p->pos, p->flash_end);
-	}
 
 	if (jump)
 		p->jump_buffer = JUMP_BUFFER;
