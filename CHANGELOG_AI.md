@@ -39,3 +39,4 @@
 - Added Krisp shooter basics: named player HUD with avatar/health/stamina, hovering robot companion, auto-aim short-range laser on LMB, and a respawning dummy (same model) with overhead health bar taking 20 damage per hit.
 - Replaced stb_easy_font HUD text with stb_truetype-baked AA font atlas (Liberation Sans), keeping HUD rects/colors and updating text scales for crisp readable UI.
 - Swapped HUD font to Monocraft (Minecraft-style, OFL) for a less official look while keeping the AA truetype atlas renderer.
+- Fixed stuck movement when switching keyboard layout by matching key releases via scancode fallback (prevents infinite input after layout change).

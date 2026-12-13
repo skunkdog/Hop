@@ -22,6 +22,8 @@ enum mouse_button {
 	MOUSE_COUNT
 };
 
+#define INPUT_SCANCODE_MAX 512
+
 struct input {
 	bool keys[KEY_COUNT];
 	bool prev_keys[KEY_COUNT];
@@ -33,6 +35,9 @@ struct input {
 	int cursor_x;
 	int cursor_y;
 	bool captured;
+	/* Physical scancode -> logical key mapping so key release is matched
+	 * even if the OS keyboard layout changes between press and release. */
+	unsigned char scancode_key[INPUT_SCANCODE_MAX];
 };
 
 void input_end_frame(struct input *in);

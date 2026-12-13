@@ -46,13 +46,35 @@ static void on_key(GLFWwindow *handle, int key, int scancode, int action, int mo
 {
 	struct window *w = glfwGetWindowUserPointer(handle);
 	enum key k = key_from_glfw(key);
+	enum key k_scan = KEY_UNKNOWN;
 
-	(void)scancode;
 	(void)mods;
 
-	if (k == KEY_UNKNOWN || action == GLFW_REPEAT)
+	if (action == GLFW_REPEAT)
 		return;
-	w->input->keys[k] = action == GLFW_PRESS;
+
+	if (scancode >= 0 && scancode < INPUT_SCANCODE_MAX)
+		k_scan = (enum key)w->input->scancode_key[scancode];
+
+	if (action == GLFW_PRESS) {
+		if (k == KEY_UNKNOWN)
+			return;
+		w->input->keys[k] = true;
+		if (scancode >= 0 && scancode < INPUT_SCANCODE_MAX)
+			w->input->scancode_key[scancode] = (unsigned char)k;
+		return;
+	}
+
+	/* Release: clear by logical key and by scancode mapping so layout
+	 * switches between press/release don't leave movement stuck. */
+	if (k == KEY_UNKNOWN)
+		k = k_scan;
+	if (k != KEY_UNKNOWN)
+		w->input->keys[k] = false;
+	if (k_scan != KEY_UNKNOWN)
+		w->input->keys[k_scan] = false;
+	if (scancode >= 0 && scancode < INPUT_SCANCODE_MAX)
+		w->input->scancode_key[scancode] = KEY_UNKNOWN;
 }
 
 static void on_mouse_button(GLFWwindow *handle, int button, int action, int mods)
