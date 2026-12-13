@@ -29,8 +29,14 @@ static void match_reset_round(struct app *a)
 	a->flash_fx_timer = 0.0f;
 }
 
+static void app_load_map(struct app *a)
+{
+	level_init_test(&a->level);
+}
+
 static void match_start_game(struct app *a)
 {
+	app_load_map(a);
 	match_start(&a->match);
 	match_reset_round(a);
 }
@@ -935,7 +941,10 @@ static void draw_actor_nameplate(struct app *a, const struct actor *ac)
 	if (!ok) return;
 	{
 		float name_w = debug_text_measure(&a->text, 24.0f, ac->name);
-		debug_text_add_color(&a->text, sx - name_w * 0.5f, sy - 12.0f, 24.0f, 0.0f, 0.0f, 0.0f, 1.0f, "%s", ac->name);
+		float tx = sx - name_w * 0.5f;
+		float ty = sy - 12.0f;
+		debug_text_rect(&a->text, tx - 4.0f, ty - 2.0f, name_w + 8.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
+		debug_text_add_color(&a->text, tx, ty, 24.0f, 0.95f, 0.95f, 0.95f, 1.0f, "%s", ac->name);
 	}
 }
 
@@ -946,6 +955,9 @@ static void draw_hud(struct app *a)
 	float hp_ratio = a->krisp.body.max_health > 0.0f ? a->krisp.body.health / a->krisp.body.max_health : 0.0f;
 	if (hp_ratio < 0.0f) hp_ratio = 0.0f;
 	if (hp_ratio > 1.0f) hp_ratio = 1.0f;
+
+	/* HUD background panels for readability */
+	debug_text_rect(&a->text, x - 6.0f, y - 6.0f, 320.0f, 132.0f, 0.08f, 0.08f, 0.08f, 0.55f);
 
 	/* avatar */
 	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE, HUD_AVATAR_SIZE, 0.08f, 0.10f, 0.14f, 0.85f);
@@ -963,6 +975,7 @@ static void draw_hud(struct app *a)
 	}
 
 	/* match score */
+	debug_text_rect(&a->text, (float)a->renderer.width * 0.5f - 110.0f, 10.0f, 240.0f, 34.0f, 0.08f, 0.08f, 0.08f, 0.55f);
 	debug_text_add_color(&a->text, (float)a->renderer.width * 0.5f - 90.0f, 16.0f, 22.0f, 1.0f, 1.0f, 1.0f, 0.95f,
 			     "ROUNDS %d : %d  (to %d)", a->match.krisp_rounds, a->match.dummy_rounds, a->match.rounds_to_win);
 
@@ -979,7 +992,8 @@ static void draw_hud(struct app *a)
 			float bx = sx - w * 0.5f;
 			float by = sy - 10.0f;
 			float name_w = debug_text_measure(&a->text, 24.0f, a->dummy.name);
-			debug_text_add_color(&a->text, sx - name_w * 0.5f, by - 28.0f, 24.0f, 0.0f, 0.0f, 0.0f, 1.0f, "%s", a->dummy.name);
+			debug_text_rect(&a->text, sx - name_w * 0.5f - 4.0f, by - 30.0f, name_w + 8.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
+			debug_text_add_color(&a->text, sx - name_w * 0.5f, by - 28.0f, 24.0f, 0.95f, 0.95f, 0.95f, 1.0f, "%s", a->dummy.name);
 			if (ratio < 0.0f) ratio = 0.0f;
 			if (ratio > 1.0f) ratio = 1.0f;
 			debug_text_rect(&a->text, bx - 1.0f, by - 1.0f, w + 2.0f, h + 2.0f, 0.05f, 0.05f, 0.05f, 0.85f);
@@ -1039,6 +1053,7 @@ static void draw_hud(struct app *a)
 		}
 	}
 
+	debug_text_rect(&a->text, HUD_MARGIN - 6.0f, (float)a->renderer.height - 112.0f, 760.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
 		       "WASD move  Space jump  Shift flash  E laser  LMB punch  R restart/next  Tab cursor  Esc quit");
 
@@ -1104,17 +1119,21 @@ static void draw_menu(struct app *a)
 
 static void app_draw(struct app *a)
 {
-	draw_world(a);
+	if (a->match.screen != SCREEN_MENU) {
+		draw_world(a);
+	} else {
+		renderer_begin(&a->renderer, &a->camera);
+	}
 
 	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
 	if (a->match.screen == SCREEN_MENU) {
+		/* Dark background for menu */
+		debug_text_rect(&a->text, 0.0f, 0.0f, (float)a->renderer.width, (float)a->renderer.height, 0.06f, 0.07f, 0.09f, 1.0f);
 		draw_menu(a);
 	} else {
 		draw_hud(a);
 	}
-	if (a->match.screen == SCREEN_PLAYING && a->match.player_won_round == false && a->match.round_number == 0) {
-		/* no-op */
-	}
+	debug_text_rect(&a->text, (float)a->renderer.width - 116.0f, HUD_MARGIN - 2.0f, 96.0f, 22.0f, 0.08f, 0.08f, 0.08f, 0.45f);
 	debug_text_add_color(&a->text, (float)a->renderer.width - 110.0f, HUD_MARGIN, 18.0f,
 			     0.8f, 0.85f, 0.9f, 0.7f, "%.0f fps", a->fps);
 	debug_text_end(&a->text);
@@ -1125,7 +1144,7 @@ int app_init(struct app *a, bool headless)
 	memset(a, 0, sizeof(*a));
 	a->headless = headless;
 
-	level_init_test(&a->level);
+	a->level.count = 0;
 	actor_spawn_krisp(&a->krisp);
 	actor_spawn_dummy(&a->dummy);
 	match_init(&a->match);
