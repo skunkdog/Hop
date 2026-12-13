@@ -68,3 +68,4 @@
 - Removed the rifle weapon/aim feature and restored previous punch-only combat controls.
 - Added a visual-only rifle prop attached to Krisp's hand (no weapon behavior yet).
 - Removed the temporary visual-only rifle prop from Krisp.
+- Added a center-screen aim point during gameplay to indicate punch/aim direction.

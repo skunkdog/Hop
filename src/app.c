@@ -1081,6 +1081,17 @@ static void draw_hud(struct app *a)
 	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
 		       "WASD move  Space jump  Shift flash  E laser  LMB punch  R restart/next  Tab cursor  Esc quit");
 
+	/* Center aim point (punch/aim direction) */
+	if (a->match.screen == SCREEN_PLAYING) {
+		float cx = (float)a->renderer.width * 0.5f;
+		float cy = (float)a->renderer.height * 0.5f;
+		debug_text_rect(&a->text, cx - 2.0f, cy - 2.0f, 4.0f, 4.0f, 1.0f, 1.0f, 1.0f, 0.95f);
+		debug_text_rect(&a->text, cx - 10.0f, cy - 0.5f, 7.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.55f);
+		debug_text_rect(&a->text, cx + 3.0f,  cy - 0.5f, 7.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.55f);
+		debug_text_rect(&a->text, cx - 0.5f,  cy - 10.0f, 1.0f, 7.0f, 1.0f, 1.0f, 1.0f, 0.55f);
+		debug_text_rect(&a->text, cx - 0.5f,  cy + 3.0f,  1.0f, 7.0f, 1.0f, 1.0f, 1.0f, 0.55f);
+	}
+
 	if (a->krisp.robot_rescue_timer > 0.0f) {
 		const char *msg = "ROBOT RESCUE! (once per round)";
 		float w = debug_text_measure(&a->text, 28.0f, msg);
