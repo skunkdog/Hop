@@ -76,14 +76,14 @@ static void test_camera(void)
 	camera_mouse(&cam, 100.0f, 0.0f);
 	check(cam.forward[0] > 0.0f);
 
-	camera_mouse(&cam, 0.0f, -100.0f);
+	camera_mouse(&cam, 0.0f, 100.0f);
 	check(cam.forward[1] > 0.0f);
 
 	cam.pitch_min = THIRD_PITCH_MIN;
 	cam.pitch_max = THIRD_PITCH_MAX;
-	camera_mouse(&cam, 0.0f, 1e6f);
-	check(fabsf(cam.pitch - THIRD_PITCH_MIN) < 1e-5f);
 	camera_mouse(&cam, 0.0f, -1e6f);
+	check(fabsf(cam.pitch - THIRD_PITCH_MIN) < 1e-5f);
+	camera_mouse(&cam, 0.0f, 1e6f);
 	check(fabsf(cam.pitch - THIRD_PITCH_MAX) < 1e-5f);
 }
 

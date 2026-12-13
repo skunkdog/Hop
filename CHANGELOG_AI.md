@@ -20,3 +20,4 @@
 - Added real skinned player rendering/animation: extracted the bundled SM64 GLB, extended the cgltf model loader to load skins+joints+animation clips, and draw animated idle/walk/fall poses in-game (auto-scaled to player height) instead of the static tree fallback.
 - Fixed third-person camera feel by inverting horizontal orbit direction and pulling camera distance closer (tunable in config).
 - Reverted horizontal camera orbit to original non-inverted direction after feedback (kept closer camera distance).
+- Flipped vertical camera pitch response to address reported inverted Y-axis feel (camera/movement remain direction-consistent).
