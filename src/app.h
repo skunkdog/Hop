@@ -25,6 +25,11 @@ struct pulse_proj {
 	int owner; /* 0=krisp, 1=dummy/bot */
 };
 
+enum menu_page {
+	MENU_HOME = 0,
+	MENU_OFFLINE_SETUP
+};
+
 struct app {
 	struct window window;
 	struct input input;
@@ -75,6 +80,7 @@ struct app {
 	int pulse_count;
 
 	/* menu */
+	enum menu_page menu_page;
 	int menu_index;
 	int map_id;
 	bool quit_requested;

@@ -82,3 +82,4 @@
 - Added menu character selection plumbing for player/bot and polished match-setup menu items for consistent keyboard/mouse control.
 - Reworked pulse into a 10s-cooldown stand-still cast (1s) that fires instantly on completion and stuns hit targets for 2s.
 - Doubled pulse damage to make the E stun-cast hit harder.
+- Restyled menu to the LAN-era home/setup layout (Play with bots + VS character picker) without LAN tabs or pages.
