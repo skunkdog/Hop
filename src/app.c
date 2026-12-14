@@ -1025,7 +1025,7 @@ static void app_update(struct app *a, float dt, bool jump)
 static int menu_items_count(const struct app *a)
 {
 	if (a->menu_page == MENU_HOME) return 1;
-	return 8; /* 0 player char,1 bot char,2 map,3 bots,4 ai,5 rounds,6 start,7 back */
+	return 7; /* 0 player char,1 map,2 bots,3 ai,4 rounds,5 start,6 back */
 }
 
 static void app_menu_layout(const struct app *a, float *panel_x, float *panel_w, float *y0, float *item_h)
@@ -1060,16 +1060,16 @@ static void app_menu_apply(struct app *a)
 	}
 
 	/* offline setup */
+	a->bot_char = 0;
 	if (a->menu_index == 0) a->player_char = 1 - a->player_char;
-	else if (a->menu_index == 1) a->bot_char = 1 - a->bot_char;
-	else if (a->menu_index == 2) a->map_id = (a->map_id + 1) % level_map_count();
-	else if (a->menu_index == 3) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
-	else if (a->menu_index == 4) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
-	else if (a->menu_index == 5) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
-	else if (a->menu_index == 6) {
+	else if (a->menu_index == 1) a->map_id = (a->map_id + 1) % level_map_count();
+	else if (a->menu_index == 2) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
+	else if (a->menu_index == 3) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
+	else if (a->menu_index == 4) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
+	else if (a->menu_index == 5) {
 		match_start_game(a);
 		if (!a->headless) window_capture(&a->window, true);
-	} else if (a->menu_index == 7) {
+	} else if (a->menu_index == 6) {
 		a->menu_page = MENU_HOME;
 		a->menu_index = 0;
 	}
@@ -1089,21 +1089,21 @@ static void app_menu_update(struct app *a)
 		a->menu_index = (a->menu_index + 1) % count;
 
 	if (a->menu_page == MENU_OFFLINE_SETUP) {
+		a->bot_char = 0;
 		if (a->menu_index == 0 && (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)||input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT))) a->player_char = 1 - a->player_char;
-		if (a->menu_index == 1 && (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)||input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT))) a->bot_char = 1 - a->bot_char;
-		if (a->menu_index == 2) {
+		if (a->menu_index == 1) {
 			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) a->map_id = (a->map_id + level_map_count() - 1) % level_map_count();
 			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) a->map_id = (a->map_id + 1) % level_map_count();
 		}
-		if (a->menu_index == 3) {
+		if (a->menu_index == 2) {
 			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->bot_count--; if (a->bot_count < 1) a->bot_count = MAX_BOTS; }
 			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
 		}
-		if (a->menu_index == 4) {
+		if (a->menu_index == 3) {
 			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->bot_ai_level--; if (a->bot_ai_level < 1) a->bot_ai_level = 5; }
 			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
 		}
-		if (a->menu_index == 5) {
+		if (a->menu_index == 4) {
 			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->match.rounds_to_win--; if (a->match.rounds_to_win < 1) a->match.rounds_to_win = 9; }
 			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
 		}
@@ -1122,11 +1122,10 @@ static void app_menu_update(struct app *a)
 			float bw=420.0f, bx=cx-bw*0.5f, by=300.0f;
 			if (mx>=bx && mx<=bx+bw && my>=by && my<=by+44.0f) { a->menu_index=0; app_menu_apply(a); return; }
 		} else {
-			/* char pickers */
+			/* player picker (bot is fixed to Krisp) */
 			if (mx>=panel_x+20.0f && mx<=panel_x+300.0f && my>=260.0f && my<=410.0f) { a->menu_index=0; app_menu_apply(a); return; }
-			if (mx>=panel_x+380.0f && mx<=panel_x+660.0f && my>=260.0f && my<=410.0f) { a->menu_index=1; app_menu_apply(a); return; }
-			for (int i=2;i<8;i++) {
-				float y = 430.0f + (i-2)*42.0f;
+			for (int i=1;i<7;i++) {
+				float y = 430.0f + (i-1)*42.0f;
 				if (mx>=panel_x && mx<=panel_x+panel_w && my>=y-8.0f && my<=y+28.0f) { a->menu_index=i; app_menu_apply(a); return; }
 			}
 		}
@@ -1154,18 +1153,23 @@ static void draw_menu(struct app *a)
 	}
 
 	{
-		char vals[8][96];
+		char vals[7][96];
+		float bx = panel_x + 380.0f;
 		menu_draw_char_picker(a, panel_x + 20.0f, 260.0f, 280.0f, "You", a->player_char, a->menu_index==0);
 		debug_text_add_color(&a->text, cx-18.0f, 320.0f, 36.0f, 1,0.85f,0.25f,1, "VS");
-		menu_draw_char_picker(a, panel_x + 380.0f, 260.0f, 280.0f, "Bot", a->bot_char, a->menu_index==1);
-		snprintf(vals[2],96,"Map: %s", level_map_name(a->map_id));
-		snprintf(vals[3],96,"Amount of bots: %d", a->bot_count);
-		snprintf(vals[4],96,"Bot AI level: %d / 5", a->bot_ai_level);
-		snprintf(vals[5],96,"Rounds to win: %d", a->match.rounds_to_win);
-		snprintf(vals[6],96,"Start match");
-		snprintf(vals[7],96,"Back");
-		for (int i=2;i<8;i++) {
-			float y = 430.0f + (i-2)*42.0f;
+		/* bot is fixed to Krisp */
+		debug_text_rect(&a->text, bx, 260.0f, 280.0f, 150.0f, 0.12f,0.12f,0.14f,0.95f);
+		debug_text_add_color(&a->text, bx + 14.0f, 270.0f, 20.0f, 0.85f,0.85f,0.9f,0.95f, "Bot");
+		debug_text_add_color(&a->text, bx + (280.0f - debug_text_measure(&a->text,30.0f,"Krisp"))*0.5f, 322.0f, 30.0f, 1,1,1,1, "Krisp");
+		debug_text_add_color(&a->text, bx + 14.0f, 372.0f, 16.0f, 0.75f,0.8f,0.85f,0.95f, "Fixed");
+		snprintf(vals[1],96,"Map: %s", level_map_name(a->map_id));
+		snprintf(vals[2],96,"Amount of bots: %d", a->bot_count);
+		snprintf(vals[3],96,"Bot AI level: %d / 5", a->bot_ai_level);
+		snprintf(vals[4],96,"Rounds to win: %d", a->match.rounds_to_win);
+		snprintf(vals[5],96,"Start match");
+		snprintf(vals[6],96,"Back");
+		for (int i=1;i<7;i++) {
+			float y = 430.0f + (i-1)*42.0f;
 			bool sel = (a->menu_index==i);
 			debug_text_rect(&a->text, panel_x, y-8.0f, panel_w, 36.0f, sel?0.24f:0.12f, sel?0.22f:0.12f, sel?0.14f:0.14f, 0.95f);
 			debug_text_add_color(&a->text, panel_x+24.0f, y, 22.0f, 1, sel?0.95f:0.82f, sel?0.65f:0.82f, 1, "%s", vals[i]);
@@ -1688,7 +1692,7 @@ int app_init(struct app *a, bool headless)
 	a->bot_count = BOT_DEFAULT_COUNT;
 	a->bot_ai_level = BOT_DEFAULT_AI_LEVEL;
 	a->player_char = 0;
-	a->bot_char = 1;
+	a->bot_char = 0;
 	for (int i = 0; i < MAX_BOTS; i++) {
 		actor_spawn_bot(&a->bots[i], i);
 		a->bots[i].ai_level = a->bot_ai_level;

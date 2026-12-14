@@ -87,3 +87,4 @@
 - Fixed bot animations by enabling run/jump anim selection for non-krisp actors and using speed-based anim playback.
 - Gave bots robot rescue (drone) ability with fall recovery and robot rendering/timer updates.
 - Made bot laser fire from the robot muzzle instead of the body center.
+- Removed bot character selection from the bot-match menu and fixed bots to Krisp only.
