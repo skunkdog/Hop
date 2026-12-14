@@ -1141,8 +1141,10 @@ static void draw_menu(struct app *a)
 	float ui = UI_SCALE;
 	float panel_x,panel_w,y0,item_h;
 	const char *title = "HOP";
+	const char *subtitle = "N64 style fighting";
 	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
 	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,72.0f*ui,title)*0.5f, 90.0f*ui, 72.0f*ui, 0.95f,0.85f,0.25f,1.0f, "%s", title);
+	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,24.0f*ui,subtitle)*0.5f, 165.0f*ui, 24.0f*ui, 0.85f,0.88f,0.92f,0.95f, "%s", subtitle);
 
 	if (a->menu_page == MENU_HOME) {
 		const char *label = "Play with bots";

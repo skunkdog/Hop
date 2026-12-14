@@ -89,3 +89,4 @@
 - Made bot laser fire from the robot muzzle instead of the body center.
 - Removed bot character selection from the bot-match menu and fixed bots to Krisp only.
 - Scaled in-game UI/menu/HUD by 1.5x via a single UI_SCALE tunable for better readability.
+- Added "N64 style fighting" subtitle under the HOP title in the main menu.
