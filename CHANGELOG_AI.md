@@ -88,3 +88,4 @@
 - Gave bots robot rescue (drone) ability with fall recovery and robot rendering/timer updates.
 - Made bot laser fire from the robot muzzle instead of the body center.
 - Removed bot character selection from the bot-match menu and fixed bots to Krisp only.
+- Scaled in-game UI/menu/HUD by 1.5x via a single UI_SCALE tunable for better readability.

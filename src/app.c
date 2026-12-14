@@ -1031,31 +1031,33 @@ static int menu_items_count(const struct app *a)
 static void app_menu_layout(const struct app *a, float *panel_x, float *panel_w, float *y0, float *item_h)
 {
 	float cx = (float)a->renderer.width * 0.5f;
+	float ui = UI_SCALE;
 	(void)a;
-	*panel_w = 700.0f;
+	*panel_w = 700.0f * ui;
 	*panel_x = cx - *panel_w * 0.5f;
-	*y0 = 250.0f;
-	*item_h = 42.0f;
+	*y0 = 250.0f * ui;
+	*item_h = 42.0f * ui;
 }
 
 static void menu_draw_char_picker(struct app *a, float x, float y, float w, const char *label, int char_id, bool selected)
 {
-	float h = 150.0f;
+	float ui = UI_SCALE;
+	float h = 150.0f * ui;
 	const char *name = char_name(char_id);
-	float nw = debug_text_measure(&a->text, 30.0f, name);
+	float nw = debug_text_measure(&a->text, 30.0f * ui, name);
 	debug_text_rect(&a->text, x, y, w, h, selected?0.22f:0.12f, selected?0.20f:0.12f, selected?0.14f:0.14f, 0.95f);
-	debug_text_add_color(&a->text, x + 14.0f, y + 10.0f, 20.0f, 0.85f,0.85f,0.9f,0.95f, "%s", label);
-	debug_text_add_color(&a->text, x + 18.0f, y + 62.0f, 30.0f, 1,0.9f,0.5f,1, "<");
-	debug_text_add_color(&a->text, x + w - 34.0f, y + 62.0f, 30.0f, 1,0.9f,0.5f,1, ">");
-	debug_text_add_color(&a->text, x + (w-nw)*0.5f, y + 62.0f, 30.0f, 1,1,1,1, "%s", name);
-	debug_text_add_color(&a->text, x + 14.0f, y + 112.0f, 16.0f, 0.75f,0.8f,0.85f,0.95f, "A/D or arrows to change");
+	debug_text_add_color(&a->text, x + 14.0f*ui, y + 10.0f*ui, 20.0f*ui, 0.85f,0.85f,0.9f,0.95f, "%s", label);
+	debug_text_add_color(&a->text, x + 18.0f*ui, y + 62.0f*ui, 30.0f*ui, 1,0.9f,0.5f,1, "<");
+	debug_text_add_color(&a->text, x + w - 34.0f*ui, y + 62.0f*ui, 30.0f*ui, 1,0.9f,0.5f,1, ">");
+	debug_text_add_color(&a->text, x + (w-nw)*0.5f, y + 62.0f*ui, 30.0f*ui, 1,1,1,1, "%s", name);
+	debug_text_add_color(&a->text, x + 14.0f*ui, y + 112.0f*ui, 16.0f*ui, 0.75f,0.8f,0.85f,0.95f, "A/D or arrows to change");
 }
 
 static void app_menu_apply(struct app *a)
 {
 	if (a->menu_page == MENU_HOME) {
 		a->menu_page = MENU_OFFLINE_SETUP;
-		a->menu_index = 2;
+		a->menu_index = 1;
 		return;
 	}
 
@@ -1116,17 +1118,18 @@ static void app_menu_update(struct app *a)
 		float mx = (float)a->input.cursor_x;
 		float my = (float)a->input.cursor_y;
 		float cx = (float)a->renderer.width * 0.5f;
+		float ui = UI_SCALE;
 		float panel_x, panel_w, y0, item_h;
 		app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
 		if (a->menu_page == MENU_HOME) {
-			float bw=420.0f, bx=cx-bw*0.5f, by=300.0f;
-			if (mx>=bx && mx<=bx+bw && my>=by && my<=by+44.0f) { a->menu_index=0; app_menu_apply(a); return; }
+			float bw=420.0f*ui, bx=cx-bw*0.5f, by=300.0f*ui;
+			if (mx>=bx && mx<=bx+bw && my>=by && my<=by+44.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
 		} else {
 			/* player picker (bot is fixed to Krisp) */
-			if (mx>=panel_x+20.0f && mx<=panel_x+300.0f && my>=260.0f && my<=410.0f) { a->menu_index=0; app_menu_apply(a); return; }
+			if (mx>=panel_x+20.0f*ui && mx<=panel_x+300.0f*ui && my>=260.0f*ui && my<=410.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
 			for (int i=1;i<7;i++) {
-				float y = 430.0f + (i-1)*42.0f;
-				if (mx>=panel_x && mx<=panel_x+panel_w && my>=y-8.0f && my<=y+28.0f) { a->menu_index=i; app_menu_apply(a); return; }
+				float y = 430.0f*ui + (i-1)*42.0f*ui;
+				if (mx>=panel_x && mx<=panel_x+panel_w && my>=y-8.0f*ui && my<=y+28.0f*ui) { a->menu_index=i; app_menu_apply(a); return; }
 			}
 		}
 	}
@@ -1135,33 +1138,34 @@ static void app_menu_update(struct app *a)
 static void draw_menu(struct app *a)
 {
 	float cx = (float)a->renderer.width * 0.5f;
+	float ui = UI_SCALE;
 	float panel_x,panel_w,y0,item_h;
 	const char *title = "HOP";
 	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
-	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,72,title)*0.5f, 90.0f, 72.0f, 0.95f,0.85f,0.25f,1.0f, "%s", title);
+	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,72.0f*ui,title)*0.5f, 90.0f*ui, 72.0f*ui, 0.95f,0.85f,0.25f,1.0f, "%s", title);
 
 	if (a->menu_page == MENU_HOME) {
 		const char *label = "Play with bots";
 		const char *sub = "Configure a local match vs bots";
-		float bw=420.0f, bx=cx-bw*0.5f, by=300.0f;
+		float bw=420.0f*ui, bx=cx-bw*0.5f, by=300.0f*ui;
 		bool sel = (a->menu_index == 0);
-		debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,22,sub)*0.5f, 235.0f, 22.0f, 0.8f,0.85f,0.9f,0.95f, "%s", sub);
-		debug_text_rect(&a->text, bx, by, bw, 44.0f, sel?0.28f:0.14f, sel?0.24f:0.12f, sel?0.12f:0.16f, 0.95f);
-		debug_text_add_color(&a->text, bx+24.0f, by+10.0f, 24.0f, 1,0.95f,0.7f,1, "%s", label);
-		debug_text_add_color(&a->text, cx-170.0f, 390.0f, 18.0f, 0.75f,0.75f,0.75f,0.9f, "Enter/Click select   Esc quit");
+		debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,22.0f*ui,sub)*0.5f, 235.0f*ui, 22.0f*ui, 0.8f,0.85f,0.9f,0.95f, "%s", sub);
+		debug_text_rect(&a->text, bx, by, bw, 44.0f*ui, sel?0.28f:0.14f, sel?0.24f:0.12f, sel?0.12f:0.16f, 0.95f);
+		debug_text_add_color(&a->text, bx+24.0f*ui, by+10.0f*ui, 24.0f*ui, 1,0.95f,0.7f,1, "%s", label);
+		debug_text_add_color(&a->text, cx-170.0f*ui, 390.0f*ui, 18.0f*ui, 0.75f,0.75f,0.75f,0.9f, "Enter/Click select   Esc quit");
 		return;
 	}
 
 	{
 		char vals[7][96];
-		float bx = panel_x + 380.0f;
-		menu_draw_char_picker(a, panel_x + 20.0f, 260.0f, 280.0f, "You", a->player_char, a->menu_index==0);
-		debug_text_add_color(&a->text, cx-18.0f, 320.0f, 36.0f, 1,0.85f,0.25f,1, "VS");
+		float bx = panel_x + 380.0f*ui;
+		menu_draw_char_picker(a, panel_x + 20.0f*ui, 260.0f*ui, 280.0f*ui, "You", a->player_char, a->menu_index==0);
+		debug_text_add_color(&a->text, cx-18.0f*ui, 320.0f*ui, 36.0f*ui, 1,0.85f,0.25f,1, "VS");
 		/* bot is fixed to Krisp */
-		debug_text_rect(&a->text, bx, 260.0f, 280.0f, 150.0f, 0.12f,0.12f,0.14f,0.95f);
-		debug_text_add_color(&a->text, bx + 14.0f, 270.0f, 20.0f, 0.85f,0.85f,0.9f,0.95f, "Bot");
-		debug_text_add_color(&a->text, bx + (280.0f - debug_text_measure(&a->text,30.0f,"Krisp"))*0.5f, 322.0f, 30.0f, 1,1,1,1, "Krisp");
-		debug_text_add_color(&a->text, bx + 14.0f, 372.0f, 16.0f, 0.75f,0.8f,0.85f,0.95f, "Fixed");
+		debug_text_rect(&a->text, bx, 260.0f*ui, 280.0f*ui, 150.0f*ui, 0.12f,0.12f,0.14f,0.95f);
+		debug_text_add_color(&a->text, bx + 14.0f*ui, 270.0f*ui, 20.0f*ui, 0.85f,0.85f,0.9f,0.95f, "Bot");
+		debug_text_add_color(&a->text, bx + (280.0f*ui - debug_text_measure(&a->text,30.0f*ui,"Krisp"))*0.5f, 322.0f*ui, 30.0f*ui, 1,1,1,1, "Krisp");
+		debug_text_add_color(&a->text, bx + 14.0f*ui, 372.0f*ui, 16.0f*ui, 0.75f,0.8f,0.85f,0.95f, "Fixed");
 		snprintf(vals[1],96,"Map: %s", level_map_name(a->map_id));
 		snprintf(vals[2],96,"Amount of bots: %d", a->bot_count);
 		snprintf(vals[3],96,"Bot AI level: %d / 5", a->bot_ai_level);
@@ -1169,12 +1173,12 @@ static void draw_menu(struct app *a)
 		snprintf(vals[5],96,"Start match");
 		snprintf(vals[6],96,"Back");
 		for (int i=1;i<7;i++) {
-			float y = 430.0f + (i-1)*42.0f;
+			float y = 430.0f*ui + (i-1)*42.0f*ui;
 			bool sel = (a->menu_index==i);
-			debug_text_rect(&a->text, panel_x, y-8.0f, panel_w, 36.0f, sel?0.24f:0.12f, sel?0.22f:0.12f, sel?0.14f:0.14f, 0.95f);
-			debug_text_add_color(&a->text, panel_x+24.0f, y, 22.0f, 1, sel?0.95f:0.82f, sel?0.65f:0.82f, 1, "%s", vals[i]);
+			debug_text_rect(&a->text, panel_x, y-8.0f*ui, panel_w, 36.0f*ui, sel?0.24f:0.12f, sel?0.22f:0.12f, sel?0.14f:0.14f, 0.95f);
+			debug_text_add_color(&a->text, panel_x+24.0f*ui, y, 22.0f*ui, 1, sel?0.95f:0.82f, sel?0.65f:0.82f, 1, "%s", vals[i]);
 		}
-		debug_text_add_color(&a->text, cx-260.0f, 700.0f, 18.0f, 0.75f,0.75f,0.75f,0.9f, "Arrows/A/D change   Enter click select   Esc back");
+		debug_text_add_color(&a->text, cx-260.0f*ui, 700.0f*ui, 18.0f*ui, 0.75f,0.75f,0.75f,0.9f, "Arrows/A/D change   Enter click select   Esc back");
 	}
 }
 
@@ -1484,54 +1488,56 @@ static void draw_actor_nameplate(struct app *a, const struct actor *ac)
 {
 	float sx, sy;
 	bool ok;
+	float ui = UI_SCALE;
 	vec3 head = { ac->body.pos[0], ac->body.pos[1] + ac->body.height + 0.35f, ac->body.pos[2] };
 	world_to_screen_m(&a->camera, a->renderer.width, a->renderer.height, head, &sx, &sy, &ok);
 	if (!ok) return;
 	{
-		float name_w = debug_text_measure(&a->text, 24.0f, ac->name);
+		float name_w = debug_text_measure(&a->text, 24.0f * ui, ac->name);
 		float tx = sx - name_w * 0.5f;
-		float ty = sy - 12.0f;
-		debug_text_rect(&a->text, tx - 4.0f, ty - 2.0f, name_w + 8.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
-		debug_text_add_color(&a->text, tx, ty, 24.0f, 0.95f, 0.95f, 0.95f, 1.0f, "%s", ac->name);
+		float ty = sy - 12.0f * ui;
+		debug_text_rect(&a->text, tx - 4.0f*ui, ty - 2.0f*ui, name_w + 8.0f*ui, 24.0f*ui, 0.08f, 0.08f, 0.08f, 0.45f);
+		debug_text_add_color(&a->text, tx, ty, 24.0f*ui, 0.95f, 0.95f, 0.95f, 1.0f, "%s", ac->name);
 	}
 }
 
 static void draw_hud(struct app *a)
 {
-	float x = HUD_MARGIN;
-	float y = HUD_MARGIN;
-	float hp_ratio = a->krisp.body.max_health > 0.0f ? a->krisp.body.health / a->krisp.body.max_health : 0.0f;
+	float ui = UI_SCALE;
+	float x = HUD_MARGIN * ui;
+	float y = HUD_MARGIN * ui;
+	float hp_ratio = (a->krisp.body.max_health > 0.0f) ? (a->krisp.body.health / a->krisp.body.max_health) : 0.0f;
 	if (hp_ratio < 0.0f) hp_ratio = 0.0f;
 	if (hp_ratio > 1.0f) hp_ratio = 1.0f;
 
 	/* HUD background panels for readability */
-	debug_text_rect(&a->text, x - 6.0f, y - 6.0f, 320.0f, 132.0f, 0.08f, 0.08f, 0.08f, 0.55f);
+	debug_text_rect(&a->text, x - 6.0f*ui, y - 6.0f*ui, 320.0f*ui, 132.0f*ui, 0.08f, 0.08f, 0.08f, 0.55f);
 
 	/* avatar */
-	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE, HUD_AVATAR_SIZE, 0.08f, 0.10f, 0.14f, 0.85f);
-	debug_text_rect(&a->text, x + 4, y + 4, HUD_AVATAR_SIZE - 8, HUD_AVATAR_SIZE - 8, 0.18f, 0.35f, 0.45f, 0.9f);
-	debug_text_add_color(&a->text, x + 18.0f, y + 18.0f, 40.0f, 0.95f, 0.95f, 0.95f, 1.0f, "K");
-	debug_text_add_color(&a->text, x + 4.0f, y + HUD_AVATAR_SIZE + 6.0f, 20.0f, 0.9f, 0.95f, 1.0f, 0.95f, "%s", a->krisp.name);
+	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE*ui, HUD_AVATAR_SIZE*ui, 0.08f, 0.10f, 0.14f, 0.85f);
+	debug_text_rect(&a->text, x + 4*ui, y + 4*ui, (HUD_AVATAR_SIZE - 8)*ui, (HUD_AVATAR_SIZE - 8)*ui, 0.18f, 0.35f, 0.45f, 0.9f);
+	debug_text_add_color(&a->text, x + 18.0f*ui, y + 18.0f*ui, 40.0f*ui, 0.95f, 0.95f, 0.95f, 1.0f, "K");
+	debug_text_add_color(&a->text, x + 4.0f*ui, y + (HUD_AVATAR_SIZE + 6.0f)*ui, 20.0f*ui, 0.9f, 0.95f, 1.0f, 0.95f, "%s", a->krisp.name);
 
 	/* HP */
 	{
-		float bx = x + HUD_AVATAR_SIZE + 12.0f;
-		float by = y + 8.0f;
-		debug_text_add_color(&a->text, bx, by - 4.0f, 18.0f, 0.95f, 0.8f, 0.8f, 0.95f, "HP %.0f/%.0f", a->krisp.body.health, a->krisp.body.max_health);
-		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W, HUD_BAR_H, 0.15f, 0.08f, 0.08f, 0.9f);
-		debug_text_rect(&a->text, bx, by + 18.0f, HUD_BAR_W * hp_ratio, HUD_BAR_H, 0.85f, 0.2f, 0.2f, 0.95f);
+		float bx = x + (HUD_AVATAR_SIZE + 12.0f)*ui;
+		float by = y + 8.0f*ui;
+		debug_text_add_color(&a->text, bx, by - 4.0f*ui, 18.0f*ui, 0.95f, 0.8f, 0.8f, 0.95f, "HP %.0f/%.0f", a->krisp.body.health, a->krisp.body.max_health);
+		debug_text_rect(&a->text, bx, by + 18.0f*ui, HUD_BAR_W*ui, HUD_BAR_H*ui, 0.15f, 0.08f, 0.08f, 0.9f);
+		debug_text_rect(&a->text, bx, by + 18.0f*ui, HUD_BAR_W*ui * hp_ratio, HUD_BAR_H*ui, 0.85f, 0.2f, 0.2f, 0.95f);
 	}
 
 	/* match score */
-	debug_text_rect(&a->text, (float)a->renderer.width * 0.5f - 110.0f, 10.0f, 240.0f, 34.0f, 0.08f, 0.08f, 0.08f, 0.55f);
-	debug_text_add_color(&a->text, (float)a->renderer.width * 0.5f - 90.0f, 16.0f, 22.0f, 1.0f, 1.0f, 1.0f, 0.95f,
+	debug_text_rect(&a->text, (float)a->renderer.width * 0.5f - 110.0f*ui, 10.0f*ui, 240.0f*ui, 34.0f*ui, 0.08f, 0.08f, 0.08f, 0.55f);
+	debug_text_add_color(&a->text, (float)a->renderer.width * 0.5f - 90.0f*ui, 16.0f*ui, 22.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f,
 			     "ROUNDS %d : %d  (to %d)", a->match.krisp_rounds, a->match.dummy_rounds, a->match.rounds_to_win);
 
 	/* bot HP */
 	{
 		int bi; int alive = 0;
 		for (bi = 0; bi < a->bot_count; bi++) if (a->bots[bi].alive) alive++;
-		debug_text_add_color(&a->text, HUD_MARGIN, y + HUD_AVATAR_SIZE + 30.0f, 18.0f, 1.0f, 0.7f, 0.7f, 0.95f, "Bots alive: %d/%d (AI %d)", alive, a->bot_count, a->bot_ai_level);
+		debug_text_add_color(&a->text, HUD_MARGIN*ui, y + (HUD_AVATAR_SIZE + 30.0f)*ui, 18.0f*ui, 1.0f, 0.7f, 0.7f, 0.95f, "Bots alive: %d/%d (AI %d)", alive, a->bot_count, a->bot_ai_level);
 		for (bi = 0; bi < a->bot_count; bi++) {
 			struct actor *bot = &a->bots[bi];
 			if (!bot->alive) continue;
@@ -1540,12 +1546,12 @@ static void draw_hud(struct app *a)
 				vec3 head = { bot->body.pos[0], bot->body.pos[1] + bot->body.height + 0.45f, bot->body.pos[2] };
 				world_to_screen_m(&a->camera, a->renderer.width, a->renderer.height, head, &sx, &sy, &ok);
 				if (ok) {
-					float w = 70.0f; float h = 7.0f;
+					float w = 70.0f*ui; float h = 7.0f*ui;
 					float ratio = bot->body.max_health > 0.0f ? bot->body.health / bot->body.max_health : 0.0f;
-					float bx = sx - w * 0.5f; float by = sy - 10.0f;
+					float bx = sx - w * 0.5f; float by = sy - 10.0f*ui;
 					if (ratio < 0.0f) ratio = 0.0f;
 					if (ratio > 1.0f) ratio = 1.0f;
-					debug_text_rect(&a->text, bx - 1.0f, by - 1.0f, w + 2.0f, h + 2.0f, 0.05f, 0.05f, 0.05f, 0.85f);
+					debug_text_rect(&a->text, bx - 1.0f*ui, by - 1.0f*ui, w + 2.0f*ui, h + 2.0f*ui, 0.05f, 0.05f, 0.05f, 0.85f);
 					debug_text_rect(&a->text, bx, by, w, h, 0.35f, 0.1f, 0.1f, 0.9f);
 					debug_text_rect(&a->text, bx, by, w * ratio, h, 0.2f, 0.9f, 0.25f, 0.95f);
 				}
@@ -1559,19 +1565,19 @@ static void draw_hud(struct app *a)
 	/* ability bar (from Krisp's actor state) */
 	{
 		int slots = ABILITY_BAR_SLOTS;
-		float slot_w = 96.0f;
-		float slot_h = 64.0f;
-		float gap = 8.0f;
+		float slot_w = 96.0f*ui;
+		float slot_h = 64.0f*ui;
+		float gap = 8.0f*ui;
 		float total_w = slots * slot_w + (slots - 1) * gap;
 		float bar_x = ((float)a->renderer.width - total_w) * 0.5f;
-		float bar_y = (float)a->renderer.height - slot_h - 20.0f;
+		float bar_y = (float)a->renderer.height - slot_h - 20.0f*ui;
 		int i;
 		for (i = 0; i < slots; i++) {
 			float sx = bar_x + i * (slot_w + gap);
 			float sy = bar_y;
 			float bg = 0.10f + (i % 2) * 0.02f;
 			debug_text_rect(&a->text, sx, sy, slot_w, slot_h, bg, bg, bg + 0.02f, 0.82f);
-			debug_text_rect(&a->text, sx, sy, slot_w, 2.0f, 0.35f, 0.35f, 0.40f, 0.9f);
+			debug_text_rect(&a->text, sx, sy, slot_w, 2.0f*ui, 0.35f, 0.35f, 0.40f, 0.9f);
 
 			if (i == 0 && a->krisp.has_flash) {
 				float recharge = 0.0f;
@@ -1579,83 +1585,83 @@ static void draw_hud(struct app *a)
 					recharge = a->krisp.flash_recharge_timer / FLASH_RECHARGE_TIME;
 				if (recharge < 0.0f) recharge = 0.0f;
 				if (recharge > 1.0f) recharge = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 0.75f, 0.95f, 1.0f, 0.95f, "SHIFT");
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 24.0f, 18.0f, 1.0f, 1.0f, 1.0f, 0.95f, "FLASH");
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.8f, 0.9f, 1.0f, 0.95f, "%d/%d", a->krisp.flash_charges, FLASH_MAX_CHARGES);
-				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.75f, 0.95f, 1.0f, 0.95f, "SHIFT");
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "FLASH");
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.8f, 0.9f, 1.0f, 0.95f, "%d/%d", a->krisp.flash_charges, FLASH_MAX_CHARGES);
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
 				if (a->krisp.flash_charges < FLASH_MAX_CHARGES)
-					debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f * recharge, 6.0f, 0.35f, 0.8f, 1.0f, 0.95f);
+					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * recharge, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
 				else
-					debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.35f, 0.8f, 1.0f, 0.95f);
+					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
 			} else if (i == 1 && a->krisp.has_laser) {
 				float e = a->krisp.laser_energy / LASER_MAX_ENERGY;
 				if (e < 0.0f) e = 0.0f;
 				if (e > 1.0f) e = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 1.0f, 0.8f, 0.8f, 0.95f, "RMB");
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 24.0f, 18.0f, 1.0f, 1.0f, 1.0f, 0.95f, "LASER");
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
-				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
-				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f * e, 6.0f, 1.0f, 0.35f, 0.35f, 0.95f);
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 1.0f, 0.8f, 0.8f, 0.95f, "RMB");
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "LASER");
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * e, 6.0f*ui, 1.0f, 0.35f, 0.35f, 0.95f);
 			} else if (i == 2 && a->krisp.has_pulse) {
 				float ch = a->krisp.pulse_charge / PULSE_CAST_TIME;
 				if (ch < 0.0f) ch = 0.0f;
 				if (ch > 1.0f) ch = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 6.0f, 16.0f, 0.6f, 0.85f, 1.0f, 0.95f, "E");
-				debug_text_add_color(&a->text, sx + 8.0f, sy + 24.0f, 18.0f, 1.0f, 1.0f, 1.0f, 0.95f, "PULSE");
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.6f, 0.85f, 1.0f, 0.95f, "E");
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "PULSE");
 				if (a->krisp.pulse_cooldown > 0.0f)
-					debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, "%.0f", ceilf(a->krisp.pulse_cooldown));
+					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0f", ceilf(a->krisp.pulse_cooldown));
 				else
-					debug_text_add_color(&a->text, sx + 8.0f, sy + 44.0f, 14.0f, 0.9f, 0.9f, 0.9f, 0.95f, a->krisp.pulse_charging ? "CAST" : "RDY");
-				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f, 6.0f, 0.15f, 0.15f, 0.18f, 0.9f);
-				debug_text_rect(&a->text, sx + 44.0f, sy + 46.0f, 42.0f * ch, 6.0f, 0.35f, 0.75f, 1.0f, 0.95f);
+					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, a->krisp.pulse_charging ? "CAST" : "RDY");
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ch, 6.0f*ui, 0.35f, 0.75f, 1.0f, 0.95f);
 			} else {
-				debug_text_add_color(&a->text, sx + 30.0f, sy + 24.0f, 16.0f, 0.45f, 0.45f, 0.45f, 0.7f, "-");
+				debug_text_add_color(&a->text, sx + 30.0f*ui, sy + 24.0f*ui, 16.0f*ui, 0.45f, 0.45f, 0.45f, 0.7f, "-");
 			}
 		}
 	}
 
-	debug_text_rect(&a->text, HUD_MARGIN - 6.0f, (float)a->renderer.height - 112.0f, 760.0f, 24.0f, 0.08f, 0.08f, 0.08f, 0.45f);
-	debug_text_add(&a->text, HUD_MARGIN, (float)a->renderer.height - 108.0f, 18.0f,
+	debug_text_rect(&a->text, HUD_MARGIN*ui - 6.0f*ui, (float)a->renderer.height - 112.0f*ui, 760.0f*ui, 24.0f*ui, 0.08f, 0.08f, 0.08f, 0.45f);
+	debug_text_add(&a->text, HUD_MARGIN*ui, (float)a->renderer.height - 108.0f*ui, 18.0f*ui,
 		       "WASD move  Space jump  Shift flash  RMB laser  Hold E pulse  LMB punch  R restart/next  Tab cursor  Esc quit");
 
 	/* Center aim point (punch/aim direction) */
 	if (a->match.screen == SCREEN_PLAYING) {
 		float cx = (float)a->renderer.width * 0.5f;
 		float cy = (float)a->renderer.height * 0.5f;
-		debug_text_rect(&a->text, cx - 2.0f, cy - 2.0f, 4.0f, 4.0f, 1.0f, 1.0f, 1.0f, 0.95f);
-		debug_text_rect(&a->text, cx - 10.0f, cy - 0.5f, 7.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.55f);
-		debug_text_rect(&a->text, cx + 3.0f,  cy - 0.5f, 7.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.55f);
-		debug_text_rect(&a->text, cx - 0.5f,  cy - 10.0f, 1.0f, 7.0f, 1.0f, 1.0f, 1.0f, 0.55f);
-		debug_text_rect(&a->text, cx - 0.5f,  cy + 3.0f,  1.0f, 7.0f, 1.0f, 1.0f, 1.0f, 0.55f);
+		debug_text_rect(&a->text, cx - 2.0f*ui, cy - 2.0f*ui, 4.0f*ui, 4.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f);
+		debug_text_rect(&a->text, cx - 10.0f*ui, cy - 0.5f*ui, 7.0f*ui, 1.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
+		debug_text_rect(&a->text, cx + 3.0f*ui,  cy - 0.5f*ui, 7.0f*ui, 1.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
+		debug_text_rect(&a->text, cx - 0.5f*ui,  cy - 10.0f*ui, 1.0f*ui, 7.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
+		debug_text_rect(&a->text, cx - 0.5f*ui,  cy + 3.0f*ui,  1.0f*ui, 7.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
 	}
 
 	if (a->krisp.robot_rescue_timer > 0.0f) {
 		const char *msg = "ROBOT RESCUE! (once per round)";
-		float w = debug_text_measure(&a->text, 28.0f, msg);
-		debug_text_add_color(&a->text, ((float)a->renderer.width - w) * 0.5f, (float)a->renderer.height * 0.35f, 28.0f,
+		float w = debug_text_measure(&a->text, 28.0f*ui, msg);
+		debug_text_add_color(&a->text, ((float)a->renderer.width - w) * 0.5f, (float)a->renderer.height * 0.35f, 28.0f*ui,
 				     0.3f, 1.0f, 1.0f, 1.0f, "%s", msg);
 	}
 
 	if (a->match.screen == SCREEN_ROUND_OVER) {
 		const char *title = a->match.player_won_round ? "ROUND WON" : "ROUND LOST";
 		const char *sub = "Press R for next round";
-		float tw = debug_text_measure(&a->text, 36.0f, title);
-		float sw = debug_text_measure(&a->text, 22.0f, sub);
+		float tw = debug_text_measure(&a->text, 36.0f*ui, title);
+		float sw = debug_text_measure(&a->text, 22.0f*ui, sub);
 		float cx = (float)a->renderer.width * 0.5f;
 		float cy = (float)a->renderer.height * 0.42f;
-		debug_text_rect(&a->text, cx - 260.0f, cy - 30.0f, 520.0f, 110.0f, 0.0f, 0.0f, 0.0f, 0.65f);
-		debug_text_add_color(&a->text, cx - tw * 0.5f, cy, 36.0f, a->match.player_won_round ? 0.3f : 1.0f, a->match.player_won_round ? 1.0f : 0.35f, 0.35f, 1.0f, "%s", title);
-		debug_text_add_color(&a->text, cx - sw * 0.5f, cy + 44.0f, 22.0f, 0.95f, 0.95f, 0.95f, 0.95f, "%s", sub);
+		debug_text_rect(&a->text, cx - 260.0f*ui, cy - 30.0f*ui, 520.0f*ui, 110.0f*ui, 0.0f, 0.0f, 0.0f, 0.65f);
+		debug_text_add_color(&a->text, cx - tw * 0.5f, cy, 36.0f*ui, a->match.player_won_round ? 0.3f : 1.0f, a->match.player_won_round ? 1.0f : 0.35f, 0.35f, 1.0f, "%s", title);
+		debug_text_add_color(&a->text, cx - sw * 0.5f, cy + 44.0f*ui, 22.0f*ui, 0.95f, 0.95f, 0.95f, 0.95f, "%s", sub);
 	} else if (a->match.screen == SCREEN_MATCH_OVER) {
 		const char *title = a->match.player_won_match ? "MATCH WON" : "MATCH LOST";
 		const char *sub = "Press R to return to menu";
-		float tw = debug_text_measure(&a->text, 36.0f, title);
-		float sw = debug_text_measure(&a->text, 22.0f, sub);
+		float tw = debug_text_measure(&a->text, 36.0f*ui, title);
+		float sw = debug_text_measure(&a->text, 22.0f*ui, sub);
 		float cx = (float)a->renderer.width * 0.5f;
 		float cy = (float)a->renderer.height * 0.42f;
-		debug_text_rect(&a->text, cx - 280.0f, cy - 30.0f, 560.0f, 110.0f, 0.0f, 0.0f, 0.0f, 0.7f);
-		debug_text_add_color(&a->text, cx - tw * 0.5f, cy, 36.0f, a->match.player_won_match ? 0.3f : 1.0f, a->match.player_won_match ? 1.0f : 0.35f, 0.35f, 1.0f, "%s", title);
-		debug_text_add_color(&a->text, cx - sw * 0.5f, cy + 44.0f, 22.0f, 0.95f, 0.95f, 0.95f, 0.95f, "%s", sub);
+		debug_text_rect(&a->text, cx - 280.0f*ui, cy - 30.0f*ui, 560.0f*ui, 110.0f*ui, 0.0f, 0.0f, 0.0f, 0.7f);
+		debug_text_add_color(&a->text, cx - tw * 0.5f, cy, 36.0f*ui, a->match.player_won_match ? 0.3f : 1.0f, a->match.player_won_match ? 1.0f : 0.35f, 0.35f, 1.0f, "%s", title);
+		debug_text_add_color(&a->text, cx - sw * 0.5f, cy + 44.0f*ui, 22.0f*ui, 0.95f, 0.95f, 0.95f, 0.95f, "%s", sub);
 	}
 }
 
@@ -1675,9 +1681,12 @@ static void app_draw(struct app *a)
 	} else {
 		draw_hud(a);
 	}
-	debug_text_rect(&a->text, (float)a->renderer.width - 116.0f, HUD_MARGIN - 2.0f, 96.0f, 22.0f, 0.08f, 0.08f, 0.08f, 0.45f);
-	debug_text_add_color(&a->text, (float)a->renderer.width - 110.0f, HUD_MARGIN, 18.0f,
-			     0.8f, 0.85f, 0.9f, 0.7f, "%.0f fps", a->fps);
+	{
+		float ui = UI_SCALE;
+		debug_text_rect(&a->text, (float)a->renderer.width - 116.0f*ui, HUD_MARGIN*ui - 2.0f*ui, 96.0f*ui, 22.0f*ui, 0.08f, 0.08f, 0.08f, 0.45f);
+		debug_text_add_color(&a->text, (float)a->renderer.width - 110.0f*ui, HUD_MARGIN*ui, 18.0f*ui,
+				     0.8f, 0.85f, 0.9f, 0.7f, "%.0f fps", a->fps);
+	}
 	debug_text_end(&a->text);
 }
 
