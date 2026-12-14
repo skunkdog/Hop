@@ -45,6 +45,7 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 		a->pulse_charge = 0.0f;
 		a->pulse_cooldown = 0.0f;
 		a->pulse_charging = false;
+		a->has_robot_rescue = true;
 		a->stun_timer = 0.0f;
 		a->ai_level = BOT_DEFAULT_AI_LEVEL;
 	}

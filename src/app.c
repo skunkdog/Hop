@@ -742,6 +742,7 @@ static void app_update(struct app *a, float dt, bool jump)
 
 	/* Punch (Krisp) */
 	actor_tick_timers(&a->krisp, dt);
+	if (a->krisp.robot_rescue_timer > 0.0f) { a->krisp.robot_rescue_timer -= dt; if (a->krisp.robot_rescue_timer < 0.0f) a->krisp.robot_rescue_timer = 0.0f; }
 	if (a->input.captured && input_mouse_pressed(&a->input, MOUSE_LEFT) && a->krisp.alive && a->krisp.stun_timer <= 0.0f) {
 		vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
 		int bi;
@@ -808,6 +809,7 @@ static void app_update(struct app *a, float dt, bool jump)
 			float aim_skill;
 			if (!bot->alive) continue;
 			actor_tick_timers(bot, dt);
+			if (bot->robot_rescue_timer > 0.0f) { bot->robot_rescue_timer -= dt; if (bot->robot_rescue_timer < 0.0f) bot->robot_rescue_timer = 0.0f; }
 			{
 				float bspd = sqrtf(bot->body.vel[0]*bot->body.vel[0] + bot->body.vel[2]*bot->body.vel[2]);
 				float ar = (bot->body.grounded && bspd > 0.3f) ? (PLAYER_ANIM_RUN_SPEED * (bspd / RUN_SPEED)) : PLAYER_ANIM_IDLE_SPEED;
@@ -821,7 +823,17 @@ static void app_update(struct app *a, float dt, bool jump)
 				bot->body.vel[0] = 0.0f;
 				bot->body.vel[2] = 0.0f;
 				actor_simple_physics(bot, &a->level, dt);
-				if (bot->body.pos[1] < RESPAWN_Y) { bot->body.health = 0.0f; bot->alive = false; }
+				if (bot->body.pos[1] < RESPAWN_Y) {
+					if (bot->has_robot_rescue && !bot->robot_rescue_used) {
+						bot->robot_rescue_used = true;
+						bot->robot_rescue_timer = ROBOT_RESCUE_TIME;
+						bot->body.pos[1] = ROBOT_RESCUE_Y;
+						bot->body.vel[0] = 0.0f; bot->body.vel[1] = 0.0f; bot->body.vel[2] = 0.0f;
+						bot->body.grounded = false;
+					} else {
+						bot->body.health = 0.0f; bot->alive = false;
+					}
+				}
 				if (bot->alive) alive_bots++;
 				continue;
 			}
@@ -984,8 +996,16 @@ static void app_update(struct app *a, float dt, bool jump)
 			}
 
 			if (bot->body.pos[1] < RESPAWN_Y) {
-				bot->alive = false;
-				bot->body.health = 0.0f;
+				if (bot->has_robot_rescue && !bot->robot_rescue_used) {
+					bot->robot_rescue_used = true;
+					bot->robot_rescue_timer = ROBOT_RESCUE_TIME;
+					bot->body.pos[1] = ROBOT_RESCUE_Y;
+					bot->body.vel[0] = 0.0f; bot->body.vel[1] = 0.0f; bot->body.vel[2] = 0.0f;
+					bot->body.grounded = false;
+				} else {
+					bot->alive = false;
+					bot->body.health = 0.0f;
+				}
 			}
 			if (bot->alive) alive_bots++;
 		}
@@ -1447,6 +1467,7 @@ static void draw_world(struct app *a)
 	draw_actor(a, &a->krisp);
 	for (int i = 0; i < a->bot_count; i++) draw_actor(a, &a->bots[i]);
 	draw_robot(a, &a->krisp);
+	for (int i = 0; i < a->bot_count; i++) draw_robot(a, &a->bots[i]);
 	draw_laser_beam(a, &a->krisp);
 	for (int i = 0; i < a->bot_count; i++) draw_laser_beam(a, &a->bots[i]);
 	draw_flash_fx(a);
