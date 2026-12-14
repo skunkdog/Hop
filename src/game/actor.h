@@ -8,8 +8,31 @@
 #include "game/player.h"
 
 enum char_kind {
-	CHAR_KRISP = 0,
-	CHAR_DUMMY
+	CHAR_ACE = 0,
+	CHAR_TANK,
+	CHAR_VIPER,
+	CHAR_NOVA,
+	CHAR_BLITZ,
+	CHAR_COUNT
+};
+
+struct actor_profile {
+	enum char_kind kind;
+	const char *name;
+	float max_health;
+	float speed_mult;
+	int flash_max;
+	float flash_recharge;
+	float laser_energy_max;
+	float laser_drain;
+	float laser_regen;
+	float laser_dps;
+	float punch_damage;
+	float punch_knockback;
+	float pulse_damage;
+	float pulse_cooldown;
+	float pulse_radius;
+	vec3 tint; /* model tint */
 };
 
 struct actor {
@@ -25,13 +48,19 @@ struct actor {
 	/* ability: flash */
 	bool has_flash;
 	int flash_charges;
+	int flash_max_charges;
 	float flash_recharge_timer;
+	float flash_recharge_time;
 
 	/* ability: laser */
 	bool has_laser;
 	bool laser_toggle_wants;
 	float laser_tick_timer;
 	float laser_energy;
+	float laser_energy_max;
+	float laser_drain_rate;
+	float laser_regen_rate;
+	float laser_dps;
 	bool laser_locked;
 	bool laser_beam_active;
 	float laser_beam_timer;
@@ -45,6 +74,8 @@ struct actor {
 	float punch_combo_timer;
 	int punch_combo_step;
 	vec3 punch_hit_pos;
+	float punch_damage;
+	float punch_knockback;
 
 	/* passive */
 	bool has_robot_rescue;
@@ -55,15 +86,22 @@ struct actor {
 	bool has_pulse;
 	float pulse_charge;
 	float pulse_cooldown;
+	float pulse_cooldown_max;
+	float pulse_damage;
+	float pulse_radius;
 	bool pulse_charging;
 
 	/* status */
 	float slow_timer;
 	float stun_timer;
+
+	vec3 tint;
 };
 
 void actor_init(struct actor *a, enum char_kind kind, vec3 spawn, float facing);
 void actor_reset_round(struct actor *a, vec3 spawn, float facing);
 const char *actor_name(const struct actor *a);
+const char *actor_kind_name(enum char_kind kind);
+const struct actor_profile *actor_profile(enum char_kind kind);
 
 #endif

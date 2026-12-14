@@ -364,7 +364,7 @@ void player_update(struct player *p, const struct level *lvl,
 		return;
 	}
 
-	max_speed = RUN_SPEED;
+	max_speed = RUN_SPEED * p->speed_mult;
 
 	if (jump)
 		p->jump_buffer = JUMP_BUFFER;

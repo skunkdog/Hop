@@ -135,9 +135,88 @@
  * spinning forever with no window to close. */
 #define HEADLESS_DEFAULT_FRAMES 600
 
-/* Krisp (player character) */
-#define PLAYER_NAME "Krisp"
+/* Character defaults / shared */
 #define PLAYER_MAX_HEALTH 100.0f
+
+/* Ace (soldier/all-rounder) */
+#define ACE_NAME "Ace"
+#define ACE_HP 100.0f
+#define ACE_SPEED 1.0f
+#define ACE_FLASH_MAX 3
+#define ACE_FLASH_RECHARGE 5.0f
+#define ACE_LASER_ENERGY 18.0f
+#define ACE_LASER_DRAIN 6.0f
+#define ACE_LASER_REGEN 9.0f
+#define ACE_LASER_DPS 24.0f
+#define ACE_PUNCH_DAMAGE 10.0f
+#define ACE_PUNCH_KB 7.0f
+#define ACE_PULSE_DAMAGE 30.0f
+#define ACE_PULSE_COOLDOWN 10.0f
+#define ACE_PULSE_RADIUS 0.45f
+
+/* Tank (heavy/bruiser) */
+#define TANK_NAME "Tank"
+#define TANK_HP 140.0f
+#define TANK_SPEED 0.85f
+#define TANK_FLASH_MAX 3
+#define TANK_FLASH_RECHARGE 5.0f
+#define TANK_LASER_ENERGY 16.0f
+#define TANK_LASER_DRAIN 7.5f
+#define TANK_LASER_REGEN 7.0f
+#define TANK_LASER_DPS 16.0f
+#define TANK_PUNCH_DAMAGE 14.0f
+#define TANK_PUNCH_KB 9.5f
+#define TANK_PULSE_DAMAGE 30.0f
+#define TANK_PULSE_COOLDOWN 12.0f
+#define TANK_PULSE_RADIUS 0.45f
+
+/* Viper (assassin/speedster) */
+#define VIPER_NAME "Viper"
+#define VIPER_HP 80.0f
+#define VIPER_SPEED 1.20f
+#define VIPER_FLASH_MAX 4
+#define VIPER_FLASH_RECHARGE 3.5f
+#define VIPER_LASER_ENERGY 18.0f
+#define VIPER_LASER_DRAIN 6.0f
+#define VIPER_LASER_REGEN 9.0f
+#define VIPER_LASER_DPS 24.0f
+#define VIPER_PUNCH_DAMAGE 8.0f
+#define VIPER_PUNCH_KB 6.0f
+#define VIPER_PULSE_DAMAGE 24.0f
+#define VIPER_PULSE_COOLDOWN 10.0f
+#define VIPER_PULSE_RADIUS 0.40f
+
+/* Nova (zoner/tech) */
+#define NOVA_NAME "Nova"
+#define NOVA_HP 100.0f
+#define NOVA_SPEED 1.0f
+#define NOVA_FLASH_MAX 2
+#define NOVA_FLASH_RECHARGE 5.0f
+#define NOVA_LASER_ENERGY 24.0f
+#define NOVA_LASER_DRAIN 5.0f
+#define NOVA_LASER_REGEN 11.0f
+#define NOVA_LASER_DPS 32.0f
+#define NOVA_PUNCH_DAMAGE 8.0f
+#define NOVA_PUNCH_KB 6.0f
+#define NOVA_PULSE_DAMAGE 34.0f
+#define NOVA_PULSE_COOLDOWN 7.5f
+#define NOVA_PULSE_RADIUS 0.60f
+
+/* Blitz (rusher/brawler) */
+#define BLITZ_NAME "Blitz"
+#define BLITZ_HP 110.0f
+#define BLITZ_SPEED 1.10f
+#define BLITZ_FLASH_MAX 3
+#define BLITZ_FLASH_RECHARGE 5.0f
+#define BLITZ_LASER_ENERGY 14.0f
+#define BLITZ_LASER_DRAIN 7.0f
+#define BLITZ_LASER_REGEN 7.5f
+#define BLITZ_LASER_DPS 20.0f
+#define BLITZ_PUNCH_DAMAGE 13.0f
+#define BLITZ_PUNCH_KB 8.5f
+#define BLITZ_PULSE_DAMAGE 38.0f
+#define BLITZ_PULSE_COOLDOWN 9.0f
+#define BLITZ_PULSE_RADIUS 0.45f
 
 /* Robot companion (hovering near Krisp's head) */
 #define ROBOT_OFFSET_X 0.55f
@@ -185,7 +264,6 @@
 #define LASER_MUZZLE_OFFSET_Z 0.12f
 
 /* Dummy target */
-#define DUMMY_NAME "Bot"
 #define DUMMY_MAX_HEALTH 100.0f
 #define DUMMY_POS_X 0.0f
 #define DUMMY_POS_Y 2.5f

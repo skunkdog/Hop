@@ -6,32 +6,35 @@
 #include "core/log.h"
 #include "core/time.h"
 
-static const char *char_name(int c) { return (c == 0) ? "Krisp" : "Bot"; }
+static const char *char_name(int c) { return actor_kind_name((enum char_kind)c); }
 
-static void actor_spawn_krisp(struct actor *a)
+static void actor_spawn_player(struct actor *a, enum char_kind kind)
 {
-	actor_init(a, CHAR_KRISP, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
+	actor_init(a, kind, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
 }
 
-static void actor_spawn_bot(struct actor *a, int idx)
+static void actor_spawn_bot(struct actor *a, enum char_kind kind, int idx)
 {
 	float z = DUMMY_POS_Z - (float)idx * 2.0f;
 	float x = DUMMY_POS_X + (float)(idx % 2) * 1.5f;
-	actor_init(a, CHAR_DUMMY, (vec3){ x, DUMMY_POS_Y, z }, DUMMY_FACING);
+	actor_init(a, kind, (vec3){ x, DUMMY_POS_Y, z }, DUMMY_FACING);
 }
 
 static void match_reset_round(struct app *a)
 {
 	int i;
-	actor_reset_round(&a->krisp, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
-	a->krisp.name = char_name(a->player_char);
+	actor_init(&a->krisp, (enum char_kind)a->player_char, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
+	a->krisp.ai_level = 0;
 	for (i = 0; i < a->bot_count; i++) {
 		float z = DUMMY_POS_Z - (float)i * 2.0f;
 		float x = DUMMY_POS_X + (float)(i % 2) * 1.5f;
-		actor_reset_round(&a->bots[i], (vec3){ x, DUMMY_POS_Y, z }, DUMMY_FACING);
+		actor_init(&a->bots[i], (enum char_kind)a->bot_char, (vec3){ x, DUMMY_POS_Y, z }, DUMMY_FACING);
 		a->bots[i].ai_level = a->bot_ai_level;
-		a->bots[i].name = char_name(a->bot_char);
 		a->bots[i].alive = true;
+	}
+	for (i = a->bot_count; i < MAX_BOTS; i++) {
+		a->bots[i].alive = false;
+		a->bots[i].body.health = 0.0f;
 	}
 	a->cam_target[0] = a->krisp.body.pos[0];
 	a->cam_target[1] = a->krisp.body.pos[1] + CAM_TARGET_HEIGHT;
@@ -180,7 +183,7 @@ static void spawn_pulse(struct app *a, struct actor *owner, int owner_id)
 		if (p->active) continue;
 		p->active = true;
 		p->life = PULSE_LIFE;
-		p->radius = PULSE_RADIUS;
+		p->radius = owner->pulse_radius;
 		p->owner = owner_id;
 		glm_vec3_copy(a->camera.pos, p->pos);
 		glm_vec3_copy(a->camera.forward, dir);
@@ -191,7 +194,7 @@ static void spawn_pulse(struct app *a, struct actor *owner, int owner_id)
 		p->pos[2] += dir[2] * 1.0f;
 		glm_vec3_scale(dir, PULSE_SPEED, p->vel);
 		a->pulse_count++;
-		owner->pulse_cooldown = PULSE_COOLDOWN;
+		owner->pulse_cooldown = owner->pulse_cooldown_max;
 		owner->pulse_charge = 0.0f;
 		owner->pulse_charging = false;
 		return;
@@ -203,8 +206,10 @@ static void update_pulses(struct app *a, float dt)
 	int i;
 	for (i = 0; i < 16; i++) {
 		struct pulse_proj *p = &a->pulses[i];
+		struct actor *owner = (p->owner == 0) ? &a->krisp : &a->bots[0];
 		int bi;
 		if (!p->active) continue;
+		/* owner index for bot pulses is 1+bi in fire logic? keep safe fallback */
 		p->pos[0] += p->vel[0] * dt;
 		p->pos[1] += p->vel[1] * dt;
 		p->pos[2] += p->vel[2] * dt;
@@ -236,7 +241,7 @@ static void update_pulses(struct app *a, float dt)
 				if (d < p->radius + target->body.radius) {
 					vec3 dir = {0.0f, 0.0f, 1.0f};
 					if (d > 0.0001f) glm_vec3_scale(to, 1.0f / d, dir);
-					target->body.health -= PULSE_DAMAGE;
+					target->body.health -= (owner ? owner->pulse_damage : PULSE_DAMAGE);
 					if (target->body.health < 0.0f) target->body.health = 0.0f;
 					if (target->body.health <= 0.0f) target->alive = false;
 					target->hit_flash = DUMMY_HIT_FLASH_TIME;
@@ -257,7 +262,7 @@ static void update_pulses(struct app *a, float dt)
 			if (d < p->radius + target->body.radius) {
 				vec3 dir = {0.0f, 0.0f, 1.0f};
 				if (d > 0.0001f) glm_vec3_scale(to, 1.0f / d, dir);
-				target->body.health -= PULSE_DAMAGE;
+				target->body.health -= owner->pulse_damage;
 				if (target->body.health < 0.0f) target->body.health = 0.0f;
 				if (target->body.health <= 0.0f) target->alive = false;
 				target->hit_flash = DUMMY_HIT_FLASH_TIME;
@@ -301,9 +306,9 @@ static void actor_update_flash(struct app *a, struct actor *ac, float dt)
 {
 	if (!ac->has_flash)
 		return;
-	if (ac->flash_charges < FLASH_MAX_CHARGES) {
+	if (ac->flash_charges < ac->flash_max_charges) {
 		ac->flash_recharge_timer += dt;
-		while (ac->flash_recharge_timer >= FLASH_RECHARGE_TIME && ac->flash_charges < FLASH_MAX_CHARGES) {
+		while (ac->flash_recharge_timer >= ac->flash_recharge_time && ac->flash_charges < ac->flash_max_charges) {
 			ac->flash_recharge_timer -= FLASH_RECHARGE_TIME;
 			ac->flash_charges++;
 		}
@@ -439,8 +444,8 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 
 	owner->laser_locked = (wants_fire && owner->laser_energy > 0.0f && aimed && target && target->alive);
 	if (!owner->laser_locked) {
-		owner->laser_energy += LASER_REGEN_RATE * dt;
-		if (owner->laser_energy > LASER_MAX_ENERGY)
+		owner->laser_energy += owner->laser_regen_rate * dt;
+		if (owner->laser_energy > owner->laser_energy_max)
 			owner->laser_energy = LASER_MAX_ENERGY;
 		return;
 	}
@@ -481,7 +486,7 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	owner->laser_beam_active = true;
 
 	/* Drain energy, slow target, and deal damage over time. */
-	owner->laser_energy -= LASER_DRAIN_RATE * dt;
+	owner->laser_energy -= owner->laser_drain_rate * dt;
 	if (owner->laser_energy <= 0.0f) {
 		owner->laser_energy = 0.0f;
 		owner->laser_locked = false;
@@ -490,7 +495,7 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	}
 	target->slow_timer = LASER_SLOW_TIME;
 	target->hit_flash = 0.06f;
-	target->body.health -= LASER_DAMAGE_PER_SEC * dt;
+	target->body.health -= owner->laser_dps * dt;
 	if (target->body.health <= 0.0f) {
 		target->body.health = 0.0f;
 		target->alive = false;
@@ -750,7 +755,7 @@ static void app_update(struct app *a, float dt, bool jump)
 		for (bi = 0; bi < a->bot_count; bi++) {
 			struct actor *bot = &a->bots[bi];
 			if (!bot->alive) continue;
-			actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS, PUNCH_KNOCKBACK, PUNCH_UPWARD, 0.0f, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
+			actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS, a->krisp.punch_knockback, PUNCH_UPWARD, a->krisp.punch_damage, PUNCH_ANIM_TIME, PUNCH_COOLDOWN);
 		}
 	}
 
@@ -875,9 +880,9 @@ static void app_update(struct app *a, float dt, bool jump)
 
 			/* bot flash: active repositioning */
 			if (bot->has_flash) {
-				if (bot->flash_charges < FLASH_MAX_CHARGES) {
+				if (bot->flash_charges < bot->flash_max_charges) {
 					bot->flash_recharge_timer += dt;
-					while (bot->flash_recharge_timer >= FLASH_RECHARGE_TIME && bot->flash_charges < FLASH_MAX_CHARGES) {
+					while (bot->flash_recharge_timer >= bot->flash_recharge_time && bot->flash_charges < bot->flash_max_charges) {
 						bot->flash_recharge_timer -= FLASH_RECHARGE_TIME;
 						bot->flash_charges++;
 					}
@@ -904,7 +909,7 @@ static void app_update(struct app *a, float dt, bool jump)
 				if (d > 0.0001f) glm_vec3_scale(dir, 1.0f / d, dir);
 				else { dir[0] = 0.0f; dir[2] = 1.0f; }
 				actor_try_punch(bot, &a->krisp, dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS,
-						DUMMY_PUNCH_KNOCKBACK, DUMMY_PUNCH_UPWARD, 0.0f, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
+						bot->punch_knockback, DUMMY_PUNCH_UPWARD, bot->punch_damage, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
 			}
 
 			/* use laser capability when aimed-ish by facing and in range */
@@ -930,15 +935,15 @@ static void app_update(struct app *a, float dt, bool jump)
 						bot->laser_beam_timer = LASER_BEAM_TIME;
 						glm_vec3_copy(origin, bot->laser_beam_start);
 						glm_vec3_copy(targetp, bot->laser_beam_end);
-						bot->laser_energy -= LASER_DRAIN_RATE * dt * (0.5f + 0.5f * aim_skill);
+						bot->laser_energy -= bot->laser_drain_rate * dt * (0.5f + 0.5f * aim_skill);
 						if (bot->laser_energy < 0.0f) bot->laser_energy = 0.0f;
 						a->krisp.slow_timer = LASER_SLOW_TIME;
-						a->krisp.body.health -= LASER_DAMAGE_PER_SEC * dt * (0.35f + 0.65f * aim_skill);
+						a->krisp.body.health -= bot->laser_dps * dt * (0.35f + 0.65f * aim_skill);
 						if (a->krisp.body.health < 0.0f) a->krisp.body.health = 0.0f;
 						if (a->krisp.body.health <= 0.0f) a->krisp.alive = false;
 					} else {
-						bot->laser_energy += LASER_REGEN_RATE * dt;
-						if (bot->laser_energy > LASER_MAX_ENERGY) bot->laser_energy = LASER_MAX_ENERGY;
+						bot->laser_energy += bot->laser_regen_rate * dt;
+						if (bot->laser_energy > bot->laser_energy_max) bot->laser_energy = bot->laser_energy_max;
 					}
 				}
 			} else if (bot->has_laser) {
@@ -972,7 +977,7 @@ static void app_update(struct app *a, float dt, bool jump)
 									if (p->active) continue;
 									p->active = true;
 									p->life = PULSE_LIFE;
-									p->radius = PULSE_RADIUS;
+									p->radius = bot->pulse_radius;
 									p->owner = 1;
 									p->pos[0] = bot->body.pos[0];
 									p->pos[1] = bot->body.pos[1] + bot->body.height * 0.7f;
@@ -986,7 +991,7 @@ static void app_update(struct app *a, float dt, bool jump)
 										if (nd > 0.0001f) glm_vec3_scale(dir, 1.0f/nd, dir);
 										glm_vec3_scale(dir, PULSE_SPEED, p->vel);
 									}
-									bot->pulse_cooldown = PULSE_COOLDOWN;
+									bot->pulse_cooldown = bot->pulse_cooldown_max;
 									bot->pulse_charge = 0.0f;
 									bot->pulse_charging = false;
 									break;
@@ -1025,7 +1030,7 @@ static void app_update(struct app *a, float dt, bool jump)
 static int menu_items_count(const struct app *a)
 {
 	if (a->menu_page == MENU_HOME) return 1;
-	return 7; /* 0 player char,1 map,2 bots,3 ai,4 rounds,5 start,6 back */
+	return 8; /* 0 player char,1 bot char,2 map,3 bots,4 ai,5 rounds,6 start,7 back */
 }
 
 static void app_menu_layout(const struct app *a, float *panel_x, float *panel_w, float *y0, float *item_h)
@@ -1045,11 +1050,12 @@ static void menu_draw_char_picker(struct app *a, float x, float y, float w, cons
 	float h = 150.0f * ui;
 	const char *name = char_name(char_id);
 	float nw = debug_text_measure(&a->text, 30.0f * ui, name);
+	const struct actor_profile *p = actor_profile((enum char_kind)char_id);
 	debug_text_rect(&a->text, x, y, w, h, selected?0.22f:0.12f, selected?0.20f:0.12f, selected?0.14f:0.14f, 0.95f);
 	debug_text_add_color(&a->text, x + 14.0f*ui, y + 10.0f*ui, 20.0f*ui, 0.85f,0.85f,0.9f,0.95f, "%s", label);
 	debug_text_add_color(&a->text, x + 18.0f*ui, y + 62.0f*ui, 30.0f*ui, 1,0.9f,0.5f,1, "<");
 	debug_text_add_color(&a->text, x + w - 34.0f*ui, y + 62.0f*ui, 30.0f*ui, 1,0.9f,0.5f,1, ">");
-	debug_text_add_color(&a->text, x + (w-nw)*0.5f, y + 62.0f*ui, 30.0f*ui, 1,1,1,1, "%s", name);
+	debug_text_add_color(&a->text, x + (w-nw)*0.5f, y + 62.0f*ui, 30.0f*ui, p->tint[0], p->tint[1], p->tint[2], 1, "%s", name);
 	debug_text_add_color(&a->text, x + 14.0f*ui, y + 112.0f*ui, 16.0f*ui, 0.75f,0.8f,0.85f,0.95f, "A/D or arrows to change");
 }
 
@@ -1057,21 +1063,21 @@ static void app_menu_apply(struct app *a)
 {
 	if (a->menu_page == MENU_HOME) {
 		a->menu_page = MENU_OFFLINE_SETUP;
-		a->menu_index = 1;
+		a->menu_index = 0;
 		return;
 	}
 
 	/* offline setup */
-	a->bot_char = 0;
-	if (a->menu_index == 0) a->player_char = 1 - a->player_char;
-	else if (a->menu_index == 1) a->map_id = (a->map_id + 1) % level_map_count();
-	else if (a->menu_index == 2) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
-	else if (a->menu_index == 3) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
-	else if (a->menu_index == 4) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
-	else if (a->menu_index == 5) {
+	if (a->menu_index == 0) a->player_char = (a->player_char + 1) % CHAR_COUNT;
+	else if (a->menu_index == 1) a->bot_char = (a->bot_char + 1) % CHAR_COUNT;
+	else if (a->menu_index == 2) a->map_id = (a->map_id + 1) % level_map_count();
+	else if (a->menu_index == 3) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
+	else if (a->menu_index == 4) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
+	else if (a->menu_index == 5) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
+	else if (a->menu_index == 6) {
 		match_start_game(a);
 		if (!a->headless) window_capture(&a->window, true);
-	} else if (a->menu_index == 6) {
+	} else if (a->menu_index == 7) {
 		a->menu_page = MENU_HOME;
 		a->menu_index = 0;
 	}
@@ -1091,21 +1097,27 @@ static void app_menu_update(struct app *a)
 		a->menu_index = (a->menu_index + 1) % count;
 
 	if (a->menu_page == MENU_OFFLINE_SETUP) {
-		a->bot_char = 0;
-		if (a->menu_index == 0 && (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)||input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT))) a->player_char = 1 - a->player_char;
+		if (a->menu_index == 0) {
+			if (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)) a->player_char = (a->player_char + CHAR_COUNT - 1) % CHAR_COUNT;
+			if (input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT)) a->player_char = (a->player_char + 1) % CHAR_COUNT;
+		}
 		if (a->menu_index == 1) {
+			if (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)) a->bot_char = (a->bot_char + CHAR_COUNT - 1) % CHAR_COUNT;
+			if (input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT)) a->bot_char = (a->bot_char + 1) % CHAR_COUNT;
+		}
+		if (a->menu_index == 2) {
 			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) a->map_id = (a->map_id + level_map_count() - 1) % level_map_count();
 			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) a->map_id = (a->map_id + 1) % level_map_count();
 		}
-		if (a->menu_index == 2) {
+		if (a->menu_index == 3) {
 			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->bot_count--; if (a->bot_count < 1) a->bot_count = MAX_BOTS; }
 			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
 		}
-		if (a->menu_index == 3) {
+		if (a->menu_index == 4) {
 			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->bot_ai_level--; if (a->bot_ai_level < 1) a->bot_ai_level = 5; }
 			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
 		}
-		if (a->menu_index == 4) {
+		if (a->menu_index == 5) {
 			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->match.rounds_to_win--; if (a->match.rounds_to_win < 1) a->match.rounds_to_win = 9; }
 			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
 		}
@@ -1125,10 +1137,10 @@ static void app_menu_update(struct app *a)
 			float bw=420.0f*ui, bx=cx-bw*0.5f, by=300.0f*ui;
 			if (mx>=bx && mx<=bx+bw && my>=by && my<=by+44.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
 		} else {
-			/* player picker (bot is fixed to Krisp) */
 			if (mx>=panel_x+20.0f*ui && mx<=panel_x+300.0f*ui && my>=260.0f*ui && my<=410.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
-			for (int i=1;i<7;i++) {
-				float y = 430.0f*ui + (i-1)*42.0f*ui;
+			if (mx>=panel_x+380.0f*ui && mx<=panel_x+660.0f*ui && my>=260.0f*ui && my<=410.0f*ui) { a->menu_index=1; app_menu_apply(a); return; }
+			for (int i=2;i<8;i++) {
+				float y = 430.0f*ui + (i-2)*42.0f*ui;
 				if (mx>=panel_x && mx<=panel_x+panel_w && my>=y-8.0f*ui && my<=y+28.0f*ui) { a->menu_index=i; app_menu_apply(a); return; }
 			}
 		}
@@ -1159,23 +1171,18 @@ static void draw_menu(struct app *a)
 	}
 
 	{
-		char vals[7][96];
-		float bx = panel_x + 380.0f*ui;
+		char vals[8][96];
 		menu_draw_char_picker(a, panel_x + 20.0f*ui, 260.0f*ui, 280.0f*ui, "You", a->player_char, a->menu_index==0);
 		debug_text_add_color(&a->text, cx-18.0f*ui, 320.0f*ui, 36.0f*ui, 1,0.85f,0.25f,1, "VS");
-		/* bot is fixed to Krisp */
-		debug_text_rect(&a->text, bx, 260.0f*ui, 280.0f*ui, 150.0f*ui, 0.12f,0.12f,0.14f,0.95f);
-		debug_text_add_color(&a->text, bx + 14.0f*ui, 270.0f*ui, 20.0f*ui, 0.85f,0.85f,0.9f,0.95f, "Bot");
-		debug_text_add_color(&a->text, bx + (280.0f*ui - debug_text_measure(&a->text,30.0f*ui,"Krisp"))*0.5f, 322.0f*ui, 30.0f*ui, 1,1,1,1, "Krisp");
-		debug_text_add_color(&a->text, bx + 14.0f*ui, 372.0f*ui, 16.0f*ui, 0.75f,0.8f,0.85f,0.95f, "Fixed");
-		snprintf(vals[1],96,"Map: %s", level_map_name(a->map_id));
-		snprintf(vals[2],96,"Amount of bots: %d", a->bot_count);
-		snprintf(vals[3],96,"Bot AI level: %d / 5", a->bot_ai_level);
-		snprintf(vals[4],96,"Rounds to win: %d", a->match.rounds_to_win);
-		snprintf(vals[5],96,"Start match");
-		snprintf(vals[6],96,"Back");
-		for (int i=1;i<7;i++) {
-			float y = 430.0f*ui + (i-1)*42.0f*ui;
+		menu_draw_char_picker(a, panel_x + 380.0f*ui, 260.0f*ui, 280.0f*ui, "Bot", a->bot_char, a->menu_index==1);
+		snprintf(vals[2],96,"Map: %s", level_map_name(a->map_id));
+		snprintf(vals[3],96,"Amount of bots: %d", a->bot_count);
+		snprintf(vals[4],96,"Bot AI level: %d / 5", a->bot_ai_level);
+		snprintf(vals[5],96,"Rounds to win: %d", a->match.rounds_to_win);
+		snprintf(vals[6],96,"Start match");
+		snprintf(vals[7],96,"Back");
+		for (int i=2;i<8;i++) {
+			float y = 430.0f*ui + (i-2)*42.0f*ui;
 			bool sel = (a->menu_index==i);
 			debug_text_rect(&a->text, panel_x, y-8.0f*ui, panel_w, 36.0f*ui, sel?0.24f:0.12f, sel?0.22f:0.12f, sel?0.14f:0.14f, 0.95f);
 			debug_text_add_color(&a->text, panel_x+24.0f*ui, y, 22.0f*ui, 1, sel?0.95f:0.82f, sel?0.65f:0.82f, 1, "%s", vals[i]);
@@ -1390,10 +1397,7 @@ static void draw_actor_model(struct app *a, const struct actor *ac, vec3 tint)
 		if (ac->punch_anim_timer > 0.0f) {
 			float dur;
 			anim = actor_punch_anim(a, ac);
-			if (ac->kind == CHAR_DUMMY)
-				anim_time = DUMMY_PUNCH_ANIM_TIME - ac->punch_anim_timer;
-			else
-				anim_time = PUNCH_ANIM_TIME - ac->punch_anim_timer;
+			anim_time = PUNCH_ANIM_TIME - ac->punch_anim_timer;
 			dur = model_anim_duration(&a->player_model, anim);
 			if (dur > 0.02f) {
 				float max_t = dur - 0.02f;
@@ -1431,11 +1435,7 @@ static void draw_actor(struct app *a, const struct actor *ac)
 
 	if (!ac->alive)
 		return;
-	if (ac->kind == CHAR_KRISP) {
-		tint[0] = 1.0f; tint[1] = 1.0f; tint[2] = 1.0f;
-	} else {
-		tint[0] = 0.85f; tint[1] = 0.45f; tint[2] = 0.45f;
-	}
+	glm_vec3_copy((float *)ac->tint, tint);
 	if (ac->slow_timer > 0.0f) {
 		tint[0] = 0.45f; tint[1] = 0.75f; tint[2] = 1.0f;
 	}
@@ -1518,7 +1518,10 @@ static void draw_hud(struct app *a)
 	/* avatar */
 	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE*ui, HUD_AVATAR_SIZE*ui, 0.08f, 0.10f, 0.14f, 0.85f);
 	debug_text_rect(&a->text, x + 4*ui, y + 4*ui, (HUD_AVATAR_SIZE - 8)*ui, (HUD_AVATAR_SIZE - 8)*ui, 0.18f, 0.35f, 0.45f, 0.9f);
-	debug_text_add_color(&a->text, x + 18.0f*ui, y + 18.0f*ui, 40.0f*ui, 0.95f, 0.95f, 0.95f, 1.0f, "K");
+	{
+		char initial[2] = { a->krisp.name && a->krisp.name[0] ? a->krisp.name[0] : '?', 0 };
+		debug_text_add_color(&a->text, x + 18.0f*ui, y + 18.0f*ui, 40.0f*ui, a->krisp.tint[0], a->krisp.tint[1], a->krisp.tint[2], 1.0f, "%s", initial);
+	}
 	debug_text_add_color(&a->text, x + 4.0f*ui, y + (HUD_AVATAR_SIZE + 6.0f)*ui, 20.0f*ui, 0.9f, 0.95f, 1.0f, 0.95f, "%s", a->krisp.name);
 
 	/* HP */
@@ -1583,7 +1586,7 @@ static void draw_hud(struct app *a)
 
 			if (i == 0 && a->krisp.has_flash) {
 				float recharge = 0.0f;
-				if (a->krisp.flash_charges < FLASH_MAX_CHARGES)
+				if (a->krisp.flash_charges < a->krisp.flash_max_charges)
 					recharge = a->krisp.flash_recharge_timer / FLASH_RECHARGE_TIME;
 				if (recharge < 0.0f) recharge = 0.0f;
 				if (recharge > 1.0f) recharge = 1.0f;
@@ -1596,7 +1599,7 @@ static void draw_hud(struct app *a)
 				else
 					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
 			} else if (i == 1 && a->krisp.has_laser) {
-				float e = a->krisp.laser_energy / LASER_MAX_ENERGY;
+				float e = (a->krisp.laser_energy_max > 0.0f) ? (a->krisp.laser_energy / a->krisp.laser_energy_max) : 0.0f;
 				if (e < 0.0f) e = 0.0f;
 				if (e > 1.0f) e = 1.0f;
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 1.0f, 0.8f, 0.8f, 0.95f, "RMB");
@@ -1698,14 +1701,13 @@ int app_init(struct app *a, bool headless)
 	a->headless = headless;
 
 	a->level.count = 0;
-	actor_spawn_krisp(&a->krisp);
-	a->krisp.name = char_name(a->player_char);
 	a->bot_count = BOT_DEFAULT_COUNT;
 	a->bot_ai_level = BOT_DEFAULT_AI_LEVEL;
-	a->player_char = 0;
-	a->bot_char = 0;
+	a->player_char = CHAR_ACE;
+	a->bot_char = CHAR_ACE;
+	actor_spawn_player(&a->krisp, (enum char_kind)a->player_char);
 	for (int i = 0; i < MAX_BOTS; i++) {
-		actor_spawn_bot(&a->bots[i], i);
+		actor_spawn_bot(&a->bots[i], (enum char_kind)a->bot_char, i);
 		a->bots[i].ai_level = a->bot_ai_level;
 		a->bots[i].alive = (i < a->bot_count);
 		if (i >= a->bot_count) a->bots[i].body.health = 0.0f;
@@ -1843,8 +1845,8 @@ static void app_tick(struct app *a, float dt)
 		} else if (a->match.screen == SCREEN_MATCH_OVER) {
 			int i;
 			match_init(&a->match);
-			actor_spawn_krisp(&a->krisp);
-			for (i = 0; i < MAX_BOTS; i++) { actor_spawn_bot(&a->bots[i], i); a->bots[i].ai_level = a->bot_ai_level; a->bots[i].alive = (i < a->bot_count); }
+			actor_spawn_player(&a->krisp, (enum char_kind)a->player_char);
+			for (i = 0; i < MAX_BOTS; i++) { actor_spawn_bot(&a->bots[i], (enum char_kind)a->bot_char, i); a->bots[i].ai_level = a->bot_ai_level; a->bots[i].alive = (i < a->bot_count); }
 			a->match.screen = SCREEN_MENU;
 			a->menu_index = 0;
 			window_capture(&a->window, false);

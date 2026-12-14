@@ -90,3 +90,4 @@
 - Removed bot character selection from the bot-match menu and fixed bots to Krisp only.
 - Scaled in-game UI/menu/HUD by 1.5x via a single UI_SCALE tunable for better readability.
 - Added "N64 style fighting" subtitle under the HOP title in the main menu.
+- Replaced Krisp/Dummy with 5 selectable archetype characters (Ace/Tank/Viper/Nova/Blitz) with per-profile stats/abilities and tinted Mario texture variants.
