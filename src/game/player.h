@@ -40,5 +40,6 @@ struct player {
 void player_init(struct player *p, vec3 pos);
 void player_update(struct player *p, const struct level *lvl,
 		   const struct input *in, bool jump, float cam_yaw, float dt);
+bool player_blocked_at(const struct player *p, const struct level *lvl, vec3 pos);
 
 #endif

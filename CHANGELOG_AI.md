@@ -91,3 +91,4 @@
 - Scaled in-game UI/menu/HUD by 1.5x via a single UI_SCALE tunable for better readability.
 - Added "N64 style fighting" subtitle under the HOP title in the main menu.
 - Replaced Krisp/Dummy with 5 selectable archetype characters (Ace/Tank/Viper/Nova/Blitz) with per-profile stats/abilities and tinted Mario texture variants.
+- Gave each character distinct attacks/abilities (Ace pulse+laser, Tank slam/blast/quake/charge, Viper jab/needles/blink-strike, Nova zap/snare/orb, Blitz rush/burst/lunge) with matching HUD labels.

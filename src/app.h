@@ -16,12 +16,25 @@
 #include "gfx/renderer.h"
 #include "platform/window.h"
 
+enum proj_kind {
+	PROJ_PULSE = 0,
+	PROJ_NEEDLE,
+	PROJ_ZAP,
+	PROJ_GRAVITY_ORB
+};
+
 struct pulse_proj {
 	bool active;
+	enum proj_kind kind;
 	vec3 pos;
 	vec3 vel;
 	float life;
 	float radius;
+	float damage;
+	float stun;
+	float slow;
+	float knockback;
+	bool gravity;
 	int owner; /* 0=krisp, 1=dummy/bot */
 };
 

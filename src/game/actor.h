@@ -82,7 +82,7 @@ struct actor {
 	bool robot_rescue_used;
 	float robot_rescue_timer;
 
-	/* ability: pulse */
+	/* ability: pulse / special */
 	bool has_pulse;
 	float pulse_charge;
 	float pulse_cooldown;
@@ -90,6 +90,13 @@ struct actor {
 	float pulse_damage;
 	float pulse_radius;
 	bool pulse_charging;
+
+	/* generic attack state */
+	float rmb_cooldown;
+	float special_cooldown;
+	float speed_boost_timer;
+	float lunge_timer;
+	vec3 lunge_dir;
 
 	/* status */
 	float slow_timer;

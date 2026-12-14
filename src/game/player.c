@@ -49,7 +49,7 @@ static bool overlaps(const struct box *b, vec3 min, vec3 max)
 	       min[2] < b->max[2] && max[2] > b->min[2];
 }
 
-static bool player_blocked_at(const struct player *p, const struct level *lvl, vec3 pos)
+bool player_blocked_at(const struct player *p, const struct level *lvl, vec3 pos)
 {
 	vec3 min, max;
 	min[0] = pos[0] - p->radius;

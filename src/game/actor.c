@@ -103,6 +103,12 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 	a->pulse_radius = p->pulse_radius;
 	a->pulse_charging = false;
 
+	a->rmb_cooldown = 0.0f;
+	a->special_cooldown = 0.0f;
+	a->speed_boost_timer = 0.0f;
+	a->lunge_timer = 0.0f;
+	glm_vec3_zero(a->lunge_dir);
+
 	a->stun_timer = 0.0f;
 	a->ai_level = BOT_DEFAULT_AI_LEVEL;
 	glm_vec3_copy((float *)p->tint, a->tint);
