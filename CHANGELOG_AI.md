@@ -86,3 +86,4 @@
 - Made bots more active with frequent jumps/flash movement and added aim error so only level 5 bots stay perfect.
 - Fixed bot animations by enabling run/jump anim selection for non-krisp actors and using speed-based anim playback.
 - Gave bots robot rescue (drone) ability with fall recovery and robot rendering/timer updates.
+- Made bot laser fire from the robot muzzle instead of the body center.

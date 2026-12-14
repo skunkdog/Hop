@@ -909,8 +909,10 @@ static void app_update(struct app *a, float dt, bool jump)
 
 			/* use laser capability when aimed-ish by facing and in range */
 			if (bot->has_laser && a->krisp.alive && d < LASER_RANGE && bot->ai_level >= 2) {
-				/* simple bot laser: line check from bot to player, imperfect aim below max level */
-				vec3 origin = { bot->body.pos[0], bot->body.pos[1] + bot->body.height * 0.7f, bot->body.pos[2] };
+				/* simple bot laser: line check from bot robot to player, imperfect aim below max level */
+				vec3 origin;
+				robot_world_pos(bot, origin);
+				origin[1] += LASER_MUZZLE_OFFSET_Y;
 				vec3 targetp = { a->krisp.body.pos[0], a->krisp.body.pos[1] + a->krisp.body.height * 0.5f, a->krisp.body.pos[2] };
 				vec3 dir; float dist; float wall;
 				float aim_err = (bot->ai_level >= 5) ? 0.0f : (0.18f * (float)(5 - bot->ai_level));
