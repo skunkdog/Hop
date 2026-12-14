@@ -81,3 +81,4 @@
 - Renamed Dummy to Bot, added multi-bot support with menu bot-count/AI-level controls, and implemented basic capability-driven bot AI (move/jump/punch/laser/pulse).
 - Added menu character selection plumbing for player/bot and polished match-setup menu items for consistent keyboard/mouse control.
 - Reworked pulse into a 10s-cooldown stand-still cast (1s) that fires instantly on completion and stuns hit targets for 2s.
+- Doubled pulse damage to make the E stun-cast hit harder.

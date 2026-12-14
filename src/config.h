@@ -165,7 +165,7 @@
 #define PULSE_COOLDOWN 10.0f
 #define PULSE_SPEED 7.0f
 #define PULSE_RADIUS 1.2f
-#define PULSE_DAMAGE 15.0f
+#define PULSE_DAMAGE 30.0f
 #define PULSE_KNOCKBACK 10.0f
 #define PULSE_UPWARD 2.5f
 #define PULSE_LIFE 3.5f
