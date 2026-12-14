@@ -20,6 +20,7 @@ struct actor {
 	float hit_flash;
 	float anim_time;
 	float facing;
+	int ai_level; /* 1-5 for bots */
 
 	/* ability: flash */
 	bool has_flash;

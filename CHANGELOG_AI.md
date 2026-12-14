@@ -78,3 +78,4 @@
 - Made laser toggle require current crosshair aim so pressing E while not aiming no longer latches.
 - Moved laser to RMB hold (aim-to-fire) and increased laser damage to 10 DPS for stronger beam pressure.
 - Added hold-E charged pulse (3s) that fires a slow blue glowing sun projectile dealing 15 damage with knockback.
+- Renamed Dummy to Bot, added multi-bot support with menu bot-count/AI-level controls, and implemented basic capability-driven bot AI (move/jump/punch/laser/pulse).

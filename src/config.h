@@ -170,12 +170,17 @@
 #define PULSE_LIFE 3.5f
 #define PULSE_MAX 16
 
+/* Bots / AI */
+#define MAX_BOTS 4
+#define BOT_DEFAULT_COUNT 1
+#define BOT_DEFAULT_AI_LEVEL 3
+
 #define LASER_MUZZLE_OFFSET_X 0.0f
 #define LASER_MUZZLE_OFFSET_Y 0.0f
 #define LASER_MUZZLE_OFFSET_Z 0.12f
 
 /* Dummy target */
-#define DUMMY_NAME "Dummy"
+#define DUMMY_NAME "Bot"
 #define DUMMY_MAX_HEALTH 100.0f
 #define DUMMY_POS_X 0.0f
 #define DUMMY_POS_Y 2.5f

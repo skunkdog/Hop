@@ -5,6 +5,7 @@
 
 #include <cglm/cglm.h>
 
+#include "config.h"
 #include "core/input.h"
 #include "game/actor.h"
 #include "game/level.h"
@@ -32,7 +33,9 @@ struct app {
 	struct debug_text text;
 	struct level level;
 	struct actor krisp;
-	struct actor dummy;
+	struct actor bots[MAX_BOTS];
+	int bot_count;
+	int bot_ai_level;
 	struct match_state match;
 
 	struct model player_model;

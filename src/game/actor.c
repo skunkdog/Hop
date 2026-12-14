@@ -31,9 +31,20 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 		a->pulse_charge = 0.0f;
 		a->pulse_cooldown = 0.0f;
 		a->pulse_charging = false;
+		a->ai_level = 0;
 	} else {
 		a->name = DUMMY_NAME;
 		a->has_punch = true;
+		a->has_flash = true;
+		a->flash_charges = FLASH_MAX_CHARGES;
+		a->flash_recharge_timer = 0.0f;
+		a->has_laser = true;
+		a->laser_energy = LASER_MAX_ENERGY;
+		a->has_pulse = true;
+		a->pulse_charge = 0.0f;
+		a->pulse_cooldown = 0.0f;
+		a->pulse_charging = false;
+		a->ai_level = BOT_DEFAULT_AI_LEVEL;
 	}
 }
 
