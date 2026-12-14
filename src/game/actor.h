@@ -59,6 +59,7 @@ struct actor {
 
 	/* status */
 	float slow_timer;
+	float stun_timer;
 };
 
 void actor_init(struct actor *a, enum char_kind kind, vec3 spawn, float facing);
