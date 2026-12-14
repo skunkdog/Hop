@@ -6,6 +6,8 @@
 #include "core/log.h"
 #include "core/time.h"
 
+static const char *char_name(int c) { return (c == 0) ? "Krisp" : "Bot"; }
+
 static void actor_spawn_krisp(struct actor *a)
 {
 	actor_init(a, CHAR_KRISP, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
@@ -22,11 +24,13 @@ static void match_reset_round(struct app *a)
 {
 	int i;
 	actor_reset_round(&a->krisp, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
+	a->krisp.name = char_name(a->player_char);
 	for (i = 0; i < a->bot_count; i++) {
 		float z = DUMMY_POS_Z - (float)i * 2.0f;
 		float x = DUMMY_POS_X + (float)(i % 2) * 1.5f;
 		actor_reset_round(&a->bots[i], (vec3){ x, DUMMY_POS_Y, z }, DUMMY_FACING);
 		a->bots[i].ai_level = a->bot_ai_level;
+		a->bots[i].name = char_name(a->bot_char);
 		a->bots[i].alive = true;
 	}
 	a->cam_target[0] = a->krisp.body.pos[0];
@@ -913,17 +917,21 @@ static void app_menu_apply(struct app *a)
 		if (!a->headless)
 			window_capture(&a->window, true);
 	} else if (a->menu_index == 1) {
-		a->map_id = (a->map_id + 1) % level_map_count();
+		a->player_char = 1 - a->player_char;
 	} else if (a->menu_index == 2) {
+		a->bot_char = 1 - a->bot_char;
+	} else if (a->menu_index == 3) {
+		a->map_id = (a->map_id + 1) % level_map_count();
+	} else if (a->menu_index == 4) {
 		a->bot_count++;
 		if (a->bot_count > MAX_BOTS) a->bot_count = 1;
-	} else if (a->menu_index == 3) {
+	} else if (a->menu_index == 5) {
 		a->bot_ai_level++;
 		if (a->bot_ai_level > 5) a->bot_ai_level = 1;
-	} else if (a->menu_index == 4) {
+	} else if (a->menu_index == 6) {
 		a->match.rounds_to_win++;
 		if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1;
-	} else if (a->menu_index == 5) {
+	} else if (a->menu_index == 7) {
 		a->quit_requested = true;
 	}
 }
@@ -931,10 +939,10 @@ static void app_menu_apply(struct app *a)
 static void app_menu_layout(const struct app *a, float *panel_x, float *panel_w, float *y0, float *item_h)
 {
 	float cx = (float)a->renderer.width * 0.5f;
-	*panel_w = 560.0f;
+	*panel_w = 600.0f;
 	*panel_x = cx - *panel_w * 0.5f;
-	*y0 = 260.0f;
-	*item_h = 46.0f;
+	*y0 = 240.0f;
+	*item_h = 42.0f;
 }
 
 static int app_menu_item_at(struct app *a, float mx, float my)
@@ -942,9 +950,9 @@ static int app_menu_item_at(struct app *a, float mx, float my)
 	float panel_x, panel_w, y0, item_h;
 	int i;
 	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
-	for (i = 0; i < 6; i++) {
+	for (i = 0; i < 8; i++) {
 		float y = y0 + i * item_h;
-		if (mx >= panel_x && mx <= panel_x + panel_w && my >= y - 8.0f && my <= y + 34.0f)
+		if (mx >= panel_x && mx <= panel_x + panel_w && my >= y - 8.0f && my <= y + 30.0f)
 			return i;
 	}
 	return -1;
@@ -965,22 +973,24 @@ static void app_menu_update(struct app *a)
 	if (hover >= 0)
 		a->menu_index = hover;
 	if (input_pressed(&a->input, KEY_W) || input_pressed(&a->input, KEY_UP))
-		a->menu_index = (a->menu_index + 5) % 6;
+		a->menu_index = (a->menu_index + 7) % 8;
 	if (input_pressed(&a->input, KEY_S) || input_pressed(&a->input, KEY_DOWN))
-		a->menu_index = (a->menu_index + 1) % 6;
-	if (a->menu_index == 1) {
+		a->menu_index = (a->menu_index + 1) % 8;
+	if (a->menu_index == 1 && (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)||input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT))) a->player_char = 1 - a->player_char;
+	if (a->menu_index == 2 && (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)||input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT))) a->bot_char = 1 - a->bot_char;
+	if (a->menu_index == 3) {
 		if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) a->map_id = (a->map_id + level_map_count() - 1) % level_map_count();
 		if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) a->map_id = (a->map_id + 1) % level_map_count();
 	}
-	if (a->menu_index == 2) {
+	if (a->menu_index == 4) {
 		if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->bot_count--; if (a->bot_count < 1) a->bot_count = MAX_BOTS; }
 		if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
 	}
-	if (a->menu_index == 3) {
+	if (a->menu_index == 5) {
 		if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->bot_ai_level--; if (a->bot_ai_level < 1) a->bot_ai_level = 5; }
 		if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
 	}
-	if (a->menu_index == 4) {
+	if (a->menu_index == 6) {
 		if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->match.rounds_to_win--; if (a->match.rounds_to_win < 1) a->match.rounds_to_win = 9; }
 		if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
 	}
@@ -1471,44 +1481,44 @@ static void draw_menu(struct app *a)
 {
 	float cx = (float)a->renderer.width * 0.5f;
 	const char *title = "HOP";
-	const char *subtitle = "N64-style duel (prototype)";
+	const char *subtitle = "N64-style arena (prototype)";
 	float tw = debug_text_measure(&a->text, 72.0f, title);
 	float sw = debug_text_measure(&a->text, 24.0f, subtitle);
-	const char *items[6];
-	char map_buf[96]; char bots_buf[64]; char ai_buf[64]; char rounds_buf[64];
+	const char *items[8];
+	char pchar_buf[64]; char bchar_buf[64]; char map_buf[96]; char bots_buf[64]; char ai_buf[64]; char rounds_buf[64];
 	float panel_x, panel_w, y0, item_h;
 	int hover, i;
 
 	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
 	hover = app_menu_item_at(a, (float)a->input.cursor_x, (float)a->input.cursor_y);
 
-	(void)snprintf(map_buf, sizeof(map_buf), "Map: %s  (A/D or click)", level_map_name(a->map_id));
-	(void)snprintf(bots_buf, sizeof(bots_buf), "Bots: %d  (A/D or click)", a->bot_count);
-	(void)snprintf(ai_buf, sizeof(ai_buf), "Bot AI level: %d / 5  (A/D or click)", a->bot_ai_level);
-	(void)snprintf(rounds_buf, sizeof(rounds_buf), "Rounds to win: %d  (A/D or click)", a->match.rounds_to_win);
-	items[0] = "Start match";
-	items[1] = map_buf; items[2] = bots_buf; items[3] = ai_buf; items[4] = rounds_buf; items[5] = "Quit";
+	(void)snprintf(pchar_buf, sizeof(pchar_buf), "Player character: %s", char_name(a->player_char));
+	(void)snprintf(bchar_buf, sizeof(bchar_buf), "Bot character: %s", char_name(a->bot_char));
+	(void)snprintf(map_buf, sizeof(map_buf), "Map: %s", level_map_name(a->map_id));
+	(void)snprintf(bots_buf, sizeof(bots_buf), "Bots: %d", a->bot_count);
+	(void)snprintf(ai_buf, sizeof(ai_buf), "Bot AI level: %d / 5", a->bot_ai_level);
+	(void)snprintf(rounds_buf, sizeof(rounds_buf), "Rounds to win: %d", a->match.rounds_to_win);
+	items[0] = "Start match"; items[1]=pchar_buf; items[2]=bchar_buf; items[3]=map_buf; items[4]=bots_buf; items[5]=ai_buf; items[6]=rounds_buf; items[7]="Quit";
 
-	debug_text_add_color(&a->text, cx - tw * 0.5f, 120.0f, 72.0f, 0.95f, 0.85f, 0.25f, 1.0f, "%s", title);
-	debug_text_add_color(&a->text, cx - sw * 0.5f, 195.0f, 24.0f, 0.8f, 0.85f, 0.9f, 0.95f, "%s", subtitle);
-
-	for (i = 0; i < 6; i++) {
+	debug_text_add_color(&a->text, cx - tw * 0.5f, 110.0f, 72.0f, 0.95f, 0.85f, 0.25f, 1.0f, "%s", title);
+	debug_text_add_color(&a->text, cx - sw * 0.5f, 185.0f, 24.0f, 0.8f, 0.85f, 0.9f, 0.95f, "%s", subtitle);
+	for (i = 0; i < 8; i++) {
 		float y = y0 + i * item_h;
 		bool sel = (a->menu_index == i);
 		bool hov = (hover == i);
 		float bg = hov ? 0.28f : (sel ? 0.20f : 0.12f);
 		float bga = hov ? 0.95f : (sel ? 0.85f : 0.55f);
-		debug_text_rect(&a->text, panel_x, y - 8.0f, panel_w, 40.0f, bg, bg + 0.03f, bg + 0.06f, bga);
-		if (sel || hov) debug_text_rect(&a->text, panel_x, y - 8.0f, 4.0f, 40.0f, 0.95f, 0.75f, 0.25f, 0.95f);
-		debug_text_add_color(&a->text, panel_x + 24.0f, y, 24.0f, (sel||hov)?1.0f:0.82f, (sel||hov)?0.96f:0.82f, (sel||hov)?0.55f:0.82f, 0.98f, "%s", items[i]);
+		debug_text_rect(&a->text, panel_x, y - 8.0f, panel_w, 36.0f, bg, bg + 0.03f, bg + 0.06f, bga);
+		if (sel || hov) debug_text_rect(&a->text, panel_x, y - 8.0f, 4.0f, 36.0f, 0.95f, 0.75f, 0.25f, 0.95f);
+		debug_text_add_color(&a->text, panel_x + 24.0f, y, 22.0f, (sel||hov)?1.0f:0.82f, (sel||hov)?0.96f:0.82f, (sel||hov)?0.55f:0.82f, 0.98f, "%s", items[i]);
 	}
 	{
-		const char *help1 = "W/S or Up/Down: select   Enter/Space: confirm";
-		const char *help2 = "Mouse: hover + click   A/D: change values   Esc: quit";
+		const char *help1 = "W/S or Up/Down: select   Enter/Space/Click: confirm";
+		const char *help2 = "A/D or Left/Right: change values   Esc: quit";
 		float h1 = debug_text_measure(&a->text, 18.0f, help1);
 		float h2 = debug_text_measure(&a->text, 18.0f, help2);
-		debug_text_add_color(&a->text, cx - h1 * 0.5f, y0 + item_h * 6.0f + 32.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help1);
-		debug_text_add_color(&a->text, cx - h2 * 0.5f, y0 + item_h * 6.0f + 56.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help2);
+		debug_text_add_color(&a->text, cx - h1 * 0.5f, y0 + item_h * 8.0f + 24.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help1);
+		debug_text_add_color(&a->text, cx - h2 * 0.5f, y0 + item_h * 8.0f + 46.0f, 18.0f, 0.75f, 0.75f, 0.75f, 0.9f, "%s", help2);
 	}
 }
 
@@ -1541,8 +1551,11 @@ int app_init(struct app *a, bool headless)
 
 	a->level.count = 0;
 	actor_spawn_krisp(&a->krisp);
+	a->krisp.name = char_name(a->player_char);
 	a->bot_count = BOT_DEFAULT_COUNT;
 	a->bot_ai_level = BOT_DEFAULT_AI_LEVEL;
+	a->player_char = 0;
+	a->bot_char = 1;
 	for (int i = 0; i < MAX_BOTS; i++) {
 		actor_spawn_bot(&a->bots[i], i);
 		a->bots[i].ai_level = a->bot_ai_level;

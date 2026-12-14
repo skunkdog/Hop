@@ -36,6 +36,8 @@ struct app {
 	struct actor bots[MAX_BOTS];
 	int bot_count;
 	int bot_ai_level;
+	int player_char;
+	int bot_char;
 	struct match_state match;
 
 	struct model player_model;

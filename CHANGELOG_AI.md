@@ -79,3 +79,4 @@
 - Moved laser to RMB hold (aim-to-fire) and increased laser damage to 10 DPS for stronger beam pressure.
 - Added hold-E charged pulse (3s) that fires a slow blue glowing sun projectile dealing 15 damage with knockback.
 - Renamed Dummy to Bot, added multi-bot support with menu bot-count/AI-level controls, and implemented basic capability-driven bot AI (move/jump/punch/laser/pulse).
+- Added menu character selection plumbing for player/bot and polished match-setup menu items for consistent keyboard/mouse control.
