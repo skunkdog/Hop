@@ -808,7 +808,13 @@ static void app_update(struct app *a, float dt, bool jump)
 			float aim_skill;
 			if (!bot->alive) continue;
 			actor_tick_timers(bot, dt);
-			bot->anim_time += dt * 0.8f;
+			{
+				float bspd = sqrtf(bot->body.vel[0]*bot->body.vel[0] + bot->body.vel[2]*bot->body.vel[2]);
+				float ar = (bot->body.grounded && bspd > 0.3f) ? (PLAYER_ANIM_RUN_SPEED * (bspd / RUN_SPEED)) : PLAYER_ANIM_IDLE_SPEED;
+				if (ar < 0.05f) ar = 0.05f;
+				if (ar > PLAYER_ANIM_MAX_RATE) ar = PLAYER_ANIM_MAX_RATE;
+				bot->anim_time += dt * ar;
+			}
 			if (bot->stun_timer > 0.0f) {
 				bot->stun_timer -= dt;
 				if (bot->stun_timer < 0.0f) bot->stun_timer = 0.0f;
@@ -1366,9 +1372,9 @@ static void draw_actor_model(struct app *a, const struct actor *ac, vec3 tint)
 			anim = a->player_anim_ledge_climb;
 		} else if (ac->body.ledge_hanging) {
 			anim = a->player_anim_ledge_idle;
-		} else if (!ac->body.grounded && ac->kind == CHAR_KRISP) {
+		} else if (!ac->body.grounded) {
 			anim = a->player_anim_jump;
-		} else if (speed > 0.3f && ac->kind == CHAR_KRISP) {
+		} else if (speed > 0.3f) {
 			anim = a->player_anim_run;
 		} else {
 			idle_look_anim(a, &anim, &anim_time);

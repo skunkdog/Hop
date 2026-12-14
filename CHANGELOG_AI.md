@@ -84,3 +84,4 @@
 - Doubled pulse damage to make the E stun-cast hit harder.
 - Restyled menu to the LAN-era home/setup layout (Play with bots + VS character picker) without LAN tabs or pages.
 - Made bots more active with frequent jumps/flash movement and added aim error so only level 5 bots stay perfect.
+- Fixed bot animations by enabling run/jump anim selection for non-krisp actors and using speed-based anim playback.
