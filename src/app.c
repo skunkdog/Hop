@@ -828,22 +828,56 @@ static void app_update(struct app *a, float dt, bool jump)
 				bot->facing = atan2f(to_player[0], to_player[2]);
 
 			/* move toward player with level-based aggressiveness */
-			if (d > 1.6f) {
-				vec3 dir = { to_player[0], 0.0f, to_player[2] };
-				float spd = 2.5f + (float)bot->ai_level * 0.7f;
+			{
+				float spd = 2.8f + (float)bot->ai_level * 0.8f;
+				float jump_gate = 0.92f - (float)bot->ai_level * 0.03f;
 				if (bot->slow_timer > 0.0f) spd *= LASER_SLOW_FACTOR;
-				if (d > 0.0001f) glm_vec3_scale(dir, 1.0f / d, dir);
-				bot->body.vel[0] = dir[0] * spd;
-				bot->body.vel[2] = dir[2] * spd;
-				/* occasional jump to chase over bumps */
-				if (bot->body.grounded && bot->ai_level >= 2 && (sinf((float)a->sim_time * 1.7f + bi) > 0.98f))
-					bot->body.vel[1] = JUMP_SPEED * 0.9f;
-			} else {
-				bot->body.vel[0] *= 0.8f;
-				bot->body.vel[2] *= 0.8f;
+				if (d > 1.4f) {
+					vec3 dir = { to_player[0], 0.0f, to_player[2] };
+					if (d > 0.0001f) glm_vec3_scale(dir, 1.0f / d, dir);
+					bot->body.vel[0] = dir[0] * spd;
+					bot->body.vel[2] = dir[2] * spd;
+				} else {
+					/* strafe/circle when close */
+					vec3 side = { -to_player[2], 0.0f, to_player[0] };
+					float side_dir = (sinf((float)a->sim_time * (1.2f + 0.2f * (float)bot->ai_level) + (float)bi) > 0.0f) ? 1.0f : -1.0f;
+					if (d > 0.0001f) glm_vec3_scale(side, side_dir / d, side);
+					bot->body.vel[0] = side[0] * spd * 0.8f;
+					bot->body.vel[2] = side[2] * spd * 0.8f;
+				}
+				/* more active jumps: chase bumps, pressure, and occasional hops */
+				if (bot->body.grounded) {
+					float j = sinf((float)a->sim_time * (2.4f + 0.25f * (float)bot->ai_level) + (float)bi * 1.7f);
+					if (j > jump_gate || (d < 3.0f && j > 0.985f) || (d > 6.0f && bot->ai_level >= 3 && j > 0.97f))
+						bot->body.vel[1] = JUMP_SPEED * (0.9f + 0.05f * (float)(bot->ai_level % 3));
+				}
 			}
 
 			actor_simple_physics(bot, &a->level, dt);
+
+			/* bot flash: active repositioning */
+			if (bot->has_flash) {
+				if (bot->flash_charges < FLASH_MAX_CHARGES) {
+					bot->flash_recharge_timer += dt;
+					while (bot->flash_recharge_timer >= FLASH_RECHARGE_TIME && bot->flash_charges < FLASH_MAX_CHARGES) {
+						bot->flash_recharge_timer -= FLASH_RECHARGE_TIME;
+						bot->flash_charges++;
+					}
+					if (bot->flash_charges >= FLASH_MAX_CHARGES) bot->flash_recharge_timer = 0.0f;
+				}
+				if (bot->ai_level >= BOT_FLASH_MIN_LEVEL && bot->flash_charges > 0 && a->krisp.alive) {
+					float flash_roll = sinf((float)a->sim_time * 1.3f + (float)bi * 2.3f);
+					bool want_flash = (d > 5.5f && flash_roll > 0.995f) || (d < 2.0f && flash_roll < -0.997f);
+					if (want_flash) {
+						vec3 dir = { to_player[0], 0.0f, to_player[2] };
+						if (d < 2.0f) { dir[0] = -dir[0]; dir[2] = -dir[2]; } /* retreat when too close */
+						if (glm_vec3_norm2(dir) > 0.0001f) glm_vec3_normalize(dir);
+						bot->body.pos[0] += dir[0] * FLASH_DISTANCE;
+						bot->body.pos[2] += dir[2] * FLASH_DISTANCE;
+						bot->flash_charges--;
+					}
+				}
+			}
 
 			aim_skill = (float)bot->ai_level / 5.0f;
 			/* punch if close */
@@ -857,10 +891,16 @@ static void app_update(struct app *a, float dt, bool jump)
 
 			/* use laser capability when aimed-ish by facing and in range */
 			if (bot->has_laser && a->krisp.alive && d < LASER_RANGE && bot->ai_level >= 2) {
-				/* simple bot laser: direct line check from bot to player */
+				/* simple bot laser: line check from bot to player, imperfect aim below max level */
 				vec3 origin = { bot->body.pos[0], bot->body.pos[1] + bot->body.height * 0.7f, bot->body.pos[2] };
 				vec3 targetp = { a->krisp.body.pos[0], a->krisp.body.pos[1] + a->krisp.body.height * 0.5f, a->krisp.body.pos[2] };
 				vec3 dir; float dist; float wall;
+				float aim_err = (bot->ai_level >= 5) ? 0.0f : (0.18f * (float)(5 - bot->ai_level));
+				if (aim_err > 0.0f) {
+					targetp[0] += sinf((float)a->sim_time * 1.7f + (float)bi * 2.1f) * aim_err;
+					targetp[1] += cosf((float)a->sim_time * 1.3f + (float)bi) * aim_err * 0.5f;
+					targetp[2] += cosf((float)a->sim_time * 1.9f + (float)bi * 1.3f) * aim_err;
+				}
 				glm_vec3_sub(targetp, origin, dir); dist = glm_vec3_norm(dir);
 				if (dist > 0.001f) {
 					glm_vec3_scale(dir, 1.0f / dist, dir);
@@ -873,7 +913,7 @@ static void app_update(struct app *a, float dt, bool jump)
 						bot->laser_energy -= LASER_DRAIN_RATE * dt * (0.5f + 0.5f * aim_skill);
 						if (bot->laser_energy < 0.0f) bot->laser_energy = 0.0f;
 						a->krisp.slow_timer = LASER_SLOW_TIME;
-						a->krisp.body.health -= LASER_DAMAGE_PER_SEC * dt * (0.4f + 0.6f * aim_skill);
+						a->krisp.body.health -= LASER_DAMAGE_PER_SEC * dt * (0.35f + 0.65f * aim_skill);
 						if (a->krisp.body.health < 0.0f) a->krisp.body.health = 0.0f;
 						if (a->krisp.body.health <= 0.0f) a->krisp.alive = false;
 					} else {
@@ -918,7 +958,10 @@ static void app_update(struct app *a, float dt, bool jump)
 									p->pos[1] = bot->body.pos[1] + bot->body.height * 0.7f;
 									p->pos[2] = bot->body.pos[2];
 									{
+										float aim_err = (bot->ai_level >= 5) ? 0.0f : (0.25f * (float)(5 - bot->ai_level));
 										vec3 dir = { to_player[0], (a->krisp.body.pos[1] + 0.6f) - p->pos[1], to_player[2] };
+										dir[0] += sinf((float)a->sim_time * 1.1f + (float)bi) * aim_err;
+										dir[2] += cosf((float)a->sim_time * 1.4f + (float)bi) * aim_err;
 										float nd = glm_vec3_norm(dir);
 										if (nd > 0.0001f) glm_vec3_scale(dir, 1.0f/nd, dir);
 										glm_vec3_scale(dir, PULSE_SPEED, p->vel);
