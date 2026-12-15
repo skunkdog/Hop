@@ -186,22 +186,6 @@
 #define VIPER_PULSE_COOLDOWN 10.0f
 #define VIPER_PULSE_RADIUS 0.40f
 
-/* Nova (zoner/tech) */
-#define NOVA_NAME "Nova"
-#define NOVA_HP 100.0f
-#define NOVA_SPEED 1.0f
-#define NOVA_FLASH_MAX 2
-#define NOVA_FLASH_RECHARGE 5.0f
-#define NOVA_LASER_ENERGY 24.0f
-#define NOVA_LASER_DRAIN 5.0f
-#define NOVA_LASER_REGEN 11.0f
-#define NOVA_LASER_DPS 32.0f
-#define NOVA_PUNCH_DAMAGE 8.0f
-#define NOVA_PUNCH_KB 6.0f
-#define NOVA_PULSE_DAMAGE 34.0f
-#define NOVA_PULSE_COOLDOWN 7.5f
-#define NOVA_PULSE_RADIUS 0.60f
-
 /* Blitz (rusher/brawler) */
 #define BLITZ_NAME "Blitz"
 #define BLITZ_HP 110.0f

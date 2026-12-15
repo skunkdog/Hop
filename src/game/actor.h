@@ -11,7 +11,6 @@ enum char_kind {
 	CHAR_ACE = 0,
 	CHAR_TANK,
 	CHAR_VIPER,
-	CHAR_NOVA,
 	CHAR_BLITZ,
 	CHAR_COUNT
 };

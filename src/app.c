@@ -903,11 +903,6 @@ static void app_update(struct app *a, float dt, bool jump)
 				if (a->krisp.punch_cooldown <= 0.0f) {
 					for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS*0.8f, VIPER_JAB_KB, PUNCH_UPWARD*0.5f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN); }
 				}
-			} else if (a->krisp.kind == CHAR_NOVA) {
-				if (a->krisp.punch_cooldown <= 0.0f) {
-					a->krisp.punch_cooldown = NOVA_ZAP_COOLDOWN; a->krisp.punch_anim_timer = PUNCH_ANIM_TIME*0.5f;
-					spawn_projectile(a, &a->krisp, 0, PROJ_ZAP, a->camera.pos, a->camera.forward, NOVA_ZAP_SPEED, 1.8f, NOVA_ZAP_RADIUS, NOVA_ZAP_DAMAGE, 0.0f, 0.0f, 2.0f, false);
-				}
 			} else if (a->krisp.kind == CHAR_BLITZ) {
 				for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS, BLITZ_RUSH_KB, PUNCH_UPWARD, BLITZ_RUSH_DAMAGE, PUNCH_ANIM_TIME, BLITZ_RUSH_COOLDOWN); }
 				if (a->krisp.punch_cooldown > 0.0f) { a->krisp.body.vel[0] += forward[0]*BLITZ_RUSH_PUSH; a->krisp.body.vel[2] += forward[2]*BLITZ_RUSH_PUSH; }
@@ -929,12 +924,6 @@ static void app_update(struct app *a, float dt, bool jump)
 				a->krisp.rmb_cooldown = VIPER_NEEDLE_COOLDOWN;
 				spawn_projectile(a, &a->krisp, 0, PROJ_NEEDLE, a->camera.pos, a->camera.forward, VIPER_NEEDLE_SPEED, 1.2f, VIPER_NEEDLE_RADIUS, VIPER_NEEDLE_DAMAGE, 0.0f, 0.0f, 2.0f, false);
 			}
-		} else if (a->krisp.kind == CHAR_NOVA) {
-			/* snare beam: laser-like but lower dmg and strong slow */
-			struct actor *laser_target = NULL; float best_t = 1e9f;
-			for (bi = 0; bi < a->bot_count; bi++) { struct actor *b=&a->bots[bi]; float t=0; if(!b->alive) continue; if (ray_hit_actor(b, a->camera.pos, a->camera.forward, LASER_RANGE+12.0f, &t)) { if (t<best_t){best_t=t; laser_target=b;} } }
-			/* temporarily tweak dps by using actor's own (nova has set dps) and apply slow via target in laser update - laser already applies slow */
-			actor_update_laser(a, &a->krisp, laser_target, dt, input_mouse_down(&a->input, MOUSE_RIGHT));
 		} else if (a->krisp.kind == CHAR_BLITZ) {
 			if (input_mouse_pressed(&a->input, MOUSE_RIGHT) && a->krisp.rmb_cooldown <= 0.0f) {
 				vec3 c = { a->krisp.body.pos[0] + forward[0]*1.0f, a->krisp.body.pos[1]+0.4f, a->krisp.body.pos[2] + forward[2]*1.0f };
@@ -958,9 +947,6 @@ static void app_update(struct app *a, float dt, bool jump)
 				if (!player_blocked_at(&a->krisp.body, &a->level, dest)) { glm_vec3_copy(dest, a->krisp.body.pos); }
 				a->krisp.special_cooldown = VIPER_BLINK_STRIKE_COOLDOWN;
 				do_aoe(a, &a->krisp, (vec3){a->krisp.body.pos[0], a->krisp.body.pos[1]+0.4f, a->krisp.body.pos[2]}, 1.6f, VIPER_BLINK_STRIKE_DAMAGE, 6.0f, 0.0f, 0.0f);
-			} else if (a->krisp.kind == CHAR_NOVA) {
-				a->krisp.special_cooldown = NOVA_ORB_COOLDOWN;
-				spawn_projectile(a, &a->krisp, 0, PROJ_GRAVITY_ORB, a->camera.pos, a->camera.forward, NOVA_ORB_SPEED, 2.5f, NOVA_ORB_RADIUS, NOVA_ORB_DAMAGE, 0.0f, 1.5f, 4.0f, true);
 			} else if (a->krisp.kind == CHAR_BLITZ) {
 				a->krisp.special_cooldown = BLITZ_LUNGE_COOLDOWN;
 				a->krisp.lunge_timer = BLITZ_LUNGE_TIME;
@@ -1092,15 +1078,13 @@ static void app_update(struct app *a, float dt, bool jump)
 					if (d < DUMMY_PUNCH_RANGE && bot->punch_cooldown <= 0.0f) actor_try_punch(bot, &a->krisp, dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS*0.8f, VIPER_JAB_KB, PUNCH_UPWARD*0.5f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN);
 				} else if (bot->kind == CHAR_BLITZ) {
 					if (d < DUMMY_PUNCH_RANGE && bot->has_punch) { actor_try_punch(bot, &a->krisp, dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS, BLITZ_RUSH_KB, DUMMY_PUNCH_UPWARD, BLITZ_RUSH_DAMAGE, DUMMY_PUNCH_ANIM_TIME, BLITZ_RUSH_COOLDOWN); if (bot->punch_cooldown>0){ bot->body.vel[0]+=dir[0]*BLITZ_RUSH_PUSH; bot->body.vel[2]+=dir[2]*BLITZ_RUSH_PUSH; } }
-				} else if (bot->kind == CHAR_NOVA) {
-					/* Nova uses zap as RMB in special block; no melee */
 				} else {
 					if (d < DUMMY_PUNCH_RANGE && bot->has_punch) actor_try_punch(bot, &a->krisp, dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS, bot->punch_knockback, DUMMY_PUNCH_UPWARD, bot->punch_damage, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
 				}
 			}
 
-			/* laser / beam (Ace, Nova) */
-			if ((bot->kind == CHAR_ACE || bot->kind == CHAR_NOVA) && bot->has_laser && a->krisp.alive && d < LASER_RANGE && bot->ai_level >= 2) {
+			/* laser / beam (Ace) */
+			if (bot->kind == CHAR_ACE && bot->has_laser && a->krisp.alive && d < LASER_RANGE && bot->ai_level >= 2) {
 				/* simple bot laser: line check from bot robot to player, imperfect aim below max level */
 				vec3 origin;
 				robot_world_pos(bot, origin);
@@ -1133,7 +1117,7 @@ static void app_update(struct app *a, float dt, bool jump)
 						if (bot->laser_energy > bot->laser_energy_max) bot->laser_energy = bot->laser_energy_max;
 					}
 				}
-			} else if (bot->has_laser && (bot->kind == CHAR_ACE || bot->kind == CHAR_NOVA)) {
+			} else if (bot->has_laser && bot->kind == CHAR_ACE) {
 				bot->laser_energy += bot->laser_regen_rate * dt;
 				if (bot->laser_energy > bot->laser_energy_max) bot->laser_energy = bot->laser_energy_max;
 			}
@@ -1164,9 +1148,6 @@ static void app_update(struct app *a, float dt, bool jump)
 				} else if (bot->kind == CHAR_VIPER) {
 					if (bot->rmb_cooldown <= 0.0f && d < 10.0f) { bot->rmb_cooldown = VIPER_NEEDLE_COOLDOWN; spawn_projectile(a, bot, 1, PROJ_NEEDLE, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, dir, VIPER_NEEDLE_SPEED, 1.2f, VIPER_NEEDLE_RADIUS, VIPER_NEEDLE_DAMAGE, 0.0f, 0.0f, 2.0f, false); }
 					if (bot->special_cooldown <= 0.0f && d > 3.0f && d < 7.0f) { vec3 dest; glm_vec3_copy(bot->body.pos,dest); dest[0]+=dir[0]*VIPER_BLINK_STRIKE_RANGE; dest[2]+=dir[2]*VIPER_BLINK_STRIKE_RANGE; if (!player_blocked_at(&bot->body, &a->level, dest)) glm_vec3_copy(dest, bot->body.pos); bot->special_cooldown = VIPER_BLINK_STRIKE_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0], bot->body.pos[1]+0.4f, bot->body.pos[2]}, 1.6f, VIPER_BLINK_STRIKE_DAMAGE, 6.0f, 0.0f, 0.0f); }
-				} else if (bot->kind == CHAR_NOVA) {
-					if (bot->rmb_cooldown <= 0.0f && d < 12.0f) { bot->rmb_cooldown = NOVA_ZAP_COOLDOWN; spawn_projectile(a, bot, 1, PROJ_ZAP, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, dir, NOVA_ZAP_SPEED, 1.8f, NOVA_ZAP_RADIUS, NOVA_ZAP_DAMAGE, 0.0f, 0.0f, 2.0f, false); }
-					if (bot->special_cooldown <= 0.0f && d < 10.0f) { bot->special_cooldown = NOVA_ORB_COOLDOWN; spawn_projectile(a, bot, 1, PROJ_GRAVITY_ORB, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, (vec3){dir[0], 0.2f, dir[2]}, NOVA_ORB_SPEED, 2.5f, NOVA_ORB_RADIUS, NOVA_ORB_DAMAGE, 0.0f, 1.5f, 4.0f, true); }
 				} else if (bot->kind == CHAR_BLITZ) {
 					if (bot->rmb_cooldown <= 0.0f && d < 2.2f) { bot->rmb_cooldown = BLITZ_BURST_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0]+dir[0]*1.0f, bot->body.pos[1]+0.4f, bot->body.pos[2]+dir[2]*1.0f}, BLITZ_BURST_RANGE, BLITZ_BURST_DAMAGE, BLITZ_BURST_KB, 0.0f, 0.0f); }
 					if (bot->special_cooldown <= 0.0f && d < 5.0f) { bot->special_cooldown = BLITZ_LUNGE_COOLDOWN; bot->lunge_timer = BLITZ_LUNGE_TIME; bot->lunge_dir[0]=dir[0]*BLITZ_LUNGE_SPEED; bot->lunge_dir[1]=0; bot->lunge_dir[2]=dir[2]*BLITZ_LUNGE_SPEED; do_aoe(a, bot, (vec3){bot->body.pos[0]+dir[0]*1.2f, bot->body.pos[1]+0.4f, bot->body.pos[2]+dir[2]*1.2f}, 1.4f, BLITZ_LUNGE_DAMAGE, 10.0f, 0.0f, 0.0f); }
@@ -1762,7 +1743,7 @@ static void draw_hud(struct app *a)
 				if (recharge < 0.0f) recharge = 0.0f;
 				if (recharge > 1.0f) recharge = 1.0f;
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.75f, 0.95f, 1.0f, 0.95f, "SHIFT");
-				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"CHARGE":(a->krisp.kind==CHAR_VIPER)?"BLINK":(a->krisp.kind==CHAR_NOVA)?"PHASE":(a->krisp.kind==CHAR_BLITZ)?"DASH":"FLASH";
+				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"CHARGE":(a->krisp.kind==CHAR_VIPER)?"BLINK":(a->krisp.kind==CHAR_BLITZ)?"DASH":"FLASH";
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.8f, 0.9f, 1.0f, 0.95f, "%d/%d", a->krisp.flash_charges, FLASH_MAX_CHARGES);
 				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
@@ -1775,9 +1756,9 @@ static void draw_hud(struct app *a)
 				if (e < 0.0f) e = 0.0f;
 				if (e > 1.0f) e = 1.0f;
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 1.0f, 0.8f, 0.8f, 0.95f, "RMB");
-				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"BLAST":(a->krisp.kind==CHAR_VIPER)?"NEEDLE":(a->krisp.kind==CHAR_NOVA)?"SNARE":(a->krisp.kind==CHAR_BLITZ)?"BURST":"LASER";
+				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"BLAST":(a->krisp.kind==CHAR_VIPER)?"NEEDLE":(a->krisp.kind==CHAR_BLITZ)?"BURST":"LASER";
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
-				if (a->krisp.kind==CHAR_ACE || a->krisp.kind==CHAR_NOVA)
+				if (a->krisp.kind==CHAR_ACE)
 					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
 				else
 					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, a->krisp.rmb_cooldown>0.0f?"%.1fs":"RDY", a->krisp.rmb_cooldown);
@@ -1788,7 +1769,7 @@ static void draw_hud(struct app *a)
 				if (ch < 0.0f) ch = 0.0f;
 				if (ch > 1.0f) ch = 1.0f;
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.6f, 0.85f, 1.0f, 0.95f, "E");
-				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"QUAKE":(a->krisp.kind==CHAR_VIPER)?"STRIKE":(a->krisp.kind==CHAR_NOVA)?"ORB":(a->krisp.kind==CHAR_BLITZ)?"LUNGE":"PULSE";
+				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"QUAKE":(a->krisp.kind==CHAR_VIPER)?"STRIKE":(a->krisp.kind==CHAR_BLITZ)?"LUNGE":"PULSE";
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
 				{ float cd = (a->krisp.kind==CHAR_ACE)?a->krisp.pulse_cooldown:((a->krisp.special_cooldown>a->krisp.pulse_cooldown)?a->krisp.special_cooldown:a->krisp.pulse_cooldown);
 				if (cd > 0.0f)
