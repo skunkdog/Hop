@@ -30,6 +30,7 @@ void player_init(struct player *p, vec3 pos)
 	glm_vec3_zero(p->ledge_climb_start);
 	glm_vec3_zero(p->ledge_climb_target);
 	p->speed_mult = 1.0f;
+	p->vertical_mult = 1.0f;
 }
 
 static void bounds(const struct player *p, vec3 min, vec3 max)
@@ -377,7 +378,7 @@ void player_update(struct player *p, const struct level *lvl,
 	if (p->jump_buffer > 0.0f && (p->grounded || p->coyote > 0.0f)) {
 		bool coyote_jump = !p->grounded;
 
-		p->vel[1] = JUMP_SPEED;
+		p->vel[1] = JUMP_SPEED * p->vertical_mult;
 		p->grounded = false;
 		p->coyote = 0.0f;
 		p->jump_buffer = 0.0f;
@@ -391,7 +392,7 @@ void player_update(struct player *p, const struct level *lvl,
 
 	/* Variable jump height: releasing Space while rising shortens the jump. */
 	if (p->jumping && p->jump_cut && !input_down(in, KEY_SPACE) && p->vel[1] > 0.0f) {
-		float cut = JUMP_SPEED * JUMP_CUT_MULT;
+		float cut = JUMP_SPEED * JUMP_CUT_MULT * p->vertical_mult;
 
 		if (p->vel[1] > cut)
 			p->vel[1] = cut;
@@ -404,7 +405,7 @@ void player_update(struct player *p, const struct level *lvl,
 			p->jump_sustain += dt;
 			if (p->jump_sustain >= JUMP_SUSTAIN_TIME) {
 				p->jump_sustain = JUMP_SUSTAIN_TIME;
-				p->vel[1] += JUMP_SUSTAIN_IMPULSE;
+				p->vel[1] += JUMP_SUSTAIN_IMPULSE * p->vertical_mult;
 			}
 		}
 		/* After the sustain window elapses, do nothing (prevents repeated boosts). */
@@ -422,9 +423,9 @@ void player_update(struct player *p, const struct level *lvl,
 	{
 		bool was_grounded = (p->coyote > 0.0f);
 		p->grounded = false;
-		p->vel[1] -= GRAVITY * dt;
-		if (p->vel[1] < TERMINAL_VEL)
-			p->vel[1] = TERMINAL_VEL;
+		p->vel[1] -= GRAVITY * p->vertical_mult * dt;
+		if (p->vel[1] < TERMINAL_VEL * p->vertical_mult)
+			p->vel[1] = TERMINAL_VEL * p->vertical_mult;
 
 		/* X with step-up for small bumps/slopes */
 		{

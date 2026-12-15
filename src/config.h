@@ -174,6 +174,7 @@
 #define VIPER_NAME "Viper"
 #define VIPER_HP 80.0f
 #define VIPER_SPEED 0.60f
+#define VIPER_VERTICAL_MULT 1.35f
 #define VIPER_FLASH_MAX 4
 #define VIPER_FLASH_RECHARGE 3.5f
 #define VIPER_LASER_ENERGY 18.0f

@@ -116,6 +116,7 @@ void actor_init(struct actor *a, enum char_kind kind, vec3 spawn, float facing)
 	a->body.max_health = p->max_health;
 	a->body.health = p->max_health;
 	a->body.speed_mult = p->speed_mult;
+	a->body.vertical_mult = (kind == CHAR_VIPER) ? VIPER_VERTICAL_MULT : 1.0f;
 	a->facing = facing;
 	a->alive = true;
 	a->hit_flash = 0.0f;
@@ -134,5 +135,6 @@ void actor_reset_round(struct actor *a, vec3 spawn, float facing)
 	a->body.max_health = p->max_health;
 	a->body.health = p->max_health;
 	a->body.speed_mult = p->speed_mult;
+	a->body.vertical_mult = (kind == CHAR_VIPER) ? VIPER_VERTICAL_MULT : 1.0f;
 	a->facing = facing;
 }
