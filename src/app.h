@@ -40,6 +40,13 @@ struct pulse_proj {
 	int owner; /* 0=krisp, 1=dummy/bot */
 };
 
+struct explosion_fx {
+	bool active;
+	vec3 pos;
+	float timer;
+	float radius;
+};
+
 enum menu_page {
 	MENU_HOME = 0,
 	MENU_OFFLINE_SETUP
@@ -93,6 +100,9 @@ struct app {
 	/* projectiles */
 	struct pulse_proj pulses[16];
 	int pulse_count;
+
+	/* explosions */
+	struct explosion_fx explosions[16];
 
 	/* menu */
 	enum menu_page menu_page;

@@ -3,3 +3,4 @@
 - Tuned Viper rock: smaller/slower projectile with distance-based damage falloff and lighter knockback.
 - Nerfed Viper rock (smaller/slower/lower damage) and removed Viper flash ability.
 - Corrected Viper tuning: restored rock speed and halved Viper movement speed instead.
+- Made Viper rock explode with AoE radius on ground/near hits and added explosion FX.

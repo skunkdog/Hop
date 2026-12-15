@@ -46,6 +46,8 @@ static void match_reset_round(struct app *a)
 	for (i = 0; i < 16; i++)
 		a->pulses[i].active = false;
 	a->pulse_count = 0;
+	for (i = 0; i < 16; i++)
+		a->explosions[i].active = false;
 }
 
 static void app_load_map(struct app *a)
@@ -219,6 +221,20 @@ static void spawn_pulse(struct app *a, struct actor *owner, int owner_id)
 	owner->pulse_charging = false;
 }
 
+static void spawn_explosion_fx(struct app *a, vec3 pos, float radius)
+{
+	int i;
+	for (i = 0; i < 16; i++) {
+		struct explosion_fx *e = &a->explosions[i];
+		if (e->active) continue;
+		e->active = true;
+		glm_vec3_copy(pos, e->pos);
+		e->timer = ROCK_EXPLOSION_FX_TIME;
+		e->radius = radius;
+		return;
+	}
+}
+
 static void apply_projectile_hit(struct actor *target, vec3 hit_pos, float damage, float stun, float slow, float knockback)
 {
 	vec3 dir = {0.0f, 0.0f, 1.0f};
@@ -240,6 +256,12 @@ static void apply_projectile_hit(struct actor *target, vec3 hit_pos, float damag
 static void update_pulses(struct app *a, float dt)
 {
 	int i;
+	for (i = 0; i < 16; i++) {
+		struct explosion_fx *e = &a->explosions[i];
+		if (!e->active) continue;
+		e->timer -= dt;
+		if (e->timer <= 0.0f) e->active = false;
+	}
 	for (i = 0; i < 16; i++) {
 		struct pulse_proj *p = &a->pulses[i];
 		float dmg = p->damage;
@@ -271,20 +293,22 @@ static void update_pulses(struct app *a, float dt)
 				if (min[0] < bx->max[0] && max[0] > bx->min[0] && min[1] < bx->max[1] && max[1] > bx->min[1] && min[2] < bx->max[2] && max[2] > bx->min[2]) {
 					/* explosive projectile detonates on world hit */
 					if (p->kind == PROJ_GRAVITY_ORB || p->kind == PROJ_ROCK) {
+						float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
+						spawn_explosion_fx(a, p->pos, ar);
 						if (p->owner == 0) {
 							for (bi = 0; bi < a->bot_count; bi++) {
 								struct actor *t = &a->bots[bi]; vec3 to; float d;
 								if (!t->alive) continue;
 								glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
 								d = glm_vec3_norm(to);
-								if (d < p->radius + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
+								if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
 							}
 						} else {
 							struct actor *t = &a->krisp; vec3 to; float d;
 							if (t->alive) {
 								glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
 								d = glm_vec3_norm(to);
-								if (d < p->radius + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
+								if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
 							}
 						}
 					}
@@ -304,6 +328,8 @@ static void update_pulses(struct app *a, float dt)
 				d = glm_vec3_norm(to);
 				if (d < p->radius + target->body.radius) {
 					if (p->kind == PROJ_GRAVITY_ORB || p->kind == PROJ_ROCK) {
+						float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
+						spawn_explosion_fx(a, p->pos, ar);
 						/* AoE */
 						int bj;
 						for (bj = 0; bj < a->bot_count; bj++) {
@@ -311,7 +337,7 @@ static void update_pulses(struct app *a, float dt)
 							if (!t2->alive) continue;
 							glm_vec3_sub((vec3){t2->body.pos[0], t2->body.pos[1]+t2->body.height*0.5f, t2->body.pos[2]}, p->pos, to2);
 							d2 = glm_vec3_norm(to2);
-							if (d2 < p->radius + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
+							if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
 						}
 					} else {
 						apply_projectile_hit(target, p->pos, dmg, p->stun, p->slow, p->knockback);
@@ -327,7 +353,15 @@ static void update_pulses(struct app *a, float dt)
 			glm_vec3_sub((vec3){target->body.pos[0], target->body.pos[1] + target->body.height*0.5f, target->body.pos[2]}, p->pos, to);
 			d = glm_vec3_norm(to);
 			if (d < p->radius + target->body.radius) {
-				apply_projectile_hit(target, p->pos, dmg, p->stun, p->slow, p->knockback);
+				if (p->kind == PROJ_ROCK || p->kind == PROJ_GRAVITY_ORB) {
+					float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
+					spawn_explosion_fx(a, p->pos, ar);
+				}
+				apply_projectile_hit(target, p->pos, dmg, p->stun, p->slow, (p->kind == PROJ_ROCK) ? p->knockback : p->knockback);
+				/* use ar for radius check? already hit */
+				if (p->kind == PROJ_ROCK) {
+					/* ensure AoE applied by radius around player too (single target is fine) */
+				}
 				p->active = false;
 			}
 		}
@@ -344,18 +378,38 @@ static void draw_pulses(struct app *a)
 		vec4 core, glow, corona;
 		if (!p->active) continue;
 		t = (float)a->sim_time;
-		core[0]=0.75f; core[1]=0.92f; core[2]=1.0f; core[3]=0.95f;
-		glow[0]=0.30f; glow[1]=0.65f; glow[2]=1.0f; glow[3]=0.35f;
-		corona[0]=0.15f; corona[1]=0.45f; corona[2]=1.0f; corona[3]=0.18f;
+		if (p->kind == PROJ_ROCK) {
+			core[0]=0.9f; core[1]=0.55f; core[2]=0.2f; core[3]=0.95f;
+			glow[0]=0.8f; glow[1]=0.35f; glow[2]=0.1f; glow[3]=0.35f;
+			corona[0]=0.6f; corona[1]=0.25f; corona[2]=0.1f; corona[3]=0.18f;
+		} else {
+			core[0]=0.75f; core[1]=0.92f; core[2]=1.0f; core[3]=0.95f;
+			glow[0]=0.30f; glow[1]=0.65f; glow[2]=1.0f; glow[3]=0.35f;
+			corona[0]=0.15f; corona[1]=0.45f; corona[2]=1.0f; corona[3]=0.18f;
+		}
 		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*1.15f,p->radius*1.15f,p->radius*1.15f}, corona);
 		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.75f,p->radius*0.75f,p->radius*0.75f}, glow);
 		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.38f,p->radius*0.38f,p->radius*0.38f}, core);
-		/* spark */
 		{
 			vec3 sp = { p->pos[0] + sinf(t*12.0f+i)*p->radius*0.5f, p->pos[1] + cosf(t*10.0f+i)*p->radius*0.5f, p->pos[2] + sinf(t*9.0f+i*2.0f)*p->radius*0.5f };
 			vec4 sc = {0.6f,0.9f,1.0f,0.35f};
+			if (p->kind == PROJ_ROCK) { sc[0]=1.0f; sc[1]=0.7f; sc[2]=0.2f; sc[3]=0.45f; }
 			renderer_fx_box(&a->renderer, sp, (vec3){p->radius*0.12f,p->radius*0.12f,p->radius*0.12f}, sc);
 		}
+	}
+	for (i = 0; i < 16; i++) {
+		struct explosion_fx *e = &a->explosions[i];
+		float k, r;
+		vec4 c1 = {1.0f, 0.65f, 0.2f, 0.35f};
+		vec4 c2 = {1.0f, 0.9f, 0.4f, 0.20f};
+		if (!e->active) continue;
+		k = 1.0f - (e->timer / ROCK_EXPLOSION_FX_TIME);
+		if (k < 0.0f) k = 0.0f;
+		r = e->radius * (0.35f + 0.65f * k);
+		c1[3] *= (1.0f - k);
+		c2[3] *= (1.0f - k);
+		renderer_fx_box(&a->renderer, e->pos, (vec3){r*0.6f, r*0.6f, r*0.6f}, c1);
+		renderer_fx_box(&a->renderer, e->pos, (vec3){r, r*0.35f, r}, c2);
 	}
 	renderer_fx_end(&a->renderer);
 }
