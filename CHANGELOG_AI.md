@@ -1,3 +1,4 @@
 - Made Esc return to menu (not quit) and added a Leave option on the home menu.
 - Removed Blitz and reworked Viper (RMB explosive rock projectile, E rocket jump).
 - Tuned Viper rock: smaller/slower projectile with distance-based damage falloff and lighter knockback.
+- Nerfed Viper rock (smaller/slower/lower damage) and removed Viper flash ability.

@@ -60,7 +60,7 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 	a->alive = true;
 	a->facing = 0.0f;
 
-	a->has_flash = true;
+	a->has_flash = (kind != CHAR_VIPER);
 	a->flash_charges = p->flash_max;
 	a->flash_max_charges = p->flash_max;
 	a->flash_recharge_timer = 0.0f;
