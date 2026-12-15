@@ -20,7 +20,8 @@ enum proj_kind {
 	PROJ_PULSE = 0,
 	PROJ_NEEDLE,
 	PROJ_ZAP,
-	PROJ_GRAVITY_ORB
+	PROJ_GRAVITY_ORB,
+	PROJ_ROCK
 };
 
 struct pulse_proj {

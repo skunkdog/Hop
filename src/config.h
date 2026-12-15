@@ -186,22 +186,6 @@
 #define VIPER_PULSE_COOLDOWN 10.0f
 #define VIPER_PULSE_RADIUS 0.40f
 
-/* Blitz (rusher/brawler) */
-#define BLITZ_NAME "Blitz"
-#define BLITZ_HP 110.0f
-#define BLITZ_SPEED 1.10f
-#define BLITZ_FLASH_MAX 3
-#define BLITZ_FLASH_RECHARGE 5.0f
-#define BLITZ_LASER_ENERGY 14.0f
-#define BLITZ_LASER_DRAIN 7.0f
-#define BLITZ_LASER_REGEN 7.5f
-#define BLITZ_LASER_DPS 20.0f
-#define BLITZ_PUNCH_DAMAGE 13.0f
-#define BLITZ_PUNCH_KB 8.5f
-#define BLITZ_PULSE_DAMAGE 38.0f
-#define BLITZ_PULSE_COOLDOWN 9.0f
-#define BLITZ_PULSE_RADIUS 0.45f
-
 /* Robot companion (hovering near Krisp's head) */
 #define ROBOT_OFFSET_X 0.55f
 #define ROBOT_OFFSET_Y 1.75f
@@ -265,13 +249,13 @@
 #define VIPER_JAB_DAMAGE 7.0f
 #define VIPER_JAB_KB 4.5f
 #define VIPER_JAB_COOLDOWN 0.18f
-#define VIPER_NEEDLE_SPEED 20.0f
-#define VIPER_NEEDLE_DAMAGE 8.0f
-#define VIPER_NEEDLE_COOLDOWN 0.45f
-#define VIPER_NEEDLE_RADIUS 0.18f
-#define VIPER_BLINK_STRIKE_RANGE 6.0f
-#define VIPER_BLINK_STRIKE_DAMAGE 18.0f
-#define VIPER_BLINK_STRIKE_COOLDOWN 7.0f
+#define VIPER_ROCK_SPEED 18.0f
+#define VIPER_ROCK_DAMAGE 28.0f
+#define VIPER_ROCK_RADIUS 2.4f
+#define VIPER_ROCK_COOLDOWN 0.85f
+#define VIPER_ROCK_KB 10.0f
+#define VIPER_ROCKET_JUMP_VEL 14.0f
+#define VIPER_ROCKET_JUMP_COOLDOWN 6.0f
 
 /* Nova attacks */
 #define NOVA_ZAP_SPEED 18.0f

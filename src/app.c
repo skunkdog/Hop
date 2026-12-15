@@ -258,8 +258,8 @@ static void update_pulses(struct app *a, float dt)
 			for (b = 0; b < a->level.count; b++) {
 				const struct box *bx = &a->level.boxes[b];
 				if (min[0] < bx->max[0] && max[0] > bx->min[0] && min[1] < bx->max[1] && max[1] > bx->min[1] && min[2] < bx->max[2] && max[2] > bx->min[2]) {
-					/* gravity orb explodes on world hit */
-					if (p->kind == PROJ_GRAVITY_ORB) {
+					/* explosive projectile detonates on world hit */
+					if (p->kind == PROJ_GRAVITY_ORB || p->kind == PROJ_ROCK) {
 						if (p->owner == 0) {
 							for (bi = 0; bi < a->bot_count; bi++) {
 								struct actor *t = &a->bots[bi]; vec3 to; float d;
@@ -292,7 +292,7 @@ static void update_pulses(struct app *a, float dt)
 				glm_vec3_sub((vec3){target->body.pos[0], target->body.pos[1] + target->body.height*0.5f, target->body.pos[2]}, p->pos, to);
 				d = glm_vec3_norm(to);
 				if (d < p->radius + target->body.radius) {
-					if (p->kind == PROJ_GRAVITY_ORB) {
+					if (p->kind == PROJ_GRAVITY_ORB || p->kind == PROJ_ROCK) {
 						/* AoE */
 						int bj;
 						for (bj = 0; bj < a->bot_count; bj++) {
@@ -424,7 +424,7 @@ static void actor_update_flash(struct app *a, struct actor *ac, float dt)
 			}
 			glm_vec3_copy(ac->body.pos, a->flash_fx_end);
 			a->flash_fx_timer = FLASH_FX_DURATION;
-			if (ac->kind == CHAR_BLITZ) ac->speed_boost_timer = 1.2f;
+
 		}
 
 		/* Flash cancels owner's laser lock. */
@@ -903,10 +903,6 @@ static void app_update(struct app *a, float dt, bool jump)
 				if (a->krisp.punch_cooldown <= 0.0f) {
 					for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS*0.8f, VIPER_JAB_KB, PUNCH_UPWARD*0.5f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN); }
 				}
-			} else if (a->krisp.kind == CHAR_BLITZ) {
-				for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS, BLITZ_RUSH_KB, PUNCH_UPWARD, BLITZ_RUSH_DAMAGE, PUNCH_ANIM_TIME, BLITZ_RUSH_COOLDOWN); }
-				if (a->krisp.punch_cooldown > 0.0f) { a->krisp.body.vel[0] += forward[0]*BLITZ_RUSH_PUSH; a->krisp.body.vel[2] += forward[2]*BLITZ_RUSH_PUSH; }
-			}
 		}
 
 		/* RMB */
@@ -921,16 +917,9 @@ static void app_update(struct app *a, float dt, bool jump)
 			}
 		} else if (a->krisp.kind == CHAR_VIPER) {
 			if (input_mouse_pressed(&a->input, MOUSE_RIGHT) && a->krisp.rmb_cooldown <= 0.0f) {
-				a->krisp.rmb_cooldown = VIPER_NEEDLE_COOLDOWN;
-				spawn_projectile(a, &a->krisp, 0, PROJ_NEEDLE, a->camera.pos, a->camera.forward, VIPER_NEEDLE_SPEED, 1.2f, VIPER_NEEDLE_RADIUS, VIPER_NEEDLE_DAMAGE, 0.0f, 0.0f, 2.0f, false);
+				a->krisp.rmb_cooldown = VIPER_ROCK_COOLDOWN;
+				spawn_projectile(a, &a->krisp, 0, PROJ_ROCK, a->camera.pos, a->camera.forward, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false);
 			}
-		} else if (a->krisp.kind == CHAR_BLITZ) {
-			if (input_mouse_pressed(&a->input, MOUSE_RIGHT) && a->krisp.rmb_cooldown <= 0.0f) {
-				vec3 c = { a->krisp.body.pos[0] + forward[0]*1.0f, a->krisp.body.pos[1]+0.4f, a->krisp.body.pos[2] + forward[2]*1.0f };
-				a->krisp.rmb_cooldown = BLITZ_BURST_COOLDOWN;
-				do_aoe(a, &a->krisp, c, BLITZ_BURST_RANGE, BLITZ_BURST_DAMAGE, BLITZ_BURST_KB, 0.0f, 0.0f);
-			}
-		}
 
 		/* E special */
 		if (input_pressed(&a->input, KEY_E) && a->krisp.special_cooldown <= 0.0f && a->krisp.pulse_cooldown <= 0.0f) {
@@ -941,18 +930,9 @@ static void app_update(struct app *a, float dt, bool jump)
 				a->krisp.special_cooldown = TANK_QUAKE_COOLDOWN;
 				do_aoe(a, &a->krisp, (vec3){a->krisp.body.pos[0], a->krisp.body.pos[1]+0.2f, a->krisp.body.pos[2]}, TANK_QUAKE_RADIUS, TANK_QUAKE_DAMAGE, TANK_QUAKE_KB, 0.2f, 0.0f);
 			} else if (a->krisp.kind == CHAR_VIPER) {
-				/* blink strike: teleport forward then AoE hit */
-				vec3 dest; glm_vec3_copy(a->krisp.body.pos, dest);
-				dest[0] += forward[0]*VIPER_BLINK_STRIKE_RANGE; dest[2] += forward[2]*VIPER_BLINK_STRIKE_RANGE;
-				if (!player_blocked_at(&a->krisp.body, &a->level, dest)) { glm_vec3_copy(dest, a->krisp.body.pos); }
-				a->krisp.special_cooldown = VIPER_BLINK_STRIKE_COOLDOWN;
-				do_aoe(a, &a->krisp, (vec3){a->krisp.body.pos[0], a->krisp.body.pos[1]+0.4f, a->krisp.body.pos[2]}, 1.6f, VIPER_BLINK_STRIKE_DAMAGE, 6.0f, 0.0f, 0.0f);
-			} else if (a->krisp.kind == CHAR_BLITZ) {
-				a->krisp.special_cooldown = BLITZ_LUNGE_COOLDOWN;
-				a->krisp.lunge_timer = BLITZ_LUNGE_TIME;
-				a->krisp.lunge_dir[0] = forward[0]*BLITZ_LUNGE_SPEED; a->krisp.lunge_dir[1]=0; a->krisp.lunge_dir[2]=forward[2]*BLITZ_LUNGE_SPEED;
-				a->krisp.punch_anim_timer = PUNCH_ANIM_TIME;
-				do_aoe(a, &a->krisp, (vec3){a->krisp.body.pos[0]+forward[0]*1.2f, a->krisp.body.pos[1]+0.4f, a->krisp.body.pos[2]+forward[2]*1.2f}, 1.4f, BLITZ_LUNGE_DAMAGE, 10.0f, 0.0f, 0.0f);
+				a->krisp.special_cooldown = VIPER_ROCKET_JUMP_COOLDOWN;
+				a->krisp.body.vel[1] = VIPER_ROCKET_JUMP_VEL;
+				a->krisp.body.grounded = false;
 			}
 		}
 	}
@@ -1076,8 +1056,6 @@ static void app_update(struct app *a, float dt, bool jump)
 					if (d < 2.0f && bot->punch_cooldown <= 0.0f) { bot->punch_cooldown = TANK_SLAM_COOLDOWN; bot->punch_anim_timer = PUNCH_ANIM_TIME; do_aoe(a, bot, (vec3){bot->body.pos[0]+dir[0]*1.2f, bot->body.pos[1]+0.2f, bot->body.pos[2]+dir[2]*1.2f}, TANK_SLAM_RADIUS, TANK_SLAM_DAMAGE, TANK_SLAM_KB, 0.0f, 0.0f); }
 				} else if (bot->kind == CHAR_VIPER) {
 					if (d < DUMMY_PUNCH_RANGE && bot->punch_cooldown <= 0.0f) actor_try_punch(bot, &a->krisp, dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS*0.8f, VIPER_JAB_KB, PUNCH_UPWARD*0.5f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN);
-				} else if (bot->kind == CHAR_BLITZ) {
-					if (d < DUMMY_PUNCH_RANGE && bot->has_punch) { actor_try_punch(bot, &a->krisp, dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS, BLITZ_RUSH_KB, DUMMY_PUNCH_UPWARD, BLITZ_RUSH_DAMAGE, DUMMY_PUNCH_ANIM_TIME, BLITZ_RUSH_COOLDOWN); if (bot->punch_cooldown>0){ bot->body.vel[0]+=dir[0]*BLITZ_RUSH_PUSH; bot->body.vel[2]+=dir[2]*BLITZ_RUSH_PUSH; } }
 				} else {
 					if (d < DUMMY_PUNCH_RANGE && bot->has_punch) actor_try_punch(bot, &a->krisp, dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS, bot->punch_knockback, DUMMY_PUNCH_UPWARD, bot->punch_damage, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
 				}
@@ -1146,11 +1124,8 @@ static void app_update(struct app *a, float dt, bool jump)
 					if (bot->rmb_cooldown <= 0.0f && d < TANK_BLAST_RANGE) { bot->rmb_cooldown = TANK_BLAST_COOLDOWN; do_cone_blast(a, bot, origin, dir, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE); }
 					if (bot->special_cooldown <= 0.0f && d < 2.5f) { bot->special_cooldown = TANK_QUAKE_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0], bot->body.pos[1]+0.2f, bot->body.pos[2]}, TANK_QUAKE_RADIUS, TANK_QUAKE_DAMAGE, TANK_QUAKE_KB, 0.2f, 0.0f); }
 				} else if (bot->kind == CHAR_VIPER) {
-					if (bot->rmb_cooldown <= 0.0f && d < 10.0f) { bot->rmb_cooldown = VIPER_NEEDLE_COOLDOWN; spawn_projectile(a, bot, 1, PROJ_NEEDLE, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, dir, VIPER_NEEDLE_SPEED, 1.2f, VIPER_NEEDLE_RADIUS, VIPER_NEEDLE_DAMAGE, 0.0f, 0.0f, 2.0f, false); }
-					if (bot->special_cooldown <= 0.0f && d > 3.0f && d < 7.0f) { vec3 dest; glm_vec3_copy(bot->body.pos,dest); dest[0]+=dir[0]*VIPER_BLINK_STRIKE_RANGE; dest[2]+=dir[2]*VIPER_BLINK_STRIKE_RANGE; if (!player_blocked_at(&bot->body, &a->level, dest)) glm_vec3_copy(dest, bot->body.pos); bot->special_cooldown = VIPER_BLINK_STRIKE_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0], bot->body.pos[1]+0.4f, bot->body.pos[2]}, 1.6f, VIPER_BLINK_STRIKE_DAMAGE, 6.0f, 0.0f, 0.0f); }
-				} else if (bot->kind == CHAR_BLITZ) {
-					if (bot->rmb_cooldown <= 0.0f && d < 2.2f) { bot->rmb_cooldown = BLITZ_BURST_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0]+dir[0]*1.0f, bot->body.pos[1]+0.4f, bot->body.pos[2]+dir[2]*1.0f}, BLITZ_BURST_RANGE, BLITZ_BURST_DAMAGE, BLITZ_BURST_KB, 0.0f, 0.0f); }
-					if (bot->special_cooldown <= 0.0f && d < 5.0f) { bot->special_cooldown = BLITZ_LUNGE_COOLDOWN; bot->lunge_timer = BLITZ_LUNGE_TIME; bot->lunge_dir[0]=dir[0]*BLITZ_LUNGE_SPEED; bot->lunge_dir[1]=0; bot->lunge_dir[2]=dir[2]*BLITZ_LUNGE_SPEED; do_aoe(a, bot, (vec3){bot->body.pos[0]+dir[0]*1.2f, bot->body.pos[1]+0.4f, bot->body.pos[2]+dir[2]*1.2f}, 1.4f, BLITZ_LUNGE_DAMAGE, 10.0f, 0.0f, 0.0f); }
+					if (bot->rmb_cooldown <= 0.0f && d < 14.0f) { bot->rmb_cooldown = VIPER_ROCK_COOLDOWN; spawn_projectile(a, bot, 1, PROJ_ROCK, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, dir, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false); }
+					if (bot->special_cooldown <= 0.0f && (d < 3.0f || bot->body.pos[1] < a->krisp.body.pos[1] - 1.0f)) { bot->special_cooldown = VIPER_ROCKET_JUMP_COOLDOWN; bot->body.vel[1] = VIPER_ROCKET_JUMP_VEL; bot->body.grounded = false; }
 				}
 			}
 
@@ -1177,6 +1152,8 @@ static void app_update(struct app *a, float dt, bool jump)
 			app_finish_round(a, false);
 		}
 	}
+}
+}
 }
 
 static int menu_items_count(const struct app *a)
@@ -1755,7 +1732,7 @@ static void draw_hud(struct app *a)
 				if (recharge < 0.0f) recharge = 0.0f;
 				if (recharge > 1.0f) recharge = 1.0f;
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.75f, 0.95f, 1.0f, 0.95f, "SHIFT");
-				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"CHARGE":(a->krisp.kind==CHAR_VIPER)?"BLINK":(a->krisp.kind==CHAR_BLITZ)?"DASH":"FLASH";
+				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"CHARGE":(a->krisp.kind==CHAR_VIPER)?"BLINK":"FLASH";
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.8f, 0.9f, 1.0f, 0.95f, "%d/%d", a->krisp.flash_charges, FLASH_MAX_CHARGES);
 				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
@@ -1768,7 +1745,7 @@ static void draw_hud(struct app *a)
 				if (e < 0.0f) e = 0.0f;
 				if (e > 1.0f) e = 1.0f;
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 1.0f, 0.8f, 0.8f, 0.95f, "RMB");
-				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"BLAST":(a->krisp.kind==CHAR_VIPER)?"NEEDLE":(a->krisp.kind==CHAR_BLITZ)?"BURST":"LASER";
+				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"BLAST":(a->krisp.kind==CHAR_VIPER)?"ROCK":"LASER";
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
 				if (a->krisp.kind==CHAR_ACE)
 					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
@@ -1781,7 +1758,7 @@ static void draw_hud(struct app *a)
 				if (ch < 0.0f) ch = 0.0f;
 				if (ch > 1.0f) ch = 1.0f;
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.6f, 0.85f, 1.0f, 0.95f, "E");
-				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"QUAKE":(a->krisp.kind==CHAR_VIPER)?"STRIKE":(a->krisp.kind==CHAR_BLITZ)?"LUNGE":"PULSE";
+				{ const char *nm = (a->krisp.kind==CHAR_TANK)?"QUAKE":(a->krisp.kind==CHAR_VIPER)?"JUMP":"PULSE";
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
 				{ float cd = (a->krisp.kind==CHAR_ACE)?a->krisp.pulse_cooldown:((a->krisp.special_cooldown>a->krisp.pulse_cooldown)?a->krisp.special_cooldown:a->krisp.pulse_cooldown);
 				if (cd > 0.0f)

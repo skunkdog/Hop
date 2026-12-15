@@ -1,1 +1,2 @@
 - Made Esc return to menu (not quit) and added a Leave option on the home menu.
+- Removed Blitz and reworked Viper (RMB explosive rock projectile, E rocket jump).
