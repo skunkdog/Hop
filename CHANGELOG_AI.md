@@ -15,3 +15,4 @@
 - Increased Viper rock self-knockback multiplier for stronger rocket jumps.
 - Removed extra Viper rock self-knockback multiplier and made rock tint neutral gray.
 - Added Viper air-float ability on Q (hold in air, limited duration/cooldown).
+- Changed Viper float to Q toggle (press again to stop, auto-stops on landing).

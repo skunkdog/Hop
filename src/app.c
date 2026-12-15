@@ -923,19 +923,19 @@ static void app_update(struct app *a, float dt, bool jump)
 	/* Flash (Krisp ability) */
 	if (a->krisp.stun_timer <= 0.0f) actor_update_flash(a, &a->krisp, dt);
 
-	/* Viper float (hold Q in air) */
+	/* Viper float (toggle Q in air) */
 	if (a->krisp.kind == CHAR_VIPER && a->krisp.stun_timer <= 0.0f) {
-		bool q = input_down(&a->input, KEY_Q);
+		bool q = input_pressed(&a->input, KEY_Q);
 		if (a->krisp.body.grounded) {
 			a->krisp.float_active = false;
 			if (a->krisp.float_cooldown <= 0.0f) a->krisp.float_timer = VIPER_FLOAT_MAX_TIME;
-		} else if (a->krisp.float_active) {
-			if (!q || a->krisp.float_timer <= 0.0f) {
+		} else if (q) {
+			if (a->krisp.float_active) {
 				a->krisp.float_active = false;
-				if (a->krisp.float_timer < VIPER_FLOAT_MAX_TIME) a->krisp.float_cooldown = VIPER_FLOAT_COOLDOWN;
+				a->krisp.float_cooldown = VIPER_FLOAT_COOLDOWN;
+			} else if (a->krisp.float_cooldown <= 0.0f && a->krisp.float_timer > 0.0f) {
+				a->krisp.float_active = true;
 			}
-		} else if (q && a->krisp.float_cooldown <= 0.0f && a->krisp.float_timer > 0.0f) {
-			a->krisp.float_active = true;
 		}
 		if (a->krisp.float_active && !a->krisp.body.grounded) {
 			if (a->krisp.body.vel[1] < VIPER_FLOAT_FALL_SPEED) a->krisp.body.vel[1] = VIPER_FLOAT_FALL_SPEED;
