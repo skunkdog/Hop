@@ -8,3 +8,4 @@
 - Made Viper rock projectile render as a lumpy gray rock instead of an energy orb.
 - Made Viper rock projectile rounder and more gray.
 - Rendered Viper rock as a lit gray roundish solid so it no longer looks like a white FX cube.
+- Made Viper rock untextured (flat lit gray) using a white-texture box path for later texturing.

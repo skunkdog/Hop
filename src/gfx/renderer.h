@@ -14,6 +14,7 @@ struct renderer {
 	struct mesh cube;
 	struct mesh disc;
 	struct texture checker;
+	struct texture white;
 	int width;
 	int height;
 };
@@ -22,6 +23,7 @@ bool renderer_init(struct renderer *r, int width, int height);
 void renderer_resize(struct renderer *r, int width, int height);
 void renderer_begin(const struct renderer *r, const struct camera *cam);
 void renderer_box(const struct renderer *r, vec3 center, vec3 half, vec3 tint);
+void renderer_box_flat(const struct renderer *r, vec3 center, vec3 half, vec3 tint);
 void renderer_disc(const struct renderer *r, vec3 center, float radius, vec3 tint);
 void renderer_fx_begin(const struct renderer *r, const struct camera *cam);
 void renderer_fx_end(const struct renderer *r);

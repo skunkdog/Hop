@@ -383,13 +383,13 @@ static void draw_pulses(struct app *a)
 		py2[0]=p->pos[0]; py2[1]=p->pos[1]-p->radius*0.28f; py2[2]=p->pos[2];
 		pz1[0]=p->pos[0]; pz1[1]=p->pos[1]; pz1[2]=p->pos[2]+p->radius*0.28f;
 		pz2[0]=p->pos[0]; pz2[1]=p->pos[1]; pz2[2]=p->pos[2]-p->radius*0.28f;
-		renderer_box(&a->renderer, p0,  (vec3){p->radius*0.95f, p->radius*0.95f, p->radius*0.95f}, (vec3){0.50f,0.50f,0.52f});
-		renderer_box(&a->renderer, px1, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.42f,0.42f,0.44f});
-		renderer_box(&a->renderer, px2, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.38f,0.38f,0.40f});
-		renderer_box(&a->renderer, py1, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.58f,0.58f,0.60f});
-		renderer_box(&a->renderer, py2, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.36f,0.36f,0.38f});
-		renderer_box(&a->renderer, pz1, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.46f,0.46f,0.48f});
-		renderer_box(&a->renderer, pz2, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.44f,0.44f,0.46f});
+		renderer_box_flat(&a->renderer, p0,  (vec3){p->radius*0.95f, p->radius*0.95f, p->radius*0.95f}, (vec3){0.50f,0.50f,0.52f});
+		renderer_box_flat(&a->renderer, px1, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.42f,0.42f,0.44f});
+		renderer_box_flat(&a->renderer, px2, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.38f,0.38f,0.40f});
+		renderer_box_flat(&a->renderer, py1, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.58f,0.58f,0.60f});
+		renderer_box_flat(&a->renderer, py2, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.36f,0.36f,0.38f});
+		renderer_box_flat(&a->renderer, pz1, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.46f,0.46f,0.48f});
+		renderer_box_flat(&a->renderer, pz2, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.44f,0.44f,0.46f});
 	}
 
 	renderer_fx_begin(&a->renderer, &a->camera);

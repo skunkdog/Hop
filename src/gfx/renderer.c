@@ -21,6 +21,8 @@ bool renderer_init(struct renderer *r, int width, int height)
 		return false;
 	if (!texture_checker(&r->checker, 64, 8))
 		return false;
+	if (!texture_white(&r->white))
+		return false;
 
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_CULL_FACE);
@@ -74,6 +76,22 @@ void renderer_box(const struct renderer *r, vec3 center, vec3 half, vec3 tint)
 	shader_set_mat4(&r->lit, "u_model", &model[0][0]);
 	shader_set_vec3(&r->lit, "u_tint", tint[0], tint[1], tint[2]);
 	texture_bind(&r->checker, 0);
+	mesh_draw(&r->cube);
+}
+
+void renderer_box_flat(const struct renderer *r, vec3 center, vec3 half, vec3 tint)
+{
+	mat4 model;
+	vec3 size = { half[0] * 2.0f, half[1] * 2.0f, half[2] * 2.0f };
+
+	glm_mat4_identity(model);
+	glm_translate(model, center);
+	glm_scale(model, size);
+
+	shader_set_int(&r->lit, "u_skinned", 0);
+	shader_set_mat4(&r->lit, "u_model", &model[0][0]);
+	shader_set_vec3(&r->lit, "u_tint", tint[0], tint[1], tint[2]);
+	texture_bind(&r->white, 0);
 	mesh_draw(&r->cube);
 }
 
@@ -210,6 +228,7 @@ void renderer_mesh_skinned(const struct renderer *r, const struct mesh *mesh, ma
 
 void renderer_shutdown(struct renderer *r)
 {
+	texture_destroy(&r->white);
 	texture_destroy(&r->checker);
 	mesh_destroy(&r->disc);
 	mesh_destroy(&r->cube);
