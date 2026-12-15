@@ -907,7 +907,7 @@ static bool bot_has_los(const struct app *a, vec3 origin, vec3 target)
 	return wall >= dist - 0.05f;
 }
 
-static bool bot_ground_ahead(const struct app *a, const struct actor *bot, vec3 dir, float dist)
+static bool bot_ground_ahead(const struct app *a, struct actor *bot, vec3 dir, float dist)
 {
 	vec3 probe;
 	vec3 min, max;
@@ -926,7 +926,7 @@ static bool bot_ground_ahead(const struct app *a, const struct actor *bot, vec3 
 	return false;
 }
 
-static bool bot_blocked_ahead(const struct app *a, const struct actor *bot, vec3 dir, float dist)
+static bool bot_blocked_ahead(const struct app *a, struct actor *bot, vec3 dir, float dist)
 {
 	vec3 probe;
 	glm_vec3_copy(bot->body.pos, probe);
@@ -935,50 +935,53 @@ static bool bot_blocked_ahead(const struct app *a, const struct actor *bot, vec3
 	return player_blocked_at(&bot->body, &a->level, probe);
 }
 
-static void bot_pick_aim_point(struct app *a, struct actor *bot, int bi, const struct actor *target, float dist_to_target, vec3 out, bool projectile, float proj_speed)
-{
-	float skill = bot_ai_norm(bot);
-	float lead_t = 0.0f;
-	float err = AI_AIM_ERROR_MAX * (1.0f - skill);
-	out[0] = target->body.pos[0];
-	out[1] = target->body.pos[1] + target->body.height * 0.62f;
-	out[2] = target->body.pos[2];
-	if (projectile && proj_speed > 0.1f) {
-		lead_t = clampf(dist_to_target / proj_speed, 0.0f, AI_AIM_LEAD_MAX);
-		out[0] += target->body.vel[0] * lead_t * (0.35f + 0.65f * skill);
-		out[1] += target->body.vel[1] * lead_t * (0.15f + 0.35f * skill);
-		out[2] += target->body.vel[2] * lead_t * (0.35f + 0.65f * skill);
-	} else {
-		lead_t = clampf(dist_to_target * 0.02f, 0.0f, 0.18f);
-		out[0] += target->body.vel[0] * lead_t * skill;
-		out[2] += target->body.vel[2] * lead_t * skill;
-	}
-	/* Aim lower for splash rockets when near ground target. */
-	if (proj_speed > 1.0f && proj_speed < 20.0f && bot->kind == CHAR_VIPER)
-		out[1] = target->body.pos[1] + AI_ROCK_AIM_HEIGHT;
-	if (err > 0.0f) {
-		float t = (float)a->sim_time * (1.2f + 0.2f * (float)bot->ai_level);
-		float phase = (float)bi * 2.1f;
-		out[0] += sinf(t * 1.7f + phase) * err;
-		out[1] += cosf(t * 1.3f + phase * 0.7f) * err * 0.35f;
-		out[2] += cosf(t * 1.9f + phase) * err;
-	}
-}
-
 static void bot_do_flash(struct app *a, struct actor *bot, vec3 dir)
 {
-	vec3 old = { bot->body.pos[0], bot->body.pos[1], bot->body.pos[2] };
-	(void)a;
+	vec3 oldp = { bot->body.pos[0], bot->body.pos[1], bot->body.pos[2] };
 	bot->body.pos[0] += dir[0] * FLASH_DISTANCE;
 	bot->body.pos[2] += dir[2] * FLASH_DISTANCE;
 	if (player_blocked_at(&bot->body, &a->level, bot->body.pos)) {
-		glm_vec3_copy(old, bot->body.pos);
+		glm_vec3_copy(oldp, bot->body.pos);
 	} else {
 		bot->flash_charges--;
 		bot->ai_dodge_cd = AI_DODGE_COOLDOWN;
 		glm_vec3_copy(bot->body.pos, a->flash_fx_start);
 		glm_vec3_copy(bot->body.pos, a->flash_fx_end);
 		a->flash_fx_timer = FLASH_FX_DURATION;
+	}
+}
+
+static void bot_pick_aim_point(struct app *a, struct actor *bot, int bi, const vec3 target_pos, const vec3 target_vel, float dist_to_target, vec3 out, bool projectile, float proj_speed)
+{
+	float skill = bot_ai_norm(bot);
+	float lead_t = 0.0f;
+	float err = (AI_AIM_ERROR_MAX * (1.0f - skill) + (1.0f - bot->ai_confidence) * 0.18f);
+	float panic = (bot->body.health / (bot->body.max_health > 0.0f ? bot->body.max_health : 1.0f) < 0.35f) ? AI_PANIC_AIM_ADD * (1.0f - skill) : 0.0f;
+	out[0] = target_pos[0];
+	out[1] = target_pos[1];
+	out[2] = target_pos[2];
+	if (projectile && proj_speed > 0.1f) {
+		lead_t = clampf(dist_to_target / proj_speed, 0.0f, AI_AIM_LEAD_MAX);
+		out[0] += target_vel[0] * lead_t * (0.20f + 0.60f * skill);
+		out[1] += target_vel[1] * lead_t * (0.05f + 0.20f * skill);
+		out[2] += target_vel[2] * lead_t * (0.20f + 0.60f * skill);
+		if (skill < 0.6f) { out[0] += target_vel[0] * 0.05f * (0.6f - skill); out[2] += target_vel[2] * 0.05f * (0.6f - skill); }
+	} else {
+		lead_t = clampf(dist_to_target * 0.015f, 0.0f, 0.12f);
+		out[0] += target_vel[0] * lead_t * skill;
+		out[2] += target_vel[2] * lead_t * skill;
+	}
+	if (proj_speed > 1.0f && proj_speed < 20.0f && bot->kind == CHAR_VIPER)
+		out[1] = target_pos[1] - 0.45f + AI_ROCK_AIM_HEIGHT;
+	err += panic;
+	out[0] += bot->ai_aim_offset[0] * err;
+	out[1] += bot->ai_aim_offset[1] * err * 0.35f;
+	out[2] += bot->ai_aim_offset[2] * err;
+	if (skill < 0.99f) {
+		float t = (float)a->sim_time * (0.9f + 0.3f * (float)bot->ai_level);
+		float phase = (float)bi * 2.1f;
+		out[0] += sinf(t * 1.1f + phase) * err * 0.35f;
+		out[2] += cosf(t * 1.3f + phase) * err * 0.35f;
 	}
 }
 
@@ -991,7 +994,9 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	float hp_pct;
 	float ideal_min, ideal_max;
 	float spd;
-	(void)bi;
+	float inertia;
+	float max_turn;
+	float desired_yaw;
 
 	if (!bot->alive) return;
 	actor_tick_timers(bot, dt);
@@ -1025,6 +1030,14 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	skill = bot_ai_norm(bot);
 	think_dt = AI_THINK_DT_MAX - (AI_THINK_DT_MAX - AI_THINK_DT_MIN) * skill;
 	bot->ai_think_timer -= dt;
+	bot->ai_strafe_timer -= dt;
+	bot->ai_jump_cd -= dt; if (bot->ai_jump_cd < 0.0f) bot->ai_jump_cd = 0.0f;
+	bot->ai_dodge_cd -= dt; if (bot->ai_dodge_cd < 0.0f) bot->ai_dodge_cd = 0.0f;
+	bot->ai_commit_timer -= dt; if (bot->ai_commit_timer < 0.0f) bot->ai_commit_timer = 0.0f;
+	bot->ai_hesitate_timer -= dt; if (bot->ai_hesitate_timer < 0.0f) bot->ai_hesitate_timer = 0.0f;
+	bot->ai_next_aim_shift -= dt;
+	bot->ai_seen_timer += dt;
+
 	/* flash recharge */
 	if (bot->has_flash && bot->flash_charges < bot->flash_max_charges) {
 		bot->flash_recharge_timer += dt;
@@ -1034,10 +1047,24 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		}
 		if (bot->flash_charges >= bot->flash_max_charges) bot->flash_recharge_timer = 0.0f;
 	}
-	bot->ai_strafe_timer -= dt;
-	bot->ai_jump_cd -= dt; if (bot->ai_jump_cd < 0.0f) bot->ai_jump_cd = 0.0f;
-	bot->ai_dodge_cd -= dt; if (bot->ai_dodge_cd < 0.0f) bot->ai_dodge_cd = 0.0f;
-	bot->ai_commit_timer -= dt; if (bot->ai_commit_timer < 0.0f) bot->ai_commit_timer = 0.0f;
+
+	/* personality (stable per round, derived from spawn/identity) */
+	if (bot->ai_personality == 0.0f) bot->ai_personality = sinf((float)(bi + 1) * 2.37f + bot->tint[0] * 3.1f);
+
+	/* aim drift target */
+	if (bot->ai_next_aim_shift <= 0.0f) {
+		float mag = 0.35f + (1.0f - skill) * 0.65f;
+		bot->ai_aim_offset_target[0] = sinf((float)a->sim_time * 1.3f + (float)bi * 1.7f) * mag;
+		bot->ai_aim_offset_target[1] = cosf((float)a->sim_time * 0.9f + (float)bi * 2.3f) * mag;
+		bot->ai_aim_offset_target[2] = cosf((float)a->sim_time * 1.1f + (float)bi * 1.1f) * mag;
+		bot->ai_next_aim_shift = 0.18f + (1.0f - skill) * 0.45f;
+	}
+	{
+		float ak = 1.0f - expf(-AI_AIM_DRIFT_SPEED * dt);
+		bot->ai_aim_offset[0] += (bot->ai_aim_offset_target[0] - bot->ai_aim_offset[0]) * ak;
+		bot->ai_aim_offset[1] += (bot->ai_aim_offset_target[1] - bot->ai_aim_offset[1]) * ak;
+		bot->ai_aim_offset[2] += (bot->ai_aim_offset_target[2] - bot->ai_aim_offset[2]) * ak;
+	}
 
 	glm_vec3_sub(target->body.pos, bot->body.pos, to);
 	bot->ai_target_dy = to[1];
@@ -1045,61 +1072,106 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	d2 = glm_vec3_norm(to2);
 	d = d2;
 	bot->ai_target_dist = d;
-	if (d > 0.0001f) { dir[0]=to2[0]/d; dir[1]=0.0f; dir[2]=to2[2]/d; bot->facing = atan2f(dir[0], dir[2]); }
-	else { dir[0]=0.0f; dir[1]=0.0f; dir[2]=1.0f; }
+	if (d > 0.0001f) { dir[0]=to2[0]/d; dir[1]=0.0f; dir[2]=to2[2]/d; }
+	else { dir[0]=sinf(bot->ai_face_yaw); dir[1]=0.0f; dir[2]=cosf(bot->ai_face_yaw); }
 
 	origin[0] = bot->body.pos[0]; origin[1] = bot->body.pos[1] + bot->body.height*0.6f; origin[2] = bot->body.pos[2];
 	target_center[0] = target->body.pos[0]; target_center[1] = target->body.pos[1] + target->body.height*0.55f; target_center[2] = target->body.pos[2];
-	los = bot_has_los(a, origin, target_center);
+	los = target->alive && bot_has_los(a, origin, target_center);
 	bot->ai_has_los = los;
-	if (los) bot->ai_los_timer = 0.0f; else bot->ai_los_timer += dt;
+	if (los) {
+		bot->ai_seen_timer = 0.0f;
+		bot->ai_confidence += AI_CONFIDENCE_GAIN * dt;
+		glm_vec3_copy(target->body.pos, bot->ai_last_seen_pos);
+		glm_vec3_copy(target->body.vel, bot->ai_last_seen_vel);
+	} else {
+		bot->ai_confidence -= AI_CONFIDENCE_DECAY * dt * (0.7f + (1.0f - skill) * 0.8f);
+	}
+	bot->ai_confidence = clampf(bot->ai_confidence, 0.0f, 1.0f);
 
-	/* dist cached in local d */
+	/* use last seen when confidence remains */
+	if (!los && bot->ai_seen_timer < AI_SEEN_MEMORY && bot->ai_confidence > 0.15f) {
+		vec3 mem; glm_vec3_sub(bot->ai_last_seen_pos, bot->body.pos, mem); mem[1]=0; d = glm_vec3_norm(mem);
+		if (d > 0.0001f) { dir[0]=mem[0]/d; dir[1]=0; dir[2]=mem[2]/d; }
+		bot->ai_target_dist = d;
+	} else if (!los) {
+		/* lost target: slow search */
+		if (bot->ai_strafe_timer <= 0.0f) bot->ai_strafe_dir = -bot->ai_strafe_dir;
+	}
+
+	/* smooth facing (human turn rate) */
+	desired_yaw = atan2f(dir[0], dir[2]);
+	{
+		float dy = desired_yaw - bot->ai_face_yaw;
+		while (dy > 3.14159265f) dy -= 6.2831853f;
+		while (dy < -3.14159265f) dy += 6.2831853f;
+		max_turn = (2.5f + 4.5f * skill) * dt;
+		if (dy > max_turn) dy = max_turn;
+		if (dy < -max_turn) dy = -max_turn;
+		bot->ai_face_yaw += dy;
+		bot->facing = bot->ai_face_yaw;
+		dir[0] = sinf(bot->ai_face_yaw); dir[1]=0.0f; dir[2] = cosf(bot->ai_face_yaw);
+	}
 
 	/* stuck detection */
 	{
 		vec3 moved; glm_vec3_sub(bot->body.pos, bot->ai_last_pos, moved); moved[1]=0.0f;
-		if (glm_vec3_norm(moved) < 0.01f && d > 2.0f) bot->ai_stuck_timer += dt; else bot->ai_stuck_timer = 0.0f;
+		if (glm_vec3_norm(moved) < 0.01f && bot->ai_target_dist > 2.0f) bot->ai_stuck_timer += dt; else bot->ai_stuck_timer = 0.0f;
 		glm_vec3_copy(bot->body.pos, bot->ai_last_pos);
 	}
 
 	if (bot->ai_strafe_timer <= 0.0f) {
-		bot->ai_strafe_dir = (sinf((float)a->sim_time * (1.7f + skill) + (float)bi * 2.4f) > 0.0f) ? 1.0f : -1.0f;
-		bot->ai_strafe_timer = AI_STRAFE_SWITCH_MIN + (AI_STRAFE_SWITCH_MAX - AI_STRAFE_SWITCH_MIN) * (1.0f - 0.35f * skill) * (0.6f + 0.4f * fabsf(sinf((float)bi + (float)a->sim_time)));
+		float rnd = sinf((float)a->sim_time * (1.1f + skill) + (float)bi * 2.4f);
+		bot->ai_strafe_dir = (rnd > (bot->ai_personality * 0.1f)) ? 1.0f : -1.0f;
+		bot->ai_strafe_timer = AI_STRAFE_SWITCH_MIN + (AI_STRAFE_SWITCH_MAX - AI_STRAFE_SWITCH_MIN) * (0.45f + 0.55f * (1.0f - skill)) * (0.6f + 0.4f * fabsf(sinf((float)bi + (float)a->sim_time * 0.7f)));
 	}
 
 	hp_pct = (bot->body.max_health > 0.0f) ? (bot->body.health / bot->body.max_health) : 0.0f;
 	ideal_min = AI_CLOSE_RANGE; ideal_max = AI_MID_RANGE;
-	if (bot->kind == CHAR_ACE) { ideal_min = 3.0f; ideal_max = 8.0f; }
+	if (bot->kind == CHAR_ACE) { ideal_min = 3.2f; ideal_max = 8.5f; }
 	else if (bot->kind == CHAR_TANK) { ideal_min = 1.2f; ideal_max = 3.2f; }
-	else if (bot->kind == CHAR_VIPER) { ideal_min = 5.0f; ideal_max = 11.0f; }
+	else if (bot->kind == CHAR_VIPER) { ideal_min = 5.5f; ideal_max = 11.5f; }
+	ideal_min += bot->ai_personality * 0.4f;
+	ideal_max += bot->ai_personality * 0.6f;
 
-	/* periodic decision */
+	/* periodic decision (slower / human) */
 	if (bot->ai_think_timer <= 0.0f || bot->ai_commit_timer <= 0.0f) {
-		bot->ai_think_timer = think_dt;
-		bot->ai_commit_timer = AI_COMMIT_TIME;
+		float noise = sinf((float)a->sim_time * 2.3f + (float)bi * 4.1f);
+		bot->ai_think_timer = think_dt * (0.85f + 0.3f * (1.0f - skill));
+		bot->ai_commit_timer = AI_COMMIT_TIME + (1.0f - skill) * 0.25f;
 		bot->ai_want_primary = 0.0f; bot->ai_want_secondary = 0.0f; bot->ai_want_special = 0.0f; bot->ai_want_utility = 0.0f; bot->ai_want_jump = 0.0f;
 
 		if (hp_pct < AI_RETREAT_HP_PCT && target->alive && d < ideal_max) bot->ai_mode = AI_MODE_RETREAT;
-		else if (bot->kind == CHAR_TANK && d > 2.5f) bot->ai_mode = AI_MODE_RUSH;
+		else if (bot->kind == CHAR_TANK && d > 2.8f && hp_pct > 0.25f) bot->ai_mode = AI_MODE_RUSH;
 		else if (d > ideal_max) bot->ai_mode = AI_MODE_APPROACH;
-		else if (d < ideal_min) bot->ai_mode = (bot->kind == CHAR_TANK && hp_pct > 0.25f) ? AI_MODE_PRESSURE : AI_MODE_RETREAT;
+		else if (d < ideal_min) bot->ai_mode = (bot->kind == CHAR_TANK && hp_pct > 0.35f) ? AI_MODE_PRESSURE : AI_MODE_RETREAT;
 		else bot->ai_mode = AI_MODE_STRAFE;
+
+		/* occasional human mistake: wrong mode */
+		if (fabsf(noise) > (0.92f - AI_DECISION_NOISE * (1.0f - skill))) {
+			if (bot->ai_mode == AI_MODE_APPROACH) bot->ai_mode = AI_MODE_STRAFE;
+			else if (bot->ai_mode == AI_MODE_STRAFE) bot->ai_mode = AI_MODE_APPROACH;
+		}
+		/* hesitation */
+		if (bot->ai_hesitate_timer <= 0.0f && (1.0f - skill) * AI_HESITATION_MAX > 0.05f) {
+			float h = (sinf((float)a->sim_time * 3.7f + (float)bi * 5.3f) * 0.5f + 0.5f);
+			if (h < (1.0f - skill) * AI_HESITATION_MAX * 0.25f) bot->ai_hesitate_timer = 0.12f + (1.0f - skill) * 0.25f;
+		}
 
 		/* ability intent */
 		if (target->alive) {
 			if (bot->kind == CHAR_ACE) {
-				bot->ai_want_secondary = (los && d < LASER_RANGE && bot->laser_energy > bot->laser_energy_max * AI_ACE_LASER_MIN_ENERGY) ? 1.0f : 0.0f;
-				bot->ai_want_special = (d < 9.0f && bot->pulse_cooldown <= 0.0f && bot->body.grounded && los) ? 1.0f : 0.0f;
+				bot->ai_want_secondary = (los && d < LASER_RANGE && bot->laser_energy > bot->laser_energy_max * (AI_ACE_LASER_MIN_ENERGY + (1.0f-skill)*0.15f)) ? 1.0f : 0.0f;
+				bot->ai_want_special = (d < 9.0f && bot->pulse_cooldown <= 0.0f && bot->body.grounded && los && bot->ai_confidence > 0.35f) ? 1.0f : 0.0f;
 				bot->ai_want_primary = (d < DUMMY_PUNCH_RANGE + 0.3f) ? 1.0f : 0.0f;
 			} else if (bot->kind == CHAR_TANK) {
 				bot->ai_want_primary = (d < 2.0f) ? 1.0f : 0.0f;
-				bot->ai_want_secondary = (d < TANK_BLAST_RANGE && los) ? 1.0f : 0.0f;
-				bot->ai_want_special = (d < 2.6f) ? 1.0f : 0.0f;
+				bot->ai_want_secondary = (d < TANK_BLAST_RANGE && los && bot->ai_confidence > 0.25f) ? 1.0f : 0.0f;
+				bot->ai_want_special = (d < 2.6f && los) ? 1.0f : 0.0f;
 				bot->ai_want_utility = (d > 4.5f && d < 8.0f && bot->flash_charges > 0 && bot->ai_mode == AI_MODE_RUSH) ? 1.0f : 0.0f;
 			} else if (bot->kind == CHAR_VIPER) {
 				bot->ai_want_primary = (d < DUMMY_PUNCH_RANGE) ? 1.0f : 0.0f;
-				bot->ai_want_secondary = (d < 16.0f && bot->rock_charges > (AI_ROCK_RESERVE - 1) && los) ? 1.0f : 0.0f;
+				bot->ai_want_secondary = (d < 16.0f && bot->rock_charges > (AI_ROCK_RESERVE - 1) && (los || bot->ai_confidence > 0.45f)) ? 1.0f : 0.0f;
 				bot->ai_want_special = (bot->special_cooldown <= 0.0f && (d < 3.0f || bot->body.pos[1] < target->body.pos[1] - 1.0f || (hp_pct < 0.35f && d < 4.0f))) ? 1.0f : 0.0f;
 				bot->ai_want_utility = (!bot->body.grounded && bot->float_cooldown <= 0.0f && bot->float_timer > 0.2f && bot->body.pos[1] > target->body.pos[1] + 0.5f) ? 1.0f : 0.0f;
 			}
@@ -1110,21 +1182,25 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 			if (bot->ai_target_dy > 1.2f && d < 8.0f) bot->ai_want_jump = 1.0f;
 			else if (bot_blocked_ahead(a, bot, dir, 0.8f)) bot->ai_want_jump = 1.0f;
 			else if (bot->ai_stuck_timer > 0.25f) bot->ai_want_jump = 1.0f;
+			/* sometimes miss jump */
+			if (bot->ai_want_jump > 0.5f && sinf((float)a->sim_time * 5.1f + (float)bi) > 0.98f - skill*0.02f) bot->ai_want_jump = 0.0f;
 		}
 	}
 
 	/* movement */
 	side[0] = -dir[2]; side[1] = 0.0f; side[2] = dir[0];
 	glm_vec3_zero(bot->ai_move_dir);
-	if (bot->ai_mode == AI_MODE_APPROACH || bot->ai_mode == AI_MODE_RUSH) {
-		glm_vec3_copy(dir, bot->ai_move_dir);
-		if (bot->ai_mode == AI_MODE_APPROACH) { bot->ai_move_dir[0] += side[0] * 0.25f * bot->ai_strafe_dir; bot->ai_move_dir[2] += side[2] * 0.25f * bot->ai_strafe_dir; }
-	} else if (bot->ai_mode == AI_MODE_RETREAT) {
-		bot->ai_move_dir[0] = -dir[0] + side[0] * 0.45f * bot->ai_strafe_dir;
-		bot->ai_move_dir[2] = -dir[2] + side[2] * 0.45f * bot->ai_strafe_dir;
-	} else if (bot->ai_mode == AI_MODE_STRAFE || bot->ai_mode == AI_MODE_PRESSURE) {
-		bot->ai_move_dir[0] = side[0] * bot->ai_strafe_dir + dir[0] * ((d > ideal_max-0.5f) ? 0.35f : (d < ideal_min+0.3f ? -0.35f : 0.0f));
-		bot->ai_move_dir[2] = side[2] * bot->ai_strafe_dir + dir[2] * ((d > ideal_max-0.5f) ? 0.35f : (d < ideal_min+0.3f ? -0.35f : 0.0f));
+	if (bot->ai_hesitate_timer <= 0.0f) {
+		if (bot->ai_mode == AI_MODE_APPROACH || bot->ai_mode == AI_MODE_RUSH) {
+			glm_vec3_copy(dir, bot->ai_move_dir);
+			if (bot->ai_mode == AI_MODE_APPROACH) { bot->ai_move_dir[0] += side[0] * 0.25f * bot->ai_strafe_dir; bot->ai_move_dir[2] += side[2] * 0.25f * bot->ai_strafe_dir; }
+		} else if (bot->ai_mode == AI_MODE_RETREAT) {
+			bot->ai_move_dir[0] = -dir[0] + side[0] * 0.45f * bot->ai_strafe_dir;
+			bot->ai_move_dir[2] = -dir[2] + side[2] * 0.45f * bot->ai_strafe_dir;
+		} else if (bot->ai_mode == AI_MODE_STRAFE || bot->ai_mode == AI_MODE_PRESSURE) {
+			bot->ai_move_dir[0] = side[0] * bot->ai_strafe_dir + dir[0] * ((d > ideal_max-0.5f) ? 0.35f : (d < ideal_min+0.3f ? -0.35f : 0.0f));
+			bot->ai_move_dir[2] = side[2] * bot->ai_strafe_dir + dir[2] * ((d > ideal_max-0.5f) ? 0.35f : (d < ideal_min+0.3f ? -0.35f : 0.0f));
+		}
 	}
 	if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) glm_vec3_normalize(bot->ai_move_dir);
 
@@ -1132,7 +1208,6 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) {
 		vec3 ahead = { bot->ai_move_dir[0], 0.0f, bot->ai_move_dir[2] };
 		if (!bot_ground_ahead(a, bot, ahead, 1.0f) && bot->body.grounded) {
-			/* don't walk off */
 			if (bot->has_flash && bot->flash_charges > 0 && bot->ai_dodge_cd <= 0.0f && target->alive) {
 				vec3 back = { -ahead[0], 0.0f, -ahead[2] };
 				bot_do_flash(a, bot, back);
@@ -1145,28 +1220,34 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		}
 	}
 
-	spd = 2.8f + (float)bot->ai_level * 0.8f;
+	spd = 2.6f + (float)bot->ai_level * 0.75f;
 	if (bot->kind == CHAR_TANK) spd *= 0.92f;
 	if (bot->kind == CHAR_VIPER) spd *= 1.02f;
 	if (bot->slow_timer > 0.0f) spd *= LASER_SLOW_FACTOR;
-	if (bot->ai_mode == AI_MODE_RETREAT) spd *= 1.05f;
-	if (bot->ai_mode == AI_MODE_RUSH) spd *= 1.1f;
-	bot->body.vel[0] = bot->ai_move_dir[0] * spd;
-	bot->body.vel[2] = bot->ai_move_dir[2] * spd;
+	if (bot->ai_mode == AI_MODE_RETREAT) spd *= 1.02f;
+	if (bot->ai_mode == AI_MODE_RUSH) spd *= 1.08f;
+	/* movement inertia (human smoothness) */
+	{
+		float target_vx = bot->ai_move_dir[0] * spd;
+		float target_vz = bot->ai_move_dir[2] * spd;
+		inertia = 1.0f - expf(-(AI_MOVE_INERTIA - (1.0f-skill)*2.5f) * dt);
+		bot->body.vel[0] += (target_vx - bot->body.vel[0]) * inertia;
+		bot->body.vel[2] += (target_vz - bot->body.vel[2]) * inertia;
+	}
 
 	/* jumping */
 	if (bot->ai_want_jump && bot->body.grounded && bot->ai_jump_cd <= 0.0f) {
 		bot->body.vel[1] = JUMP_SPEED * bot->body.vertical_mult * (0.95f + 0.03f * skill);
 		bot->body.grounded = false;
-		bot->ai_jump_cd = AI_JUMP_COOLDOWN;
+		bot->ai_jump_cd = AI_JUMP_COOLDOWN + (1.0f-skill)*0.12f;
 	}
 
 	/* tactical flash */
 	if (bot->has_flash && bot->flash_charges > 0 && bot->ai_dodge_cd <= 0.0f && target->alive) {
 		vec3 fdir = { dir[0], 0.0f, dir[2] };
 		bool do_flash = false;
-		if (bot->ai_mode == AI_MODE_RETREAT && d < 2.8f) { fdir[0] = -dir[0]; fdir[2] = -dir[2]; do_flash = true; }
-		else if (bot->ai_mode == AI_MODE_RUSH && d > 5.0f && d < 9.0f && los) { do_flash = (skill > 0.45f); }
+		if (bot->ai_mode == AI_MODE_RETREAT && d < 2.8f && bot->ai_confidence > 0.2f) { fdir[0] = -dir[0]; fdir[2] = -dir[2]; do_flash = true; }
+		else if (bot->ai_mode == AI_MODE_RUSH && d > 5.0f && d < 9.0f && los && skill > 0.35f) { do_flash = (sinf((float)a->sim_time + (float)bi) > 0.2f); }
 		else if (bot->kind == CHAR_TANK && bot->ai_want_utility > 0.5f && d > 4.0f) { do_flash = true; }
 		else if (bot->ai_stuck_timer > 0.45f) { fdir[0] = side[0] * bot->ai_strafe_dir; fdir[2] = side[2] * bot->ai_strafe_dir; do_flash = true; }
 		if (do_flash && glm_vec3_norm2(fdir) > 0.0001f) { glm_vec3_normalize(fdir); if (bot_ground_ahead(a, bot, fdir, FLASH_DISTANCE * 0.8f) || !bot->body.grounded) bot_do_flash(a, bot, fdir); }
@@ -1190,18 +1271,30 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	/* combat */
 	if (!target->alive) return;
 
-	/* aim point */
-	bot_pick_aim_point(a, bot, bi, target, d, aim, bot->kind == CHAR_VIPER && bot->ai_want_secondary > 0.5f, VIPER_ROCK_SPEED);
-	/* Ace laser uses direct target aim */
+	/* aim point (from last seen/real pos depending on confidence) */
 	{
-		vec3 laser_target = { target->body.pos[0], target->body.pos[1] + target->body.height * 0.5f, target->body.pos[2] };
-		if (bot->kind == CHAR_ACE) glm_vec3_copy(laser_target, aim);
+		vec3 aim_pos = { target->body.pos[0], target->body.pos[1] + target->body.height * 0.55f, target->body.pos[2] };
+		vec3 aim_vel = { target->body.vel[0], target->body.vel[1], target->body.vel[2] };
+		if (!los && bot->ai_confidence > 0.15f) {
+			aim_pos[0] = bot->ai_last_seen_pos[0]; aim_pos[1] = bot->ai_last_seen_pos[1] + target->body.height * 0.45f; aim_pos[2] = bot->ai_last_seen_pos[2];
+			aim_vel[0] = bot->ai_last_seen_vel[0] * 0.5f; aim_vel[1] = 0; aim_vel[2] = bot->ai_last_seen_vel[2] * 0.5f;
+		}
+		bot_pick_aim_point(a, bot, bi, aim_pos, aim_vel, d, aim, bot->kind == CHAR_VIPER && bot->ai_want_secondary > 0.5f, VIPER_ROCK_SPEED);
+	}
+
+	/* occasional human miss: skip firing window */
+	{
+		float miss = (1.0f - skill) * AI_MISS_CHANCE_MAX;
+		if (miss > 0.0f && (sinf((float)a->sim_time * 7.3f + (float)bi * 3.7f) * 0.5f + 0.5f) < miss * 0.08f) {
+			bot->ai_want_primary = 0.0f;
+			bot->ai_want_secondary *= 0.5f;
+		}
 	}
 
 	/* primary */
 	{
-		vec3 atk_dir = { to2[0], 0.0f, to2[2] };
-		if (d > 0.0001f) glm_vec3_scale(atk_dir, 1.0f / d, atk_dir); else { atk_dir[0]=0; atk_dir[2]=1; }
+		vec3 atk_dir = { dir[0], 0.0f, dir[2] };
+		if (glm_vec3_norm2(atk_dir) < 0.0001f) { atk_dir[0]=0; atk_dir[2]=1; }
 		if (bot->kind == CHAR_TANK) {
 			if (bot->ai_want_primary > 0.5f && d < 2.0f && bot->punch_cooldown <= 0.0f) { bot->punch_cooldown = TANK_SLAM_COOLDOWN; bot->punch_anim_timer = PUNCH_ANIM_TIME; do_aoe(a, bot, (vec3){bot->body.pos[0]+atk_dir[0]*1.2f, bot->body.pos[1]+0.2f, bot->body.pos[2]+atk_dir[2]*1.2f}, TANK_SLAM_RADIUS, TANK_SLAM_DAMAGE, TANK_SLAM_KB, 0.0f, 0.0f); }
 		} else if (bot->kind == CHAR_VIPER) {
@@ -1216,6 +1309,7 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		vec3 muzzle, ldir, ltarget; float ldist, wall;
 		robot_world_pos(bot, muzzle); muzzle[1] += LASER_MUZZLE_OFFSET_Y;
 		ltarget[0] = aim[0]; ltarget[1] = target->body.pos[1] + target->body.height * 0.5f; ltarget[2] = aim[2];
+		if (!los && bot->ai_confidence < 0.25f) { ltarget[0] = bot->ai_last_seen_pos[0]; ltarget[2] = bot->ai_last_seen_pos[2]; }
 		glm_vec3_sub(ltarget, muzzle, ldir); ldist = glm_vec3_norm(ldir);
 		if (ldist > 0.001f) {
 			glm_vec3_scale(ldir, 1.0f / ldist, ldir);
@@ -1227,7 +1321,7 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 				glm_vec3_copy(ltarget, bot->laser_beam_end);
 				bot->laser_energy -= bot->laser_drain_rate * dt * (0.5f + 0.5f * skill);
 				if (bot->laser_energy < 0.0f) bot->laser_energy = 0.0f;
-				target->body.health -= bot->laser_dps * dt * (0.35f + 0.65f * skill);
+				target->body.health -= bot->laser_dps * dt * (0.30f + 0.70f * skill);
 				if (target->body.health < 0.0f) target->body.health = 0.0f;
 				if (target->body.health <= 0.0f) target->alive = false;
 			} else {
@@ -1244,22 +1338,25 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	if (bot->kind == CHAR_ACE) {
 		if (bot->pulse_cooldown <= 0.0f && bot->ai_want_special > 0.5f && d < 10.0f) {
 			bool still = bot->body.grounded && fabsf(bot->body.vel[0]) <= PULSE_CAST_STILL_SPEED && fabsf(bot->body.vel[2]) <= PULSE_CAST_STILL_SPEED;
-			if (!bot->pulse_charging && still && los) { bot->pulse_charging = true; bot->pulse_charge = 0.0f; }
+			if (!bot->pulse_charging && still && los && bot->ai_confidence > 0.35f) { bot->pulse_charging = true; bot->pulse_charge = 0.0f; }
 			if (bot->pulse_charging) {
 				bot->body.vel[0]=0; bot->body.vel[2]=0;
-				if (!still || !los) { bot->pulse_charging=false; bot->pulse_charge=0; }
+				if (!still || (!los && bot->ai_confidence < 0.2f)) { bot->pulse_charging=false; bot->pulse_charge=0; }
 				else { bot->pulse_charge += dt; if (bot->pulse_charge >= PULSE_CAST_TIME) { vec3 pdir; glm_vec3_sub(aim, origin, pdir); if (glm_vec3_norm2(pdir)>0.0001f) glm_vec3_normalize(pdir); else glm_vec3_copy(dir,pdir); spawn_projectile(a, bot, 1, PROJ_PULSE, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, pdir, PULSE_SPEED, PULSE_LIFE, bot->pulse_radius, bot->pulse_damage, PULSE_STUN_TIME, 0.0f, PULSE_KNOCKBACK, false); bot->pulse_cooldown = bot->pulse_cooldown_max; bot->pulse_charge=0; bot->pulse_charging=false; } }
 			}
-		} else if (bot->pulse_charging && (bot->pulse_cooldown > 0.0f || d > 11.0f || !los)) { bot->pulse_charging=false; bot->pulse_charge=0; }
+		} else if (bot->pulse_charging && (bot->pulse_cooldown > 0.0f || d > 11.0f)) { bot->pulse_charging=false; bot->pulse_charge=0; }
 	} else if (bot->kind == CHAR_TANK) {
 		if (bot->rmb_cooldown <= 0.0f && bot->ai_want_secondary > 0.5f && d < TANK_BLAST_RANGE && los) { bot->rmb_cooldown = TANK_BLAST_COOLDOWN; do_cone_blast(a, bot, origin, dir, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE); }
 		if (bot->special_cooldown <= 0.0f && bot->ai_want_special > 0.5f && d < 2.6f) { bot->special_cooldown = TANK_QUAKE_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0], bot->body.pos[1]+0.2f, bot->body.pos[2]}, TANK_QUAKE_RADIUS, TANK_QUAKE_DAMAGE, TANK_QUAKE_KB, 0.2f, 0.0f); }
 	} else if (bot->kind == CHAR_VIPER) {
-		if (bot->rock_charges > 0 && bot->ai_want_secondary > 0.5f && d < 16.0f && los) {
+		if (bot->rock_charges > 0 && bot->ai_want_secondary > 0.5f && d < 16.0f && (los || bot->ai_confidence > 0.55f)) {
 			vec3 rdir; glm_vec3_sub(aim, origin, rdir);
 			if (glm_vec3_norm2(rdir) > 0.0001f) glm_vec3_normalize(rdir); else glm_vec3_copy(dir,rdir);
-			bot->rock_charges--;
-			spawn_projectile(a, bot, 1, PROJ_ROCK, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, rdir, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false);
+			/* sometimes bad timing / hold fire */
+			if (!(skill < 0.5f && sinf((float)a->sim_time * 4.0f + (float)bi) > 0.7f)) {
+				bot->rock_charges--;
+				spawn_projectile(a, bot, 1, PROJ_ROCK, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, rdir, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false);
+			}
 		}
 		if (bot->special_cooldown <= 0.0f && bot->ai_want_special > 0.5f) {
 			bot->special_cooldown = VIPER_ROCKET_JUMP_COOLDOWN;

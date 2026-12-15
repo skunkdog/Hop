@@ -127,6 +127,16 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 	a->ai_target_dist = 0.0f;
 	a->ai_target_dy = 0.0f;
 	a->ai_has_los = false;
+	a->ai_confidence = 0.0f;
+	a->ai_seen_timer = 999.0f;
+	glm_vec3_zero(a->ai_last_seen_pos);
+	glm_vec3_zero(a->ai_last_seen_vel);
+	glm_vec3_zero(a->ai_aim_offset);
+	glm_vec3_zero(a->ai_aim_offset_target);
+	a->ai_next_aim_shift = 0.0f;
+	a->ai_hesitate_timer = 0.0f;
+	a->ai_personality = 0.0f;
+	a->ai_face_yaw = 0.0f;
 
 	glm_vec3_copy((float *)p->tint, a->tint);
 }

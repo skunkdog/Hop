@@ -19,3 +19,4 @@
 - Added Viper float ability to the HUD ability bar (Q slot).
 - Made Viper vertical movement faster (jump/gravity multiplier) without affecting float.
 - Replaced bot sine-wave AI with mode-based smart AI (LOS/aim lead, hazard-aware movement, per-character tactics).
+- Humanized bot AI with reaction/memory delays, aim drift/inaccuracy, hesitation, and movement inertia.

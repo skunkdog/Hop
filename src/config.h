@@ -229,28 +229,40 @@
 #define BOT_JUMP_CHANCE_BASE 0.15f
 
 /* Smarter bot AI */
-#define AI_THINK_DT_MIN 0.08f
-#define AI_THINK_DT_MAX 0.28f
-#define AI_REACTION_MIN 0.02f
-#define AI_REACTION_MAX 0.30f
-#define AI_AIM_ERROR_MAX 0.28f
+#define AI_THINK_DT_MIN 0.10f
+#define AI_THINK_DT_MAX 0.32f
+#define AI_REACTION_MIN 0.05f
+#define AI_REACTION_MAX 0.38f
+#define AI_AIM_ERROR_MAX 0.40f
+#define AI_AIM_DRIFT_SPEED 1.8f
 #define AI_AIM_LEAD_MAX 0.55f
 #define AI_STRAFE_SWITCH_MIN 0.35f
-#define AI_STRAFE_SWITCH_MAX 1.40f
+#define AI_STRAFE_SWITCH_MAX 1.60f
 #define AI_DODGE_COOLDOWN 0.65f
 #define AI_STUCK_TIME 0.55f
-#define AI_COMMIT_TIME 0.35f
+#define AI_COMMIT_TIME 0.45f
 #define AI_RETREAT_HP_PCT 0.30f
 #define AI_AGGRO_HP_PCT 0.55f
 #define AI_CLOSE_RANGE 2.2f
 #define AI_MID_RANGE 6.5f
 #define AI_FAR_RANGE 10.5f
 #define AI_HAZARD_Y_MARGIN 1.5f
-#define AI_JUMP_COOLDOWN 0.35f
+#define AI_JUMP_COOLDOWN 0.40f
 #define AI_ROCK_AIM_HEIGHT 0.15f
 #define AI_ROCK_RESERVE 1
 #define AI_ACE_LASER_MIN_ENERGY 0.28f
 #define AI_DEBUG 0
+
+/* Humanization */
+#define AI_SEEN_MEMORY 1.25f
+#define AI_CONFIDENCE_DECAY 0.75f
+#define AI_CONFIDENCE_GAIN 2.6f
+#define AI_MISS_CHANCE_MAX 0.28f
+#define AI_HESITATION_MAX 0.35f
+#define AI_DECISION_NOISE 0.22f
+#define AI_MOVE_INERTIA 7.0f
+#define AI_LOOK_INERTIA 6.0f
+#define AI_PANIC_AIM_ADD 0.25f
 
 /* Tank attacks */
 #define TANK_SLAM_RANGE 2.0f

@@ -134,6 +134,17 @@ struct actor {
 	float ai_target_dist;
 	float ai_target_dy;
 	bool ai_has_los;
+	/* humanization */
+	float ai_confidence;
+	float ai_seen_timer;
+	vec3 ai_last_seen_pos;
+	vec3 ai_last_seen_vel;
+	vec3 ai_aim_offset;
+	vec3 ai_aim_offset_target;
+	float ai_next_aim_shift;
+	float ai_hesitate_timer;
+	float ai_personality; /* -1 cautious .. +1 aggressive */
+	float ai_face_yaw;
 
 	vec3 tint;
 };
