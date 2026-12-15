@@ -296,20 +296,18 @@ static void update_pulses(struct app *a, float dt)
 						float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
 						spawn_explosion_fx(a, p->pos, ar);
 						for (bi = 0; bi < a->bot_count; bi++) {
-							struct actor *t = &a->bots[bi]; vec3 to; float d; float kb = p->knockback;
+							struct actor *t = &a->bots[bi]; vec3 to; float d;
 							if (!t->alive) continue;
 							glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
 							d = glm_vec3_norm(to);
-							if (p->kind == PROJ_ROCK && p->owner == 1) kb = p->knockback * VIPER_ROCK_SELF_KB_MULT;
-							if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, kb);
+							if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
 						}
 						{
-							struct actor *t = &a->krisp; vec3 to; float d; float kb = p->knockback;
+							struct actor *t = &a->krisp; vec3 to; float d;
 							if (t->alive) {
 								glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
 								d = glm_vec3_norm(to);
-								if (p->kind == PROJ_ROCK && p->owner == 0) kb = p->knockback * VIPER_ROCK_SELF_KB_MULT;
-								if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, kb);
+								if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
 							}
 						}
 					}
@@ -334,20 +332,18 @@ static void update_pulses(struct app *a, float dt)
 						/* AoE (includes owner so rock jumps work) */
 						int bj;
 						for (bj = 0; bj < a->bot_count; bj++) {
-							struct actor *t2 = &a->bots[bj]; vec3 to2; float d2; float kb = p->knockback;
+							struct actor *t2 = &a->bots[bj]; vec3 to2; float d2;
 							if (!t2->alive) continue;
 							glm_vec3_sub((vec3){t2->body.pos[0], t2->body.pos[1]+t2->body.height*0.5f, t2->body.pos[2]}, p->pos, to2);
 							d2 = glm_vec3_norm(to2);
-							if (p->kind == PROJ_ROCK && p->owner == 1) kb = p->knockback * VIPER_ROCK_SELF_KB_MULT;
-							if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, kb);
+							if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
 						}
 						{
-							struct actor *t2 = &a->krisp; vec3 to2; float d2; float kb = p->knockback;
+							struct actor *t2 = &a->krisp; vec3 to2; float d2;
 							if (t2->alive) {
 								glm_vec3_sub((vec3){t2->body.pos[0], t2->body.pos[1]+t2->body.height*0.5f, t2->body.pos[2]}, p->pos, to2);
 								d2 = glm_vec3_norm(to2);
-								if (p->kind == PROJ_ROCK && p->owner == 0) kb = p->knockback * VIPER_ROCK_SELF_KB_MULT;
-								if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, kb);
+								if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
 							}
 						}
 					} else {
@@ -394,13 +390,13 @@ static void draw_pulses(struct app *a)
 		py2[0]=p->pos[0]; py2[1]=p->pos[1]-p->radius*0.28f; py2[2]=p->pos[2];
 		pz1[0]=p->pos[0]; pz1[1]=p->pos[1]; pz1[2]=p->pos[2]+p->radius*0.28f;
 		pz2[0]=p->pos[0]; pz2[1]=p->pos[1]; pz2[2]=p->pos[2]-p->radius*0.28f;
-		renderer_box_flat(&a->renderer, p0,  (vec3){p->radius*0.95f, p->radius*0.95f, p->radius*0.95f}, (vec3){0.50f,0.50f,0.52f});
-		renderer_box_flat(&a->renderer, px1, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.42f,0.42f,0.44f});
-		renderer_box_flat(&a->renderer, px2, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.38f,0.38f,0.40f});
-		renderer_box_flat(&a->renderer, py1, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.58f,0.58f,0.60f});
-		renderer_box_flat(&a->renderer, py2, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.36f,0.36f,0.38f});
-		renderer_box_flat(&a->renderer, pz1, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.46f,0.46f,0.48f});
-		renderer_box_flat(&a->renderer, pz2, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.44f,0.44f,0.46f});
+		renderer_box_flat(&a->renderer, p0,  (vec3){p->radius*0.95f, p->radius*0.95f, p->radius*0.95f}, (vec3){0.45f,0.45f,0.45f});
+		renderer_box_flat(&a->renderer, px1, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.38f,0.38f,0.38f});
+		renderer_box_flat(&a->renderer, px2, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.34f,0.34f,0.34f});
+		renderer_box_flat(&a->renderer, py1, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.55f,0.55f,0.55f});
+		renderer_box_flat(&a->renderer, py2, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.32f,0.32f,0.32f});
+		renderer_box_flat(&a->renderer, pz1, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.42f,0.42f,0.42f});
+		renderer_box_flat(&a->renderer, pz2, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.40f,0.40f,0.40f});
 	}
 
 	renderer_fx_begin(&a->renderer, &a->camera);
