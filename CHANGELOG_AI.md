@@ -12,3 +12,4 @@
 - Removed Ace laser slow effect on hit (player and bot laser paths).
 - Made Ace flash single-charge and let Viper rock explosions affect the owner for self-rocket jumps.
 - Set Ace flash charges to 2.
+- Increased Viper rock self-knockback multiplier for stronger rocket jumps.
