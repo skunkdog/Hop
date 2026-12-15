@@ -424,7 +424,6 @@ static void actor_update_flash(struct app *a, struct actor *ac, float dt)
 			}
 			glm_vec3_copy(ac->body.pos, a->flash_fx_end);
 			a->flash_fx_timer = FLASH_FX_DURATION;
-
 		}
 
 		/* Flash cancels owner's laser lock. */
@@ -903,6 +902,7 @@ static void app_update(struct app *a, float dt, bool jump)
 				if (a->krisp.punch_cooldown <= 0.0f) {
 					for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS*0.8f, VIPER_JAB_KB, PUNCH_UPWARD*0.5f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN); }
 				}
+			}
 		}
 
 		/* RMB */
@@ -920,6 +920,7 @@ static void app_update(struct app *a, float dt, bool jump)
 				a->krisp.rmb_cooldown = VIPER_ROCK_COOLDOWN;
 				spawn_projectile(a, &a->krisp, 0, PROJ_ROCK, a->camera.pos, a->camera.forward, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false);
 			}
+		}
 
 		/* E special */
 		if (input_pressed(&a->input, KEY_E) && a->krisp.special_cooldown <= 0.0f && a->krisp.pulse_cooldown <= 0.0f) {
@@ -1152,8 +1153,6 @@ static void app_update(struct app *a, float dt, bool jump)
 			app_finish_round(a, false);
 		}
 	}
-}
-}
 }
 
 static int menu_items_count(const struct app *a)
