@@ -129,7 +129,7 @@
 
 /* Abilities */
 #define ABILITY_BAR_SLOTS 6
-#define UI_SCALE 1.5f
+#define UI_SCALE 1.15f
 
 /* Headless runs without --frames stop after this many steps instead of
  * spinning forever with no window to close. */

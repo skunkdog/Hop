@@ -1308,10 +1308,10 @@ static void app_menu_update(struct app *a)
 			float bw=420.0f*ui, bx=cx-bw*0.5f, by=300.0f*ui;
 			if (mx>=bx && mx<=bx+bw && my>=by && my<=by+44.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
 		} else {
-			if (mx>=panel_x+20.0f*ui && mx<=panel_x+300.0f*ui && my>=260.0f*ui && my<=410.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
-			if (mx>=panel_x+380.0f*ui && mx<=panel_x+660.0f*ui && my>=260.0f*ui && my<=410.0f*ui) { a->menu_index=1; app_menu_apply(a); return; }
+			if (mx>=panel_x+20.0f*ui && mx<=panel_x+300.0f*ui && my>=210.0f*ui && my<=360.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
+			if (mx>=panel_x+380.0f*ui && mx<=panel_x+660.0f*ui && my>=210.0f*ui && my<=360.0f*ui) { a->menu_index=1; app_menu_apply(a); return; }
 			for (int i=2;i<8;i++) {
-				float y = 430.0f*ui + (i-2)*42.0f*ui;
+				float y = 385.0f*ui + (i-2)*40.0f*ui;
 				if (mx>=panel_x && mx<=panel_x+panel_w && my>=y-8.0f*ui && my<=y+28.0f*ui) { a->menu_index=i; app_menu_apply(a); return; }
 			}
 		}
@@ -1343,9 +1343,9 @@ static void draw_menu(struct app *a)
 
 	{
 		char vals[8][96];
-		menu_draw_char_picker(a, panel_x + 20.0f*ui, 260.0f*ui, 280.0f*ui, "You", a->player_char, a->menu_index==0);
-		debug_text_add_color(&a->text, cx-18.0f*ui, 320.0f*ui, 36.0f*ui, 1,0.85f,0.25f,1, "VS");
-		menu_draw_char_picker(a, panel_x + 380.0f*ui, 260.0f*ui, 280.0f*ui, "Bot", a->bot_char, a->menu_index==1);
+		menu_draw_char_picker(a, panel_x + 20.0f*ui, 210.0f*ui, 280.0f*ui, "You", a->player_char, a->menu_index==0);
+		debug_text_add_color(&a->text, cx-18.0f*ui, 270.0f*ui, 36.0f*ui, 1,0.85f,0.25f,1, "VS");
+		menu_draw_char_picker(a, panel_x + 380.0f*ui, 210.0f*ui, 280.0f*ui, "Bot", a->bot_char, a->menu_index==1);
 		snprintf(vals[2],96,"Map: %s", level_map_name(a->map_id));
 		snprintf(vals[3],96,"Amount of bots: %d", a->bot_count);
 		snprintf(vals[4],96,"Bot AI level: %d / 5", a->bot_ai_level);
@@ -1353,12 +1353,12 @@ static void draw_menu(struct app *a)
 		snprintf(vals[6],96,"Start match");
 		snprintf(vals[7],96,"Back");
 		for (int i=2;i<8;i++) {
-			float y = 430.0f*ui + (i-2)*42.0f*ui;
+			float y = 385.0f*ui + (i-2)*40.0f*ui;
 			bool sel = (a->menu_index==i);
 			debug_text_rect(&a->text, panel_x, y-8.0f*ui, panel_w, 36.0f*ui, sel?0.24f:0.12f, sel?0.22f:0.12f, sel?0.14f:0.14f, 0.95f);
 			debug_text_add_color(&a->text, panel_x+24.0f*ui, y, 22.0f*ui, 1, sel?0.95f:0.82f, sel?0.65f:0.82f, 1, "%s", vals[i]);
 		}
-		debug_text_add_color(&a->text, cx-260.0f*ui, 700.0f*ui, 18.0f*ui, 0.75f,0.75f,0.75f,0.9f, "Arrows/A/D change   Enter click select   Esc back");
+		debug_text_add_color(&a->text, cx-260.0f*ui, 625.0f*ui, 18.0f*ui, 0.75f,0.75f,0.75f,0.9f, "Arrows/A/D change   Enter click select   Esc back");
 	}
 }
 
