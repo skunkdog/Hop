@@ -1,2 +1,1 @@
-- Reduced UI scale and tightened menu layout so scaled UI fits inside the 1280x720 window.
-- Removed Nova character from roster/selection and kit logic, leaving four selectable characters.
+- Made Esc return to menu (not quit) and added a Leave option on the home menu.

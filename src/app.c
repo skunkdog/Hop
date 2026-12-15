@@ -1181,7 +1181,7 @@ static void app_update(struct app *a, float dt, bool jump)
 
 static int menu_items_count(const struct app *a)
 {
-	if (a->menu_page == MENU_HOME) return 1;
+	if (a->menu_page == MENU_HOME) return 2; /* Play, Leave */
 	return 8; /* 0 player char,1 bot char,2 map,3 bots,4 ai,5 rounds,6 start,7 back */
 }
 
@@ -1214,8 +1214,12 @@ static void menu_draw_char_picker(struct app *a, float x, float y, float w, cons
 static void app_menu_apply(struct app *a)
 {
 	if (a->menu_page == MENU_HOME) {
-		a->menu_page = MENU_OFFLINE_SETUP;
-		a->menu_index = 0;
+		if (a->menu_index == 0) {
+			a->menu_page = MENU_OFFLINE_SETUP;
+			a->menu_index = 0;
+		} else {
+			a->quit_requested = true;
+		}
 		return;
 	}
 
@@ -1239,7 +1243,7 @@ static void app_menu_update(struct app *a)
 {
 	int count = menu_items_count(a);
 	if (input_pressed(&a->input, KEY_ESCAPE)) {
-		if (a->menu_page == MENU_HOME) { a->quit_requested = true; return; }
+		if (a->menu_page == MENU_HOME) { a->menu_index = 0; return; }
 		a->menu_page = MENU_HOME; a->menu_index = 0; return;
 	}
 
@@ -1287,7 +1291,11 @@ static void app_menu_update(struct app *a)
 		app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
 		if (a->menu_page == MENU_HOME) {
 			float bw=420.0f*ui, bx=cx-bw*0.5f, by=300.0f*ui;
-			if (mx>=bx && mx<=bx+bw && my>=by && my<=by+44.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
+			int i;
+			for (i=0;i<2;i++) {
+				float y = by + (float)i*56.0f*ui;
+				if (mx>=bx && mx<=bx+bw && my>=y && my<=y+44.0f*ui) { a->menu_index=i; app_menu_apply(a); return; }
+			}
 		} else {
 			if (mx>=panel_x+20.0f*ui && mx<=panel_x+300.0f*ui && my>=210.0f*ui && my<=360.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
 			if (mx>=panel_x+380.0f*ui && mx<=panel_x+660.0f*ui && my>=210.0f*ui && my<=360.0f*ui) { a->menu_index=1; app_menu_apply(a); return; }
@@ -1311,14 +1319,18 @@ static void draw_menu(struct app *a)
 	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,24.0f*ui,subtitle)*0.5f, 165.0f*ui, 24.0f*ui, 0.85f,0.88f,0.92f,0.95f, "%s", subtitle);
 
 	if (a->menu_page == MENU_HOME) {
-		const char *label = "Play with bots";
+		const char *labels[2] = { "Play with bots", "Leave" };
 		const char *sub = "Configure a local match vs bots";
 		float bw=420.0f*ui, bx=cx-bw*0.5f, by=300.0f*ui;
-		bool sel = (a->menu_index == 0);
+		int i;
 		debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,22.0f*ui,sub)*0.5f, 235.0f*ui, 22.0f*ui, 0.8f,0.85f,0.9f,0.95f, "%s", sub);
-		debug_text_rect(&a->text, bx, by, bw, 44.0f*ui, sel?0.28f:0.14f, sel?0.24f:0.12f, sel?0.12f:0.16f, 0.95f);
-		debug_text_add_color(&a->text, bx+24.0f*ui, by+10.0f*ui, 24.0f*ui, 1,0.95f,0.7f,1, "%s", label);
-		debug_text_add_color(&a->text, cx-170.0f*ui, 390.0f*ui, 18.0f*ui, 0.75f,0.75f,0.75f,0.9f, "Enter/Click select   Esc quit");
+		for (i = 0; i < 2; i++) {
+			float y = by + (float)i * 56.0f*ui;
+			bool sel = (a->menu_index == i);
+			debug_text_rect(&a->text, bx, y, bw, 44.0f*ui, sel?0.28f:0.14f, sel?0.24f:0.12f, sel?0.12f:0.16f, 0.95f);
+			debug_text_add_color(&a->text, bx+24.0f*ui, y+10.0f*ui, 24.0f*ui, 1,0.95f,0.7f,1, "%s", labels[i]);
+		}
+		debug_text_add_color(&a->text, cx-170.0f*ui, 430.0f*ui, 18.0f*ui, 0.75f,0.75f,0.75f,0.9f, "Enter/Click select");
 		return;
 	}
 
@@ -1974,8 +1986,6 @@ static void app_tick(struct app *a, float dt)
 		if (a->input.captured)
 			window_capture(&a->window, false);
 		app_menu_update(a);
-		if (input_pressed(&a->input, KEY_ESCAPE))
-			a->quit_requested = true;
 		app_update(a, dt, false);
 		a->sim_time += dt;
 		app_draw(a);
@@ -1994,8 +2004,12 @@ static void app_tick(struct app *a, float dt)
 		camera_update(&a->camera);
 	}
 
-	if (input_pressed(&a->input, KEY_ESCAPE))
-		a->quit_requested = true;
+	if (input_pressed(&a->input, KEY_ESCAPE)) {
+		a->match.screen = SCREEN_MENU;
+		a->menu_page = MENU_HOME;
+		a->menu_index = 0;
+		window_capture(&a->window, false);
+	}
 
 	/* Context-sensitive R (no old respawn) */
 	if (input_pressed(&a->input, KEY_R)) {
