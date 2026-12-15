@@ -295,15 +295,14 @@ static void update_pulses(struct app *a, float dt)
 					if (p->kind == PROJ_GRAVITY_ORB || p->kind == PROJ_ROCK) {
 						float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
 						spawn_explosion_fx(a, p->pos, ar);
-						if (p->owner == 0) {
-							for (bi = 0; bi < a->bot_count; bi++) {
-								struct actor *t = &a->bots[bi]; vec3 to; float d;
-								if (!t->alive) continue;
-								glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
-								d = glm_vec3_norm(to);
-								if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
-							}
-						} else {
+						for (bi = 0; bi < a->bot_count; bi++) {
+							struct actor *t = &a->bots[bi]; vec3 to; float d;
+							if (!t->alive) continue;
+							glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
+							d = glm_vec3_norm(to);
+							if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
+						}
+						{
 							struct actor *t = &a->krisp; vec3 to; float d;
 							if (t->alive) {
 								glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
@@ -330,7 +329,7 @@ static void update_pulses(struct app *a, float dt)
 					if (p->kind == PROJ_GRAVITY_ORB || p->kind == PROJ_ROCK) {
 						float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
 						spawn_explosion_fx(a, p->pos, ar);
-						/* AoE */
+						/* AoE (includes owner so rock jumps work) */
 						int bj;
 						for (bj = 0; bj < a->bot_count; bj++) {
 							struct actor *t2 = &a->bots[bj]; vec3 to2; float d2;
@@ -338,6 +337,14 @@ static void update_pulses(struct app *a, float dt)
 							glm_vec3_sub((vec3){t2->body.pos[0], t2->body.pos[1]+t2->body.height*0.5f, t2->body.pos[2]}, p->pos, to2);
 							d2 = glm_vec3_norm(to2);
 							if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
+						}
+						{
+							struct actor *t2 = &a->krisp; vec3 to2; float d2;
+							if (t2->alive) {
+								glm_vec3_sub((vec3){t2->body.pos[0], t2->body.pos[1]+t2->body.height*0.5f, t2->body.pos[2]}, p->pos, to2);
+								d2 = glm_vec3_norm(to2);
+								if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
+							}
 						}
 					} else {
 						apply_projectile_hit(target, p->pos, dmg, p->stun, p->slow, p->knockback);
