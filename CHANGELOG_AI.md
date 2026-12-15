@@ -2,3 +2,4 @@
 - Removed Blitz and reworked Viper (RMB explosive rock projectile, E rocket jump).
 - Tuned Viper rock: smaller/slower projectile with distance-based damage falloff and lighter knockback.
 - Nerfed Viper rock (smaller/slower/lower damage) and removed Viper flash ability.
+- Corrected Viper tuning: restored rock speed and halved Viper movement speed instead.

@@ -173,7 +173,7 @@
 /* Viper (assassin/speedster) */
 #define VIPER_NAME "Viper"
 #define VIPER_HP 80.0f
-#define VIPER_SPEED 1.20f
+#define VIPER_SPEED 0.60f
 #define VIPER_FLASH_MAX 4
 #define VIPER_FLASH_RECHARGE 3.5f
 #define VIPER_LASER_ENERGY 18.0f
@@ -249,7 +249,7 @@
 #define VIPER_JAB_DAMAGE 7.0f
 #define VIPER_JAB_KB 4.5f
 #define VIPER_JAB_COOLDOWN 0.18f
-#define VIPER_ROCK_SPEED 7.0f
+#define VIPER_ROCK_SPEED 14.0f
 #define VIPER_ROCK_DAMAGE 14.0f
 #define VIPER_ROCK_RADIUS 0.45f
 #define VIPER_ROCK_COOLDOWN 0.85f
