@@ -195,6 +195,7 @@ static void spawn_projectile(struct app *a, struct actor *owner, int owner_id, e
 		p->slow = slow;
 		p->knockback = knockback;
 		p->gravity = gravity;
+		p->travel = 0.0f;
 		p->owner = owner_id;
 		glm_vec3_copy(origin, p->pos);
 		p->pos[0] += dir[0] * 0.8f;
@@ -241,9 +242,19 @@ static void update_pulses(struct app *a, float dt)
 	int i;
 	for (i = 0; i < 16; i++) {
 		struct pulse_proj *p = &a->pulses[i];
+		float dmg = p->damage;
 		int bi;
 		if (!p->active) continue;
+		if (p->kind == PROJ_ROCK) {
+			float scale = 1.0f - p->travel * 0.03f;
+			if (scale < 0.25f) scale = 0.25f;
+			dmg = p->damage * scale;
+		}
 		if (p->gravity) p->vel[1] -= 10.0f * dt;
+		{
+			vec3 step = { p->vel[0] * dt, p->vel[1] * dt, p->vel[2] * dt };
+			p->travel += sqrtf(glm_vec3_dot(step, step));
+		}
 		p->pos[0] += p->vel[0] * dt;
 		p->pos[1] += p->vel[1] * dt;
 		p->pos[2] += p->vel[2] * dt;
@@ -266,14 +277,14 @@ static void update_pulses(struct app *a, float dt)
 								if (!t->alive) continue;
 								glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
 								d = glm_vec3_norm(to);
-								if (d < p->radius + t->body.radius) apply_projectile_hit(t, p->pos, p->damage, p->stun, p->slow, p->knockback);
+								if (d < p->radius + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
 							}
 						} else {
 							struct actor *t = &a->krisp; vec3 to; float d;
 							if (t->alive) {
 								glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
 								d = glm_vec3_norm(to);
-								if (d < p->radius + t->body.radius) apply_projectile_hit(t, p->pos, p->damage, p->stun, p->slow, p->knockback);
+								if (d < p->radius + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
 							}
 						}
 					}
@@ -300,10 +311,10 @@ static void update_pulses(struct app *a, float dt)
 							if (!t2->alive) continue;
 							glm_vec3_sub((vec3){t2->body.pos[0], t2->body.pos[1]+t2->body.height*0.5f, t2->body.pos[2]}, p->pos, to2);
 							d2 = glm_vec3_norm(to2);
-							if (d2 < p->radius + t2->body.radius) apply_projectile_hit(t2, p->pos, p->damage, p->stun, p->slow, p->knockback);
+							if (d2 < p->radius + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
 						}
 					} else {
-						apply_projectile_hit(target, p->pos, p->damage, p->stun, p->slow, p->knockback);
+						apply_projectile_hit(target, p->pos, dmg, p->stun, p->slow, p->knockback);
 					}
 					p->active = false;
 					break;
@@ -316,7 +327,7 @@ static void update_pulses(struct app *a, float dt)
 			glm_vec3_sub((vec3){target->body.pos[0], target->body.pos[1] + target->body.height*0.5f, target->body.pos[2]}, p->pos, to);
 			d = glm_vec3_norm(to);
 			if (d < p->radius + target->body.radius) {
-				apply_projectile_hit(target, p->pos, p->damage, p->stun, p->slow, p->knockback);
+				apply_projectile_hit(target, p->pos, dmg, p->stun, p->slow, p->knockback);
 				p->active = false;
 			}
 		}

@@ -35,6 +35,7 @@ struct pulse_proj {
 	float stun;
 	float slow;
 	float knockback;
+	float travel;
 	bool gravity;
 	int owner; /* 0=krisp, 1=dummy/bot */
 };
