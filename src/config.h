@@ -142,7 +142,7 @@
 #define ACE_NAME "Ace"
 #define ACE_HP 100.0f
 #define ACE_SPEED 1.0f
-#define ACE_FLASH_MAX 1
+#define ACE_FLASH_MAX 2
 #define ACE_FLASH_RECHARGE 5.0f
 #define ACE_LASER_ENERGY 18.0f
 #define ACE_LASER_DRAIN 6.0f
