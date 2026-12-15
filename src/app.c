@@ -620,7 +620,7 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	owner->laser_beam_timer = LASER_BEAM_TIME;
 	owner->laser_beam_active = true;
 
-	/* Drain energy, slow target, and deal damage over time. */
+	/* Drain energy and deal damage over time. */
 	owner->laser_energy -= owner->laser_drain_rate * dt;
 	if (owner->laser_energy <= 0.0f) {
 		owner->laser_energy = 0.0f;
@@ -628,7 +628,6 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 		owner->laser_tick_timer = 0.0f;
 		return;
 	}
-	target->slow_timer = LASER_SLOW_TIME;
 	target->hit_flash = 0.06f;
 	target->body.health -= owner->laser_dps * dt;
 	if (target->body.health <= 0.0f) {
@@ -1174,7 +1173,6 @@ static void app_update(struct app *a, float dt, bool jump)
 						glm_vec3_copy(targetp, bot->laser_beam_end);
 						bot->laser_energy -= bot->laser_drain_rate * dt * (0.5f + 0.5f * aim_skill);
 						if (bot->laser_energy < 0.0f) bot->laser_energy = 0.0f;
-						a->krisp.slow_timer = LASER_SLOW_TIME;
 						a->krisp.body.health -= bot->laser_dps * dt * (0.35f + 0.65f * aim_skill);
 						if (a->krisp.body.health < 0.0f) a->krisp.body.health = 0.0f;
 						if (a->krisp.body.health <= 0.0f) a->krisp.alive = false;

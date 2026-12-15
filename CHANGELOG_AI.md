@@ -9,3 +9,4 @@
 - Made Viper rock projectile rounder and more gray.
 - Rendered Viper rock as a lit gray roundish solid so it no longer looks like a white FX cube.
 - Made Viper rock untextured (flat lit gray) using a white-texture box path for later texturing.
+- Removed Ace laser slow effect on hit (player and bot laser paths).
