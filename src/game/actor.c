@@ -93,6 +93,11 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 	a->lunge_timer = 0.0f;
 	glm_vec3_zero(a->lunge_dir);
 
+	a->rock_charges = VIPER_ROCK_MAX_CHARGES;
+	a->rock_max_charges = VIPER_ROCK_MAX_CHARGES;
+	a->rock_recharge_timer = 0.0f;
+	a->rock_recharge_time = VIPER_ROCK_COOLDOWN;
+
 	a->stun_timer = 0.0f;
 	a->ai_level = BOT_DEFAULT_AI_LEVEL;
 	glm_vec3_copy((float *)p->tint, a->tint);

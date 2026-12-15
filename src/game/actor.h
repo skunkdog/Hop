@@ -96,6 +96,12 @@ struct actor {
 	float lunge_timer;
 	vec3 lunge_dir;
 
+	/* viper rock charges */
+	int rock_charges;
+	int rock_max_charges;
+	float rock_recharge_timer;
+	float rock_recharge_time;
+
 	/* status */
 	float slow_timer;
 	float stun_timer;

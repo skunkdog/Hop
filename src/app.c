@@ -697,6 +697,14 @@ static void actor_tick_timers(struct actor *a, float dt)
 	if (a->rmb_cooldown > 0.0f) { a->rmb_cooldown -= dt; if (a->rmb_cooldown < 0.0f) a->rmb_cooldown = 0.0f; }
 	if (a->special_cooldown > 0.0f) { a->special_cooldown -= dt; if (a->special_cooldown < 0.0f) a->special_cooldown = 0.0f; }
 	if (a->speed_boost_timer > 0.0f) { a->speed_boost_timer -= dt; if (a->speed_boost_timer < 0.0f) a->speed_boost_timer = 0.0f; }
+	if (a->kind == CHAR_VIPER && a->rock_charges < a->rock_max_charges) {
+		a->rock_recharge_timer += dt;
+		while (a->rock_recharge_timer >= a->rock_recharge_time && a->rock_charges < a->rock_max_charges) {
+			a->rock_recharge_timer -= a->rock_recharge_time;
+			a->rock_charges++;
+		}
+		if (a->rock_charges >= a->rock_max_charges) a->rock_recharge_timer = 0.0f;
+	}
 	if (a->lunge_timer > 0.0f) {
 		a->lunge_timer -= dt;
 		a->body.vel[0] = a->lunge_dir[0];
@@ -981,8 +989,8 @@ static void app_update(struct app *a, float dt, bool jump)
 				do_cone_blast(a, &a->krisp, origin, forward, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE);
 			}
 		} else if (a->krisp.kind == CHAR_VIPER) {
-			if (input_mouse_pressed(&a->input, MOUSE_RIGHT) && a->krisp.rmb_cooldown <= 0.0f) {
-				a->krisp.rmb_cooldown = VIPER_ROCK_COOLDOWN;
+			if (input_mouse_pressed(&a->input, MOUSE_RIGHT) && a->krisp.rock_charges > 0) {
+				a->krisp.rock_charges--;
 				spawn_projectile(a, &a->krisp, 0, PROJ_ROCK, a->camera.pos, a->camera.forward, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false);
 			}
 		}
@@ -1190,7 +1198,7 @@ static void app_update(struct app *a, float dt, bool jump)
 					if (bot->rmb_cooldown <= 0.0f && d < TANK_BLAST_RANGE) { bot->rmb_cooldown = TANK_BLAST_COOLDOWN; do_cone_blast(a, bot, origin, dir, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE); }
 					if (bot->special_cooldown <= 0.0f && d < 2.5f) { bot->special_cooldown = TANK_QUAKE_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0], bot->body.pos[1]+0.2f, bot->body.pos[2]}, TANK_QUAKE_RADIUS, TANK_QUAKE_DAMAGE, TANK_QUAKE_KB, 0.2f, 0.0f); }
 				} else if (bot->kind == CHAR_VIPER) {
-					if (bot->rmb_cooldown <= 0.0f && d < 14.0f) { bot->rmb_cooldown = VIPER_ROCK_COOLDOWN; spawn_projectile(a, bot, 1, PROJ_ROCK, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, dir, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false); }
+					if (bot->rock_charges > 0 && d < 14.0f) { bot->rock_charges--; spawn_projectile(a, bot, 1, PROJ_ROCK, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, dir, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false); }
 					if (bot->special_cooldown <= 0.0f && (d < 3.0f || bot->body.pos[1] < a->krisp.body.pos[1] - 1.0f)) { bot->special_cooldown = VIPER_ROCKET_JUMP_COOLDOWN; bot->body.vel[1] = VIPER_ROCKET_JUMP_VEL; bot->body.grounded = false; }
 				}
 			}
@@ -1804,7 +1812,7 @@ static void draw_hud(struct app *a)
 					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * recharge, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
 				else
 					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
-			} else if (i == 1 && a->krisp.has_laser) {
+			} else if (i == 1) {
 				float e = (a->krisp.laser_energy_max > 0.0f) ? (a->krisp.laser_energy / a->krisp.laser_energy_max) : 0.0f;
 				if (e < 0.0f) e = 0.0f;
 				if (e > 1.0f) e = 1.0f;
@@ -1813,10 +1821,28 @@ static void draw_hud(struct app *a)
 				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
 				if (a->krisp.kind==CHAR_ACE)
 					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
+				else if (a->krisp.kind==CHAR_VIPER)
+					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%d/%d", a->krisp.rock_charges, a->krisp.rock_max_charges);
 				else
 					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, a->krisp.rmb_cooldown>0.0f?"%.1fs":"RDY", a->krisp.rmb_cooldown);
 				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * e, 6.0f*ui, 1.0f, 0.35f, 0.35f, 0.95f);
+				if (a->krisp.kind == CHAR_ACE) {
+					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * e, 6.0f*ui, 1.0f, 0.35f, 0.35f, 0.95f);
+				} else if (a->krisp.kind == CHAR_VIPER) {
+					float rr = (a->krisp.rock_max_charges > 0) ? (float)a->krisp.rock_charges / (float)a->krisp.rock_max_charges : 0.0f;
+					if (a->krisp.rock_charges < a->krisp.rock_max_charges && a->krisp.rock_recharge_time > 0.0f) {
+						float partial = a->krisp.rock_recharge_timer / a->krisp.rock_recharge_time;
+						if (partial < 0.0f) partial = 0.0f; if (partial > 1.0f) partial = 1.0f;
+						rr += partial / (float)a->krisp.rock_max_charges;
+					}
+					if (rr > 1.0f) rr = 1.0f;
+					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * rr, 6.0f*ui, 1.0f, 0.55f, 0.2f, 0.95f);
+				} else {
+					float cd = a->krisp.rmb_cooldown;
+					float maxcd = TANK_BLAST_COOLDOWN;
+					float rr = 1.0f - (maxcd>0? (cd/maxcd):0); if(rr<0)rr=0; if(rr>1)rr=1;
+					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * rr, 6.0f*ui, 0.95f,0.55f,0.2f,0.95f);
+				}
 			} else if (i == 2 && a->krisp.has_pulse) {
 				float ch = a->krisp.pulse_charge / PULSE_CAST_TIME;
 				if (ch < 0.0f) ch = 0.0f;
