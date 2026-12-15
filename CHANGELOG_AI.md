@@ -5,3 +5,4 @@
 - Corrected Viper tuning: restored rock speed and halved Viper movement speed instead.
 - Made Viper rock explode with AoE radius on ground/near hits and added explosion FX.
 - Added Viper rock ammo charges (max 4, 0.85s recharge each) with manual throw timing.
+- Made Viper rock projectile render as a lumpy gray rock instead of an energy orb.

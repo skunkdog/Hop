@@ -379,22 +379,31 @@ static void draw_pulses(struct app *a)
 		if (!p->active) continue;
 		t = (float)a->sim_time;
 		if (p->kind == PROJ_ROCK) {
-			core[0]=0.9f; core[1]=0.55f; core[2]=0.2f; core[3]=0.95f;
-			glow[0]=0.8f; glow[1]=0.35f; glow[2]=0.1f; glow[3]=0.35f;
-			corona[0]=0.6f; corona[1]=0.25f; corona[2]=0.1f; corona[3]=0.18f;
+			/* lumpy rock: a few offset gray/brown chunks */
+			vec3 a1 = { p->pos[0] - p->radius*0.18f, p->pos[1] + p->radius*0.05f, p->pos[2] };
+			vec3 a2 = { p->pos[0] + p->radius*0.22f, p->pos[1] - p->radius*0.10f, p->pos[2] + p->radius*0.12f };
+			vec3 a3 = { p->pos[0] + p->radius*0.02f, p->pos[1] + p->radius*0.22f, p->pos[2] - p->radius*0.18f };
+			vec3 a4 = { p->pos[0] - p->radius*0.20f, p->pos[1] - p->radius*0.18f, p->pos[2] - p->radius*0.10f };
+			vec4 c1 = {0.45f, 0.42f, 0.40f, 0.98f};
+			vec4 c2 = {0.58f, 0.54f, 0.50f, 0.98f};
+			vec4 c3 = {0.35f, 0.33f, 0.31f, 0.98f};
+			vec4 c4 = {0.50f, 0.46f, 0.42f, 0.98f};
+			renderer_fx_box(&a->renderer, a1, (vec3){p->radius*0.85f, p->radius*0.70f, p->radius*0.80f}, c2);
+			renderer_fx_box(&a->renderer, a2, (vec3){p->radius*0.55f, p->radius*0.50f, p->radius*0.60f}, c1);
+			renderer_fx_box(&a->renderer, a3, (vec3){p->radius*0.45f, p->radius*0.38f, p->radius*0.42f}, c4);
+			renderer_fx_box(&a->renderer, a4, (vec3){p->radius*0.35f, p->radius*0.32f, p->radius*0.40f}, c3);
 		} else {
 			core[0]=0.75f; core[1]=0.92f; core[2]=1.0f; core[3]=0.95f;
 			glow[0]=0.30f; glow[1]=0.65f; glow[2]=1.0f; glow[3]=0.35f;
 			corona[0]=0.15f; corona[1]=0.45f; corona[2]=1.0f; corona[3]=0.18f;
-		}
-		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*1.15f,p->radius*1.15f,p->radius*1.15f}, corona);
-		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.75f,p->radius*0.75f,p->radius*0.75f}, glow);
-		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.38f,p->radius*0.38f,p->radius*0.38f}, core);
-		{
-			vec3 sp = { p->pos[0] + sinf(t*12.0f+i)*p->radius*0.5f, p->pos[1] + cosf(t*10.0f+i)*p->radius*0.5f, p->pos[2] + sinf(t*9.0f+i*2.0f)*p->radius*0.5f };
-			vec4 sc = {0.6f,0.9f,1.0f,0.35f};
-			if (p->kind == PROJ_ROCK) { sc[0]=1.0f; sc[1]=0.7f; sc[2]=0.2f; sc[3]=0.45f; }
-			renderer_fx_box(&a->renderer, sp, (vec3){p->radius*0.12f,p->radius*0.12f,p->radius*0.12f}, sc);
+			renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*1.15f,p->radius*1.15f,p->radius*1.15f}, corona);
+			renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.75f,p->radius*0.75f,p->radius*0.75f}, glow);
+			renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.38f,p->radius*0.38f,p->radius*0.38f}, core);
+			{
+				vec3 sp = { p->pos[0] + sinf(t*12.0f+i)*p->radius*0.5f, p->pos[1] + cosf(t*10.0f+i)*p->radius*0.5f, p->pos[2] + sinf(t*9.0f+i*2.0f)*p->radius*0.5f };
+				vec4 sc = {0.6f,0.9f,1.0f,0.35f};
+				renderer_fx_box(&a->renderer, sp, (vec3){p->radius*0.12f,p->radius*0.12f,p->radius*0.12f}, sc);
+			}
 		}
 	}
 	for (i = 0; i < 16; i++) {
