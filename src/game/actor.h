@@ -111,6 +111,30 @@ struct actor {
 	float slow_timer;
 	float stun_timer;
 
+	/* bot ai state */
+	int ai_mode;
+	float ai_think_timer;
+	float ai_reaction_timer;
+	float ai_strafe_dir;
+	float ai_strafe_timer;
+	float ai_jump_cd;
+	float ai_dodge_cd;
+	float ai_stuck_timer;
+	float ai_commit_timer;
+	float ai_want_jump;
+	float ai_want_flash;
+	float ai_want_primary;
+	float ai_want_secondary;
+	float ai_want_special;
+	float ai_want_utility;
+	vec3 ai_move_dir;
+	vec3 ai_aim_point;
+	vec3 ai_last_pos;
+	float ai_los_timer;
+	float ai_target_dist;
+	float ai_target_dy;
+	bool ai_has_los;
+
 	vec3 tint;
 };
 

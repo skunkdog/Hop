@@ -104,6 +104,30 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 
 	a->stun_timer = 0.0f;
 	a->ai_level = BOT_DEFAULT_AI_LEVEL;
+
+	a->ai_mode = 0;
+	a->ai_think_timer = 0.0f;
+	a->ai_reaction_timer = 0.0f;
+	a->ai_strafe_dir = 1.0f;
+	a->ai_strafe_timer = 0.0f;
+	a->ai_jump_cd = 0.0f;
+	a->ai_dodge_cd = 0.0f;
+	a->ai_stuck_timer = 0.0f;
+	a->ai_commit_timer = 0.0f;
+	a->ai_want_jump = 0.0f;
+	a->ai_want_flash = 0.0f;
+	a->ai_want_primary = 0.0f;
+	a->ai_want_secondary = 0.0f;
+	a->ai_want_special = 0.0f;
+	a->ai_want_utility = 0.0f;
+	glm_vec3_zero(a->ai_move_dir);
+	glm_vec3_zero(a->ai_aim_point);
+	glm_vec3_zero(a->ai_last_pos);
+	a->ai_los_timer = 0.0f;
+	a->ai_target_dist = 0.0f;
+	a->ai_target_dy = 0.0f;
+	a->ai_has_los = false;
+
 	glm_vec3_copy((float *)p->tint, a->tint);
 }
 

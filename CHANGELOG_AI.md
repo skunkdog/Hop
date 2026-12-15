@@ -18,3 +18,4 @@
 - Changed Viper float to Q toggle (press again to stop, auto-stops on landing).
 - Added Viper float ability to the HUD ability bar (Q slot).
 - Made Viper vertical movement faster (jump/gravity multiplier) without affecting float.
+- Replaced bot sine-wave AI with mode-based smart AI (LOS/aim lead, hazard-aware movement, per-character tactics).
