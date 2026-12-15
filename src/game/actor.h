@@ -102,6 +102,11 @@ struct actor {
 	float rock_recharge_timer;
 	float rock_recharge_time;
 
+	/* viper float */
+	float float_timer;
+	float float_cooldown;
+	bool float_active;
+
 	/* status */
 	float slow_timer;
 	float stun_timer;

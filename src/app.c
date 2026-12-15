@@ -725,6 +725,15 @@ static void actor_tick_timers(struct actor *a, float dt)
 		}
 		if (a->rock_charges >= a->rock_max_charges) a->rock_recharge_timer = 0.0f;
 	}
+	if (a->kind == CHAR_VIPER) {
+		if (a->float_cooldown > 0.0f) { a->float_cooldown -= dt; if (a->float_cooldown < 0.0f) a->float_cooldown = 0.0f; }
+		if (a->float_active) {
+			a->float_timer -= dt;
+			if (a->float_timer <= 0.0f) { a->float_timer = 0.0f; a->float_active = false; a->float_cooldown = VIPER_FLOAT_COOLDOWN; }
+		}
+		if (a->body.grounded && !a->float_active && a->float_cooldown <= 0.0f)
+			a->float_timer = VIPER_FLOAT_MAX_TIME;
+	}
 	if (a->lunge_timer > 0.0f) {
 		a->lunge_timer -= dt;
 		a->body.vel[0] = a->lunge_dir[0];
@@ -913,6 +922,25 @@ static void app_update(struct app *a, float dt, bool jump)
 
 	/* Flash (Krisp ability) */
 	if (a->krisp.stun_timer <= 0.0f) actor_update_flash(a, &a->krisp, dt);
+
+	/* Viper float (hold Q in air) */
+	if (a->krisp.kind == CHAR_VIPER && a->krisp.stun_timer <= 0.0f) {
+		bool q = input_down(&a->input, KEY_Q);
+		if (a->krisp.body.grounded) {
+			a->krisp.float_active = false;
+			if (a->krisp.float_cooldown <= 0.0f) a->krisp.float_timer = VIPER_FLOAT_MAX_TIME;
+		} else if (a->krisp.float_active) {
+			if (!q || a->krisp.float_timer <= 0.0f) {
+				a->krisp.float_active = false;
+				if (a->krisp.float_timer < VIPER_FLOAT_MAX_TIME) a->krisp.float_cooldown = VIPER_FLOAT_COOLDOWN;
+			}
+		} else if (q && a->krisp.float_cooldown <= 0.0f && a->krisp.float_timer > 0.0f) {
+			a->krisp.float_active = true;
+		}
+		if (a->krisp.float_active && !a->krisp.body.grounded) {
+			if (a->krisp.body.vel[1] < VIPER_FLOAT_FALL_SPEED) a->krisp.body.vel[1] = VIPER_FLOAT_FALL_SPEED;
+		}
+	}
 
 	if (a->flash_fx_timer > 0.0f) {
 		a->flash_fx_timer -= dt;

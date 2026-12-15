@@ -14,3 +14,4 @@
 - Set Ace flash charges to 2.
 - Increased Viper rock self-knockback multiplier for stronger rocket jumps.
 - Removed extra Viper rock self-knockback multiplier and made rock tint neutral gray.
+- Added Viper air-float ability on Q (hold in air, limited duration/cooldown).
