@@ -16,3 +16,4 @@
 - Removed extra Viper rock self-knockback multiplier and made rock tint neutral gray.
 - Added Viper air-float ability on Q (hold in air, limited duration/cooldown).
 - Changed Viper float to Q toggle (press again to stop, auto-stops on landing).
+- Added Viper float ability to the HUD ability bar (Q slot).

@@ -1904,6 +1904,19 @@ static void draw_hud(struct app *a)
 					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, (a->krisp.kind==CHAR_ACE && a->krisp.pulse_charging) ? "CAST" : "RDY"); }
 				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
 				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ch, 6.0f*ui, 0.35f, 0.75f, 1.0f, 0.95f);
+			} else if (i == 3 && a->krisp.kind == CHAR_VIPER) {
+				float ratio = (VIPER_FLOAT_MAX_TIME > 0.0f) ? (a->krisp.float_timer / VIPER_FLOAT_MAX_TIME) : 0.0f;
+				if (ratio < 0.0f) ratio = 0.0f; if (ratio > 1.0f) ratio = 1.0f;
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.8f, 0.9f, 0.7f, 0.95f, "Q");
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "FLOAT");
+				if (a->krisp.float_active)
+					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.8f, 1.0f, 0.8f, 0.95f, "ON");
+				else if (a->krisp.float_cooldown > 0.0f)
+					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0f", ceilf(a->krisp.float_cooldown));
+				else
+					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "RDY");
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ratio, 6.0f*ui, 0.45f, 0.9f, 0.45f, 0.95f);
 			} else {
 				debug_text_add_color(&a->text, sx + 30.0f*ui, sy + 24.0f*ui, 16.0f*ui, 0.45f, 0.45f, 0.45f, 0.7f, "-");
 			}
