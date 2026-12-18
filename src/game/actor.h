@@ -17,7 +17,7 @@ enum char_kind {
 struct actor_profile {
 	enum char_kind kind;
 	const char *name;
-	float max_health;
+	float kb_weight;
 	float speed_mult;
 	int flash_max;
 	float flash_recharge;
@@ -42,6 +42,8 @@ struct actor {
 	float anim_time;
 	float facing;
 	int ai_level; /* 1-5 for bots */
+	float damage_pct;
+	float kb_weight;
 
 	/* ability: flash */
 	bool has_flash;
@@ -74,11 +76,6 @@ struct actor {
 	vec3 punch_hit_pos;
 	float punch_damage;
 	float punch_knockback;
-
-	/* passive */
-	bool has_robot_rescue;
-	bool robot_rescue_used;
-	float robot_rescue_timer;
 
 	/* ability: pulse / special */
 	bool has_pulse;

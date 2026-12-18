@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "app.h"
@@ -34,7 +35,6 @@ static void match_reset_round(struct app *a)
 	}
 	for (i = a->bot_count; i < MAX_BOTS; i++) {
 		a->bots[i].alive = false;
-		a->bots[i].body.health = 0.0f;
 	}
 	a->cam_target[0] = a->krisp.body.pos[0];
 	a->cam_target[1] = a->krisp.body.pos[1] + CAM_TARGET_HEIGHT;
@@ -89,14 +89,6 @@ static bool hits_sphere(vec3 center, float radius, vec3 target, float target_rad
 	glm_vec3_sub(target, center, d);
 	r = radius + target_radius;
 	return glm_vec3_dot(d, d) <= r * r;
-}
-
-static void actor_apply_knockback(struct actor *a, vec3 dir, float strength, float upward)
-{
-	a->body.vel[0] += dir[0] * strength;
-	a->body.vel[1] = upward;
-	a->body.vel[2] += dir[2] * strength;
-	a->body.grounded = false;
 }
 
 static void world_to_screen_m(const struct camera *cam, int width, int height, vec3 world, float *sx, float *sy, bool *ok)
@@ -235,6 +227,43 @@ static void spawn_explosion_fx(struct app *a, vec3 pos, float radius)
 	}
 }
 
+static bool actor_is_out(const struct actor *a)
+{
+	return a->body.pos[1] < RING_OUT_Y ||
+	       a->body.pos[0] < -RING_OUT_X || a->body.pos[0] > RING_OUT_X ||
+	       a->body.pos[2] < -RING_OUT_Z || a->body.pos[2] > RING_OUT_Z;
+}
+
+static void actor_apply_smash_hit(struct actor *target, vec3 hit_dir, float pct_add,
+				  float base_kb, float upward, float stun, float slow)
+{
+	float pct;
+	vec3 dir;
+	if (!target || !target->alive) return;
+	target->damage_pct += pct_add;
+	if (target->damage_pct > SMASH_PCT_MAX) target->damage_pct = SMASH_PCT_MAX;
+	if (target->damage_pct < 0.0f) target->damage_pct = 0.0f;
+	pct = target->damage_pct;
+	target->hit_flash = DUMMY_HIT_FLASH_TIME;
+	if (stun > target->stun_timer) target->stun_timer = stun;
+	if (slow > target->slow_timer) target->slow_timer = slow;
+	if (base_kb > 0.0f || upward > 0.0f) {
+		float kb;
+		float up;
+		glm_vec3_copy(hit_dir, dir);
+		dir[1] = 0.0f;
+		if (glm_vec3_norm2(dir) < 0.0001f) { dir[0] = 0.0f; dir[1] = 0.0f; dir[2] = 1.0f; }
+		glm_vec3_normalize(dir);
+		kb = (KB_BASE + base_kb + pct * KB_PCT_SCALE) / (target->kb_weight > 0.1f ? target->kb_weight : 1.0f);
+		if (kb > KB_MAX_SPEED) kb = KB_MAX_SPEED;
+		up = upward + KB_UP_BASE + pct * KB_UP_SCALE;
+		target->body.vel[0] = dir[0] * kb;
+		target->body.vel[1] = up;
+		target->body.vel[2] = dir[2] * kb;
+		target->body.grounded = false;
+	}
+}
+
 static void apply_projectile_hit(struct actor *target, vec3 hit_pos, float damage, float stun, float slow, float knockback)
 {
 	vec3 dir = {0.0f, 0.0f, 1.0f};
@@ -242,15 +271,7 @@ static void apply_projectile_hit(struct actor *target, vec3 hit_pos, float damag
 	vec3 to;
 	glm_vec3_sub(tc, hit_pos, to);
 	if (glm_vec3_norm2(to) > 0.0001f) { glm_vec3_normalize(to); glm_vec3_copy(to, dir); }
-	target->body.health -= damage;
-	if (target->body.health < 0.0f) target->body.health = 0.0f;
-	if (target->body.health <= 0.0f) target->alive = false;
-	target->hit_flash = DUMMY_HIT_FLASH_TIME;
-	if (stun > target->stun_timer) target->stun_timer = stun;
-	if (slow > target->slow_timer) target->slow_timer = slow;
-	target->body.vel[0] += dir[0] * knockback;
-	target->body.vel[1] += (knockback > 0.0f ? PULSE_UPWARD * (knockback / (PULSE_KNOCKBACK > 0.001f ? PULSE_KNOCKBACK : 1.0f)) : 0.0f);
-	target->body.vel[2] += dir[2] * knockback;
+	actor_apply_smash_hit(target, dir, damage, knockback, knockback * 0.35f, stun, slow);
 }
 
 static void update_pulses(struct app *a, float dt)
@@ -627,7 +648,7 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	owner->laser_beam_timer = LASER_BEAM_TIME;
 	owner->laser_beam_active = true;
 
-	/* Drain energy and deal damage over time. */
+	/* Drain energy and deal percent over time. */
 	owner->laser_energy -= owner->laser_drain_rate * dt;
 	if (owner->laser_energy <= 0.0f) {
 		owner->laser_energy = 0.0f;
@@ -635,13 +656,10 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 		owner->laser_tick_timer = 0.0f;
 		return;
 	}
-	target->hit_flash = 0.06f;
-	target->body.health -= owner->laser_dps * dt;
-	if (target->body.health <= 0.0f) {
-		target->body.health = 0.0f;
-		target->alive = false;
-		owner->laser_locked = false;
-		owner->laser_tick_timer = 0.0f;
+	{
+		vec3 lkb = { dir[0], 0.0f, dir[2] };
+		actor_apply_smash_hit(target, lkb, owner->laser_dps * dt, 0.0f, 0.0f, 0.0f, LASER_SLOW_TIME);
+		target->hit_flash = 0.06f;
 	}
 }
 
@@ -679,15 +697,7 @@ static void actor_try_punch(struct actor *attacker, struct actor *target, vec3 f
 				kb[0] = 0.0f; kb[2] = -1.0f;
 			}
 			glm_vec3_normalize(kb);
-			actor_apply_knockback(target, kb, knockback, upward);
-			target->hit_flash = DUMMY_HIT_FLASH_TIME;
-			if (damage > 0.0f) {
-				target->body.health -= damage;
-				if (target->body.health < 0.0f)
-					target->body.health = 0.0f;
-				if (target->body.health <= 0.0f)
-					target->alive = false;
-			}
+			actor_apply_smash_hit(target, kb, damage, knockback, upward, 0.0f, 0.0f);
 		}
 	}
 }
@@ -751,11 +761,6 @@ static void actor_tick_timers(struct actor *a, float dt)
 		a->slow_timer -= dt;
 		if (a->slow_timer < 0.0f)
 			a->slow_timer = 0.0f;
-	}
-	if (a->robot_rescue_timer > 0.0f) {
-		a->robot_rescue_timer -= dt;
-		if (a->robot_rescue_timer < 0.0f)
-			a->robot_rescue_timer = 0.0f;
 	}
 }
 
@@ -838,21 +843,13 @@ static void do_aoe(struct app *a, struct actor *owner, vec3 center, float radius
 		if (d <= radius + t->body.radius) {
 			vec3 dir = {0,0,1};
 			if (d > 0.0001f) glm_vec3_scale(to, 1.0f/d, dir);
-			t->body.health -= damage;
-			if (t->body.health < 0.0f) t->body.health = 0.0f;
-			if (t->body.health <= 0.0f) t->alive = false;
-			t->hit_flash = DUMMY_HIT_FLASH_TIME;
-			if (stun > t->stun_timer) t->stun_timer = stun;
-			if (slow > t->slow_timer) t->slow_timer = slow;
-			t->body.vel[0] += dir[0] * knockback;
-			t->body.vel[1] += knockback * 0.35f;
-			t->body.vel[2] += dir[2] * knockback;
+			actor_apply_smash_hit(t, dir, damage, knockback, knockback * 0.35f, stun, slow);
 		}
 		if (owner != &a->krisp) break; /* owner is bot: only hit krisp */
 	}
 }
 
-static void do_cone_blast(struct app *a, struct actor *owner, vec3 origin, vec3 dir, int pellets, float spread, float range, float damage)
+static void do_cone_blast(struct app *a, struct actor *owner, vec3 origin, vec3 dir, int pellets, float spread, float range, float damage, float knockback)
 {
 	int p;
 	for (p = 0; p < pellets; p++) {
@@ -873,7 +870,7 @@ static void do_cone_blast(struct app *a, struct actor *owner, vec3 origin, vec3 
 				if (tdist > range) continue;
 				if (glm_vec3_dot(to, d) / (tdist > 0.0001f?tdist:1.0f) > 0.92f) {
 					float wall = level_ray_distance(&a->level, origin, d, tdist, 0.0f);
-					if (wall >= tdist - 0.1f) { t->body.health -= damage; if (t->body.health < 0) t->body.health = 0; if (t->body.health <= 0) t->alive=false; t->hit_flash = DUMMY_HIT_FLASH_TIME; }
+					if (wall >= tdist - 0.1f) actor_apply_smash_hit(t, d, damage, knockback, 1.0f, 0.0f, 0.0f);
 				}
 			}
 		} else {
@@ -883,7 +880,7 @@ static void do_cone_blast(struct app *a, struct actor *owner, vec3 origin, vec3 
 				tdist = glm_vec3_norm(to);
 				if (tdist <= range && glm_vec3_dot(to, d) / (tdist > 0.0001f?tdist:1.0f) > 0.92f) {
 					float wall = level_ray_distance(&a->level, origin, d, tdist, 0.0f);
-					if (wall >= tdist - 0.1f) { t->body.health -= damage; if (t->body.health < 0) t->body.health = 0; if (t->body.health <= 0) t->alive=false; t->hit_flash = DUMMY_HIT_FLASH_TIME; }
+					if (wall >= tdist - 0.1f) actor_apply_smash_hit(t, d, damage, knockback, 1.0f, 0.0f, 0.0f);
 				}
 			}
 		}
@@ -956,7 +953,7 @@ static void bot_pick_aim_point(struct app *a, struct actor *bot, int bi, const v
 	float skill = bot_ai_norm(bot);
 	float lead_t = 0.0f;
 	float err = (AI_AIM_ERROR_MAX * (1.0f - skill) + (1.0f - bot->ai_confidence) * 0.18f);
-	float panic = (bot->body.health / (bot->body.max_health > 0.0f ? bot->body.max_health : 1.0f) < 0.35f) ? AI_PANIC_AIM_ADD * (1.0f - skill) : 0.0f;
+	float panic = (bot->damage_pct > AI_RETREAT_PCT) ? AI_PANIC_AIM_ADD * (1.0f - skill) * clampf((bot->damage_pct - AI_RETREAT_PCT) / 80.0f, 0.0f, 1.0f) : 0.0f;
 	out[0] = target_pos[0];
 	out[1] = target_pos[1];
 	out[2] = target_pos[2];
@@ -991,7 +988,8 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	vec3 to, to2, dir, side, origin, target_center, aim;
 	float d2, d, skill, think_dt;
 	bool los;
-	float hp_pct;
+	float self_pct;
+	float target_pct;
 	float ideal_min, ideal_max;
 	float spd;
 	float inertia;
@@ -1000,7 +998,6 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 
 	if (!bot->alive) return;
 	actor_tick_timers(bot, dt);
-	if (bot->robot_rescue_timer > 0.0f) { bot->robot_rescue_timer -= dt; if (bot->robot_rescue_timer < 0.0f) bot->robot_rescue_timer = 0.0f; }
 	{
 		float bspd = sqrtf(bot->body.vel[0]*bot->body.vel[0] + bot->body.vel[2]*bot->body.vel[2]);
 		float ar = (bot->body.grounded && bspd > 0.3f) ? (PLAYER_ANIM_RUN_SPEED * (bspd / RUN_SPEED)) : PLAYER_ANIM_IDLE_SPEED;
@@ -1015,15 +1012,7 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		bot->body.vel[0] = 0.0f;
 		bot->body.vel[2] = 0.0f;
 		actor_simple_physics(bot, &a->level, dt);
-		if (bot->body.pos[1] < RESPAWN_Y) {
-			if (bot->has_robot_rescue && !bot->robot_rescue_used) {
-				bot->robot_rescue_used = true;
-				bot->robot_rescue_timer = ROBOT_RESCUE_TIME;
-				bot->body.pos[1] = ROBOT_RESCUE_Y;
-				bot->body.vel[0] = 0.0f; bot->body.vel[1] = 0.0f; bot->body.vel[2] = 0.0f;
-				bot->body.grounded = false;
-			} else { bot->body.health = 0.0f; bot->alive = false; }
-		}
+		if (actor_is_out(bot)) { bot->alive = false; }
 		return;
 	}
 
@@ -1126,7 +1115,8 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		bot->ai_strafe_timer = AI_STRAFE_SWITCH_MIN + (AI_STRAFE_SWITCH_MAX - AI_STRAFE_SWITCH_MIN) * (0.45f + 0.55f * (1.0f - skill)) * (0.6f + 0.4f * fabsf(sinf((float)bi + (float)a->sim_time * 0.7f)));
 	}
 
-	hp_pct = (bot->body.max_health > 0.0f) ? (bot->body.health / bot->body.max_health) : 0.0f;
+	self_pct = bot->damage_pct;
+	target_pct = target ? target->damage_pct : 0.0f;
 	ideal_min = AI_CLOSE_RANGE; ideal_max = AI_MID_RANGE;
 	if (bot->kind == CHAR_ACE) { ideal_min = 3.2f; ideal_max = 8.5f; }
 	else if (bot->kind == CHAR_TANK) { ideal_min = 1.2f; ideal_max = 3.2f; }
@@ -1141,10 +1131,11 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		bot->ai_commit_timer = AI_COMMIT_TIME + (1.0f - skill) * 0.25f;
 		bot->ai_want_primary = 0.0f; bot->ai_want_secondary = 0.0f; bot->ai_want_special = 0.0f; bot->ai_want_utility = 0.0f; bot->ai_want_jump = 0.0f;
 
-		if (hp_pct < AI_RETREAT_HP_PCT && target->alive && d < ideal_max) bot->ai_mode = AI_MODE_RETREAT;
-		else if (bot->kind == CHAR_TANK && d > 2.8f && hp_pct > 0.25f) bot->ai_mode = AI_MODE_RUSH;
+		(void)target_pct;
+		if (self_pct > AI_RETREAT_PCT && target->alive && d < ideal_max) bot->ai_mode = AI_MODE_RETREAT;
+		else if (bot->kind == CHAR_TANK && d > 2.8f && self_pct < 150.0f) bot->ai_mode = AI_MODE_RUSH;
 		else if (d > ideal_max) bot->ai_mode = AI_MODE_APPROACH;
-		else if (d < ideal_min) bot->ai_mode = (bot->kind == CHAR_TANK && hp_pct > 0.35f) ? AI_MODE_PRESSURE : AI_MODE_RETREAT;
+		else if (d < ideal_min) bot->ai_mode = (bot->kind == CHAR_TANK && self_pct < 130.0f) ? AI_MODE_PRESSURE : AI_MODE_RETREAT;
 		else bot->ai_mode = AI_MODE_STRAFE;
 
 		/* occasional human mistake: wrong mode */
@@ -1172,7 +1163,7 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 			} else if (bot->kind == CHAR_VIPER) {
 				bot->ai_want_primary = (d < DUMMY_PUNCH_RANGE) ? 1.0f : 0.0f;
 				bot->ai_want_secondary = (d < 16.0f && bot->rock_charges > (AI_ROCK_RESERVE - 1) && (los || bot->ai_confidence > 0.45f)) ? 1.0f : 0.0f;
-				bot->ai_want_special = (bot->special_cooldown <= 0.0f && (d < 3.0f || bot->body.pos[1] < target->body.pos[1] - 1.0f || (hp_pct < 0.35f && d < 4.0f))) ? 1.0f : 0.0f;
+				bot->ai_want_special = (bot->special_cooldown <= 0.0f && (d < 3.0f || bot->body.pos[1] < target->body.pos[1] - 1.0f || (self_pct > AI_RETREAT_PCT && d < 4.0f))) ? 1.0f : 0.0f;
 				bot->ai_want_utility = (!bot->body.grounded && bot->float_cooldown <= 0.0f && bot->float_timer > 0.2f && bot->body.pos[1] > target->body.pos[1] + 0.5f) ? 1.0f : 0.0f;
 			}
 		}
@@ -1321,9 +1312,11 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 				glm_vec3_copy(ltarget, bot->laser_beam_end);
 				bot->laser_energy -= bot->laser_drain_rate * dt * (0.5f + 0.5f * skill);
 				if (bot->laser_energy < 0.0f) bot->laser_energy = 0.0f;
-				target->body.health -= bot->laser_dps * dt * (0.30f + 0.70f * skill);
-				if (target->body.health < 0.0f) target->body.health = 0.0f;
-				if (target->body.health <= 0.0f) target->alive = false;
+				{
+					vec3 lkb = { ldir[0], 0.0f, ldir[2] };
+					actor_apply_smash_hit(target, lkb, bot->laser_dps * dt * (0.30f + 0.70f * skill), 0.0f, 0.0f, 0.0f, LASER_SLOW_TIME);
+					target->hit_flash = 0.06f;
+				}
 			} else {
 				bot->laser_energy += bot->laser_regen_rate * dt;
 				if (bot->laser_energy > bot->laser_energy_max) bot->laser_energy = bot->laser_energy_max;
@@ -1346,7 +1339,7 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 			}
 		} else if (bot->pulse_charging && (bot->pulse_cooldown > 0.0f || d > 11.0f)) { bot->pulse_charging=false; bot->pulse_charge=0; }
 	} else if (bot->kind == CHAR_TANK) {
-		if (bot->rmb_cooldown <= 0.0f && bot->ai_want_secondary > 0.5f && d < TANK_BLAST_RANGE && los) { bot->rmb_cooldown = TANK_BLAST_COOLDOWN; do_cone_blast(a, bot, origin, dir, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE); }
+		if (bot->rmb_cooldown <= 0.0f && bot->ai_want_secondary > 0.5f && d < TANK_BLAST_RANGE && los) { bot->rmb_cooldown = TANK_BLAST_COOLDOWN; do_cone_blast(a, bot, origin, dir, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE, 5.0f); }
 		if (bot->special_cooldown <= 0.0f && bot->ai_want_special > 0.5f && d < 2.6f) { bot->special_cooldown = TANK_QUAKE_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0], bot->body.pos[1]+0.2f, bot->body.pos[2]}, TANK_QUAKE_RADIUS, TANK_QUAKE_DAMAGE, TANK_QUAKE_KB, 0.2f, 0.0f); }
 	} else if (bot->kind == CHAR_VIPER) {
 		if (bot->rock_charges > 0 && bot->ai_want_secondary > 0.5f && d < 16.0f && (los || bot->ai_confidence > 0.55f)) {
@@ -1365,18 +1358,9 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		}
 	}
 
-	/* rescue/fall */
-	if (bot->body.pos[1] < RESPAWN_Y) {
-		if (bot->has_robot_rescue && !bot->robot_rescue_used) {
-			bot->robot_rescue_used = true;
-			bot->robot_rescue_timer = ROBOT_RESCUE_TIME;
-			bot->body.pos[1] = ROBOT_RESCUE_Y;
-			bot->body.vel[0] = 0.0f; bot->body.vel[1] = 0.0f; bot->body.vel[2] = 0.0f;
-			bot->body.grounded = false;
-		} else {
-			bot->alive = false;
-			bot->body.health = 0.0f;
-		}
+	/* ring out */
+	if (actor_is_out(bot)) {
+		bot->alive = false;
 	}
 }
 
@@ -1438,22 +1422,9 @@ static void app_update(struct app *a, float dt, bool jump)
 			a->flash_fx_timer = 0.0f;
 	}
 
-	/* Robot rescue (once per round) */
-	if (a->krisp.body.pos[1] < RESPAWN_Y) {
-		if (a->krisp.has_robot_rescue && !a->krisp.robot_rescue_used) {
-			a->krisp.robot_rescue_used = true;
-			a->krisp.robot_rescue_timer = ROBOT_RESCUE_TIME;
-			a->krisp.body.pos[0] = SPAWN_X;
-			a->krisp.body.pos[1] = ROBOT_RESCUE_Y;
-			a->krisp.body.pos[2] = SPAWN_Z;
-			glm_vec3_zero(a->krisp.body.vel);
-			a->krisp.body.grounded = false;
-			a->krisp.body.ledge_hanging = false;
-			a->krisp.body.ledge_climbing = false;
-		} else {
-			a->krisp.body.health = 0.0f;
-			a->krisp.alive = false;
-		}
+	/* Ring out */
+	if (actor_is_out(&a->krisp)) {
+		a->krisp.alive = false;
 	}
 
 	/* Camera/player lean */
@@ -1488,7 +1459,6 @@ static void app_update(struct app *a, float dt, bool jump)
 
 	/* Player actions (per character) */
 	actor_tick_timers(&a->krisp, dt);
-	if (a->krisp.robot_rescue_timer > 0.0f) { a->krisp.robot_rescue_timer -= dt; if (a->krisp.robot_rescue_timer < 0.0f) a->krisp.robot_rescue_timer = 0.0f; }
 	/* apply speed boost */
 	if (a->krisp.speed_boost_timer > 0.0f) a->krisp.body.speed_mult = actor_profile(a->krisp.kind)->speed_mult * 1.35f;
 	else a->krisp.body.speed_mult = actor_profile(a->krisp.kind)->speed_mult;
@@ -1524,7 +1494,7 @@ static void app_update(struct app *a, float dt, bool jump)
 		} else if (a->krisp.kind == CHAR_TANK) {
 			if (input_mouse_pressed(&a->input, MOUSE_RIGHT) && a->krisp.rmb_cooldown <= 0.0f) {
 				a->krisp.rmb_cooldown = TANK_BLAST_COOLDOWN;
-				do_cone_blast(a, &a->krisp, origin, forward, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE);
+				do_cone_blast(a, &a->krisp, origin, forward, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE, 5.0f);
 			}
 		} else if (a->krisp.kind == CHAR_VIPER) {
 			if (input_mouse_pressed(&a->input, MOUSE_RIGHT) && a->krisp.rock_charges > 0) {
@@ -1572,7 +1542,7 @@ static void app_update(struct app *a, float dt, bool jump)
 		/* Round end conditions */
 		if (alive_bots == 0 && a->match.screen == SCREEN_PLAYING) {
 			app_finish_round(a, true);
-		} else if ((!a->krisp.alive || a->krisp.body.health <= 0.0f) && a->match.screen == SCREEN_PLAYING) {
+		} else if (!a->krisp.alive && a->match.screen == SCREEN_PLAYING) {
 			a->krisp.alive = false;
 			app_finish_round(a, false);
 		}
@@ -1921,7 +1891,7 @@ static void draw_robot(struct app *a, const struct actor *owner)
 	vec3 pos;
 	float pulse;
 
-	if (!owner->has_laser && !owner->has_robot_rescue)
+	if (!owner->has_laser)
 		return;
 	robot_world_pos(owner, pos);
 	pulse = 0.85f + 0.15f * sinf((float)a->sim_time * 8.0f);
@@ -2067,14 +2037,23 @@ static void draw_actor_nameplate(struct app *a, const struct actor *ac)
 	}
 }
 
+static void pct_color(float pct, float *r, float *g, float *b)
+{
+	if (pct < 50.0f) { *r = 1.0f; *g = 1.0f; *b = 1.0f; }
+	else if (pct < 100.0f) { float t=(pct-50.0f)/50.0f; *r=1.0f; *g=1.0f - 0.25f*t; *b=0.3f*(1.0f-t); }
+	else if (pct < 150.0f) { float t=(pct-100.0f)/50.0f; *r=1.0f; *g=0.75f - 0.45f*t; *b=0.0f; }
+	else { *r=1.0f; *g=0.25f; *b=0.2f; }
+}
+
 static void draw_hud(struct app *a)
 {
 	float ui = UI_SCALE;
 	float x = HUD_MARGIN * ui;
 	float y = HUD_MARGIN * ui;
-	float hp_ratio = (a->krisp.body.max_health > 0.0f) ? (a->krisp.body.health / a->krisp.body.max_health) : 0.0f;
-	if (hp_ratio < 0.0f) hp_ratio = 0.0f;
-	if (hp_ratio > 1.0f) hp_ratio = 1.0f;
+	float pct = a->krisp.damage_pct;
+	float pr=1,pg=1,pb=1;
+	if (pct < 0.0f) pct = 0.0f;
+	pct_color(pct, &pr, &pg, &pb);
 
 	/* HUD background panels for readability */
 	debug_text_rect(&a->text, x - 6.0f*ui, y - 6.0f*ui, 320.0f*ui, 132.0f*ui, 0.08f, 0.08f, 0.08f, 0.55f);
@@ -2088,13 +2067,12 @@ static void draw_hud(struct app *a)
 	}
 	debug_text_add_color(&a->text, x + 4.0f*ui, y + (HUD_AVATAR_SIZE + 6.0f)*ui, 20.0f*ui, 0.9f, 0.95f, 1.0f, 0.95f, "%s", a->krisp.name);
 
-	/* HP */
+	/* Damage percent */
 	{
 		float bx = x + (HUD_AVATAR_SIZE + 12.0f)*ui;
 		float by = y + 8.0f*ui;
-		debug_text_add_color(&a->text, bx, by - 4.0f*ui, 18.0f*ui, 0.95f, 0.8f, 0.8f, 0.95f, "HP %.0f/%.0f", a->krisp.body.health, a->krisp.body.max_health);
-		debug_text_rect(&a->text, bx, by + 18.0f*ui, HUD_BAR_W*ui, HUD_BAR_H*ui, 0.15f, 0.08f, 0.08f, 0.9f);
-		debug_text_rect(&a->text, bx, by + 18.0f*ui, HUD_BAR_W*ui * hp_ratio, HUD_BAR_H*ui, 0.85f, 0.2f, 0.2f, 0.95f);
+		debug_text_add_color(&a->text, bx, by - 4.0f*ui, 18.0f*ui, 0.95f, 0.85f, 0.85f, 0.95f, "DMG");
+		debug_text_add_color(&a->text, bx, by + 14.0f*ui, 44.0f*ui, pr, pg, pb, 1.0f, "%.0f%%", pct);
 	}
 
 	/* match score */
@@ -2102,7 +2080,7 @@ static void draw_hud(struct app *a)
 	debug_text_add_color(&a->text, (float)a->renderer.width * 0.5f - 90.0f*ui, 16.0f*ui, 22.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f,
 			     "ROUNDS %d : %d  (to %d)", a->match.krisp_rounds, a->match.dummy_rounds, a->match.rounds_to_win);
 
-	/* bot HP */
+	/* bot percent */
 	{
 		int bi; int alive = 0;
 		for (bi = 0; bi < a->bot_count; bi++) if (a->bots[bi].alive) alive++;
@@ -2115,14 +2093,14 @@ static void draw_hud(struct app *a)
 				vec3 head = { bot->body.pos[0], bot->body.pos[1] + bot->body.height + 0.45f, bot->body.pos[2] };
 				world_to_screen_m(&a->camera, a->renderer.width, a->renderer.height, head, &sx, &sy, &ok);
 				if (ok) {
-					float w = 70.0f*ui; float h = 7.0f*ui;
-					float ratio = bot->body.max_health > 0.0f ? bot->body.health / bot->body.max_health : 0.0f;
-					float bx = sx - w * 0.5f; float by = sy - 10.0f*ui;
-					if (ratio < 0.0f) ratio = 0.0f;
-					if (ratio > 1.0f) ratio = 1.0f;
-					debug_text_rect(&a->text, bx - 1.0f*ui, by - 1.0f*ui, w + 2.0f*ui, h + 2.0f*ui, 0.05f, 0.05f, 0.05f, 0.85f);
-					debug_text_rect(&a->text, bx, by, w, h, 0.35f, 0.1f, 0.1f, 0.9f);
-					debug_text_rect(&a->text, bx, by, w * ratio, h, 0.2f, 0.9f, 0.25f, 0.95f);
+					float br,bg,bb; char buf[32];
+					pct_color(bot->damage_pct, &br, &bg, &bb);
+					snprintf(buf, sizeof(buf), "%.0f%%", bot->damage_pct);
+					{
+						float tw = debug_text_measure(&a->text, 20.0f*ui, buf);
+						debug_text_rect(&a->text, sx - tw*0.5f - 4.0f*ui, sy - 14.0f*ui, tw + 8.0f*ui, 20.0f*ui, 0.05f, 0.05f, 0.05f, 0.75f);
+						debug_text_add_color(&a->text, sx - tw*0.5f, sy - 14.0f*ui, 20.0f*ui, br,bg,bb, 1.0f, "%s", buf);
+					}
 				}
 			}
 		}
@@ -2246,12 +2224,7 @@ static void draw_hud(struct app *a)
 		debug_text_rect(&a->text, cx - 0.5f*ui,  cy + 3.0f*ui,  1.0f*ui, 7.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
 	}
 
-	if (a->krisp.robot_rescue_timer > 0.0f) {
-		const char *msg = "ROBOT RESCUE! (once per round)";
-		float w = debug_text_measure(&a->text, 28.0f*ui, msg);
-		debug_text_add_color(&a->text, ((float)a->renderer.width - w) * 0.5f, (float)a->renderer.height * 0.35f, 28.0f*ui,
-				     0.3f, 1.0f, 1.0f, 1.0f, "%s", msg);
-	}
+
 
 	if (a->match.screen == SCREEN_ROUND_OVER) {
 		const char *title = a->match.player_won_round ? "ROUND WON" : "ROUND LOST";
@@ -2316,7 +2289,7 @@ int app_init(struct app *a, bool headless)
 		actor_spawn_bot(&a->bots[i], (enum char_kind)a->bot_char, i);
 		a->bots[i].ai_level = a->bot_ai_level;
 		a->bots[i].alive = (i < a->bot_count);
-		if (i >= a->bot_count) a->bots[i].body.health = 0.0f;
+		(void)0;
 	}
 	match_init(&a->match);
 	a->menu_page = MENU_HOME;

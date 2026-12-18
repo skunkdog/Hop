@@ -17,8 +17,6 @@ void player_init(struct player *p, vec3 pos)
 	p->jump_sustain = 0.0f;
 	p->jumping = false;
 	p->jump_cut = false;
-	p->health = PLAYER_MAX_HEALTH;
-	p->max_health = PLAYER_MAX_HEALTH;
 	p->is_sliding = false;
 	glm_vec3_zero(p->slide_normal);
 	p->ledge_hanging = false;

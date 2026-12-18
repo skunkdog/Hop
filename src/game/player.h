@@ -21,8 +21,6 @@ struct player {
 	bool jump_cut; /* jump was started with Space held, so release can shorten it */
 	bool is_sliding;
 	vec3 slide_normal;
-	float health;
-	float max_health;
 
 	/* Ledge hang/climb */
 	bool ledge_hanging;

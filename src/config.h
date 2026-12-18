@@ -105,8 +105,6 @@
 #define DUMMY_PUNCH_COOLDOWN 0.90f
 #define DUMMY_PUNCH_ANIM_TIME 0.35f
 
-#define ROBOT_RESCUE_Y 8.0f
-#define ROBOT_RESCUE_TIME 0.8f
 #define PLAYER_ANIM_IDLE_SPEED 1.0f
 #define PLAYER_ANIM_RUN_SPEED  2.4f
 #define PLAYER_ANIM_MAX_RATE   4.0f
@@ -136,11 +134,20 @@
 #define HEADLESS_DEFAULT_FRAMES 600
 
 /* Character defaults / shared */
-#define PLAYER_MAX_HEALTH 100.0f
+#define SMASH_PCT_START 0.0f
+#define SMASH_PCT_MAX 999.0f
+#define KB_BASE 8.0f
+#define KB_PCT_SCALE 0.085f
+#define KB_UP_BASE 2.0f
+#define KB_UP_SCALE 0.012f
+#define KB_MAX_SPEED 46.0f
+#define RING_OUT_Y -8.0f
+#define RING_OUT_X 24.0f
+#define RING_OUT_Z 24.0f
 
 /* Ace (soldier/all-rounder) */
 #define ACE_NAME "Ace"
-#define ACE_HP 100.0f
+#define ACE_WEIGHT 1.00f
 #define ACE_SPEED 1.0f
 #define ACE_FLASH_MAX 2
 #define ACE_FLASH_RECHARGE 5.0f
@@ -156,7 +163,7 @@
 
 /* Tank (heavy/bruiser) */
 #define TANK_NAME "Tank"
-#define TANK_HP 140.0f
+#define TANK_WEIGHT 1.30f
 #define TANK_SPEED 0.85f
 #define TANK_FLASH_MAX 3
 #define TANK_FLASH_RECHARGE 5.0f
@@ -172,7 +179,7 @@
 
 /* Viper (assassin/speedster) */
 #define VIPER_NAME "Viper"
-#define VIPER_HP 80.0f
+#define VIPER_WEIGHT 0.80f
 #define VIPER_SPEED 0.60f
 #define VIPER_VERTICAL_MULT 1.35f
 #define VIPER_FLASH_MAX 4
@@ -241,8 +248,8 @@
 #define AI_DODGE_COOLDOWN 0.65f
 #define AI_STUCK_TIME 0.55f
 #define AI_COMMIT_TIME 0.45f
-#define AI_RETREAT_HP_PCT 0.30f
-#define AI_AGGRO_HP_PCT 0.55f
+#define AI_RETREAT_PCT 120.0f
+#define AI_FINISH_PCT 90.0f
 #define AI_CLOSE_RANGE 2.2f
 #define AI_MID_RANGE 6.5f
 #define AI_FAR_RANGE 10.5f
@@ -331,7 +338,6 @@
 #define LASER_MUZZLE_OFFSET_Z 0.12f
 
 /* Dummy target */
-#define DUMMY_MAX_HEALTH 100.0f
 #define DUMMY_POS_X 0.0f
 #define DUMMY_POS_Y 2.5f
 #define DUMMY_POS_Z -12.0f

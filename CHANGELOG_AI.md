@@ -22,3 +22,4 @@
 - Humanized bot AI with reaction/memory delays, aim drift/inaccuracy, hesitation, and movement inertia.
 - Removed Ace pulse stand-still cast requirement (player and bot can cast while moving).
 - Restored Ace pulse stand-still cast requirement for player and bots.
+- Reworked combat to Smash-style percent: hits add damage % that scales knockback (Ace/Tank/Viper weights), HP removed, and round loss is ring-out only (robot rescue removed).

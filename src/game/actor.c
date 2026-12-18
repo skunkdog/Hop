@@ -6,7 +6,7 @@
 
 static const struct actor_profile PROFILES[CHAR_COUNT] = {
 	{
-		CHAR_ACE, ACE_NAME, ACE_HP, ACE_SPEED,
+		CHAR_ACE, ACE_NAME, ACE_WEIGHT, ACE_SPEED,
 		ACE_FLASH_MAX, ACE_FLASH_RECHARGE,
 		ACE_LASER_ENERGY, ACE_LASER_DRAIN, ACE_LASER_REGEN, ACE_LASER_DPS,
 		ACE_PUNCH_DAMAGE, ACE_PUNCH_KB,
@@ -14,7 +14,7 @@ static const struct actor_profile PROFILES[CHAR_COUNT] = {
 		{ 1.00f, 0.78f, 0.78f }
 	},
 	{
-		CHAR_TANK, TANK_NAME, TANK_HP, TANK_SPEED,
+		CHAR_TANK, TANK_NAME, TANK_WEIGHT, TANK_SPEED,
 		TANK_FLASH_MAX, TANK_FLASH_RECHARGE,
 		TANK_LASER_ENERGY, TANK_LASER_DRAIN, TANK_LASER_REGEN, TANK_LASER_DPS,
 		TANK_PUNCH_DAMAGE, TANK_PUNCH_KB,
@@ -22,7 +22,7 @@ static const struct actor_profile PROFILES[CHAR_COUNT] = {
 		{ 0.72f, 0.95f, 0.72f }
 	},
 	{
-		CHAR_VIPER, VIPER_NAME, VIPER_HP, VIPER_SPEED,
+		CHAR_VIPER, VIPER_NAME, VIPER_WEIGHT, VIPER_SPEED,
 		VIPER_FLASH_MAX, VIPER_FLASH_RECHARGE,
 		VIPER_LASER_ENERGY, VIPER_LASER_DRAIN, VIPER_LASER_REGEN, VIPER_LASER_DPS,
 		VIPER_PUNCH_DAMAGE, VIPER_PUNCH_KB,
@@ -59,6 +59,8 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 	a->name = p->name;
 	a->alive = true;
 	a->facing = 0.0f;
+	a->damage_pct = SMASH_PCT_START;
+	a->kb_weight = p->kb_weight;
 
 	a->has_flash = (kind != CHAR_VIPER);
 	a->flash_charges = p->flash_max;
@@ -76,8 +78,6 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 	a->has_punch = true;
 	a->punch_damage = p->punch_damage;
 	a->punch_knockback = p->punch_knockback;
-
-	a->has_robot_rescue = true;
 
 	a->has_pulse = true;
 	a->pulse_charge = 0.0f;
@@ -147,8 +147,6 @@ void actor_init(struct actor *a, enum char_kind kind, vec3 spawn, float facing)
 
 	actor_defaults(a, kind);
 	player_init(&a->body, spawn);
-	a->body.max_health = p->max_health;
-	a->body.health = p->max_health;
 	a->body.speed_mult = p->speed_mult;
 	a->body.vertical_mult = (kind == CHAR_VIPER) ? VIPER_VERTICAL_MULT : 1.0f;
 	a->facing = facing;
@@ -166,8 +164,6 @@ void actor_reset_round(struct actor *a, vec3 spawn, float facing)
 	actor_defaults(a, kind);
 	a->ai_level = ai_level;
 	player_init(&a->body, spawn);
-	a->body.max_health = p->max_health;
-	a->body.health = p->max_health;
 	a->body.speed_mult = p->speed_mult;
 	a->body.vertical_mult = (kind == CHAR_VIPER) ? VIPER_VERTICAL_MULT : 1.0f;
 	a->facing = facing;
