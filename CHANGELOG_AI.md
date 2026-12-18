@@ -29,3 +29,4 @@
 - Increased Ace Burst knockback to 50 and reduced its active hitbox window to 1 frame.
 - Removed knockback from Ace/Viper punches (they still add percent but no launch).
 - Increased global horizontal knockback scaling (higher base/percent scale and max cap).
+- Made bot AI edge-aware: stays center-biased, avoids jumps/flashes into void, and positions center-side to push edge-near targets off.

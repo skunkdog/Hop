@@ -1190,19 +1190,53 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	}
 	if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) glm_vec3_normalize(bot->ai_move_dir);
 
-	/* hazard avoidance */
-	if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) {
-		vec3 ahead = { bot->ai_move_dir[0], 0.0f, bot->ai_move_dir[2] };
-		if (!bot_ground_ahead(a, bot, ahead, 1.0f) && bot->body.grounded) {
-			if (bot->has_flash && bot->flash_charges > 0 && bot->ai_dodge_cd <= 0.0f && target->alive) {
-				vec3 back = { -ahead[0], 0.0f, -ahead[2] };
-				bot_do_flash(a, bot, back);
-			}
-			bot->ai_move_dir[0] -= ahead[0] * 1.5f;
-			bot->ai_move_dir[2] -= ahead[2] * 1.5f;
-			if (bot->ai_mode == AI_MODE_RUSH || bot->ai_mode == AI_MODE_APPROACH) bot->ai_want_jump = 1.0f;
+	/* if target near edge, position to push them out (stay center-side) */
+	{
+		float edge_t_x = RING_OUT_X - fabsf(target->body.pos[0]);
+		float edge_t_z = RING_OUT_Z - fabsf(target->body.pos[2]);
+		float edge_t = edge_t_x < edge_t_z ? edge_t_x : edge_t_z;
+		if (target->alive && edge_t < 7.5f && d < 10.0f) {
+			vec3 to_center = { -bot->body.pos[0], 0.0f, -bot->body.pos[2] };
+			float cd = sqrtf(to_center[0]*to_center[0]+to_center[2]*to_center[2]);
+			if (cd > 0.0001f) { to_center[0] /= cd; to_center[2] /= cd; }
+			bot->ai_move_dir[0] = dir[0] * 0.75f + to_center[0] * 0.35f;
+			bot->ai_move_dir[2] = dir[2] * 0.75f + to_center[2] * 0.35f;
+			if (d < 1.8f) { bot->ai_move_dir[0] = dir[0] * 0.15f + to_center[0] * 0.85f; bot->ai_move_dir[2] = dir[2] * 0.15f + to_center[2] * 0.85f; }
 			if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) glm_vec3_normalize(bot->ai_move_dir);
-			else { bot->ai_move_dir[0] = -dir[0]; bot->ai_move_dir[2] = -dir[2]; }
+		}
+	}
+
+	/* hazard avoidance */
+	{
+		vec3 to_center = { -bot->body.pos[0], 0.0f, -bot->body.pos[2] };
+		float cd = sqrtf(to_center[0]*to_center[0] + to_center[2]*to_center[2]);
+		if (cd > 0.0001f) { to_center[0] /= cd; to_center[2] /= cd; } else { to_center[0]=0.0f; to_center[2]=1.0f; }
+		/* center bias: prefer middle, avoid sides */
+		{
+			float edge_x = RING_OUT_X - fabsf(bot->body.pos[0]);
+			float edge_z = RING_OUT_Z - fabsf(bot->body.pos[2]);
+			float edge_d = edge_x < edge_z ? edge_x : edge_z;
+			if (edge_d < 7.0f) {
+				float pull = (7.0f - edge_d) / 7.0f;
+				bot->ai_move_dir[0] += to_center[0] * pull * 1.2f;
+				bot->ai_move_dir[2] += to_center[2] * pull * 1.2f;
+			} else if (cd > 3.0f) {
+				bot->ai_move_dir[0] += to_center[0] * 0.10f;
+				bot->ai_move_dir[2] += to_center[2] * 0.10f;
+			}
+			if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) glm_vec3_normalize(bot->ai_move_dir);
+		}
+		if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) {
+			vec3 ahead = { bot->ai_move_dir[0], 0.0f, bot->ai_move_dir[2] };
+			if (!bot_ground_ahead(a, bot, ahead, 1.0f) && bot->body.grounded) {
+				if (bot->has_flash && bot->flash_charges > 0 && bot->ai_dodge_cd <= 0.0f) {
+					if (bot_ground_ahead(a, bot, to_center, FLASH_DISTANCE * 0.8f))
+						bot_do_flash(a, bot, to_center);
+				}
+				bot->ai_move_dir[0] = to_center[0];
+				bot->ai_move_dir[2] = to_center[2];
+				bot->ai_want_jump = 0.0f;
+			}
 		}
 	}
 
@@ -1222,9 +1256,26 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 
 	/* jumping */
 	if (bot->ai_want_jump && bot->body.grounded && bot->ai_jump_cd <= 0.0f) {
-		bot->body.vel[1] = JUMP_SPEED * bot->body.vertical_mult * (0.95f + 0.03f * skill);
-		bot->body.grounded = false;
-		bot->ai_jump_cd = AI_JUMP_COOLDOWN + (1.0f-skill)*0.12f;
+		vec3 jdir = { bot->ai_move_dir[0], 0.0f, bot->ai_move_dir[2] };
+		bool safe_jump = true;
+		if (glm_vec3_norm2(jdir) > 0.0001f) {
+			glm_vec3_normalize(jdir);
+			if (!bot_ground_ahead(a, bot, jdir, 1.4f)) safe_jump = false;
+		}
+		/* also don't jump when already too close to edge */
+		{
+			float ex = RING_OUT_X - fabsf(bot->body.pos[0]);
+			float ez = RING_OUT_Z - fabsf(bot->body.pos[2]);
+			float ed = ex < ez ? ex : ez;
+			if (ed < 5.5f) safe_jump = false;
+		}
+		if (safe_jump) {
+			bot->body.vel[1] = JUMP_SPEED * bot->body.vertical_mult * (0.95f + 0.03f * skill);
+			bot->body.grounded = false;
+			bot->ai_jump_cd = AI_JUMP_COOLDOWN + (1.0f-skill)*0.12f;
+		} else {
+			bot->ai_want_jump = 0.0f;
+		}
 	}
 
 	/* tactical flash */
@@ -1234,7 +1285,10 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		if (bot->ai_mode == AI_MODE_RETREAT && d < 2.8f && bot->ai_confidence > 0.2f) { fdir[0] = -dir[0]; fdir[2] = -dir[2]; do_flash = true; }
 		else if (bot->ai_mode == AI_MODE_RUSH && d > 5.0f && d < 9.0f && los && skill > 0.35f) { do_flash = (sinf((float)a->sim_time + (float)bi) > 0.2f); }
 		else if (bot->ai_stuck_timer > 0.45f) { fdir[0] = side[0] * bot->ai_strafe_dir; fdir[2] = side[2] * bot->ai_strafe_dir; do_flash = true; }
-		if (do_flash && glm_vec3_norm2(fdir) > 0.0001f) { glm_vec3_normalize(fdir); if (bot_ground_ahead(a, bot, fdir, FLASH_DISTANCE * 0.8f) || !bot->body.grounded) bot_do_flash(a, bot, fdir); }
+		if (do_flash && glm_vec3_norm2(fdir) > 0.0001f) {
+			glm_vec3_normalize(fdir);
+			if (bot_ground_ahead(a, bot, fdir, FLASH_DISTANCE * 0.8f)) bot_do_flash(a, bot, fdir);
+		}
 	}
 
 	actor_simple_physics(bot, &a->level, dt);
