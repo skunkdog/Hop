@@ -1280,9 +1280,9 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 		vec3 atk_dir = { dir[0], 0.0f, dir[2] };
 		if (glm_vec3_norm2(atk_dir) < 0.0001f) { atk_dir[0]=0; atk_dir[2]=1; }
 		if (bot->kind == CHAR_VIPER) {
-			if (bot->ai_want_primary > 0.5f && d < DUMMY_PUNCH_RANGE && bot->punch_cooldown <= 0.0f) actor_try_punch(bot, target, atk_dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS*0.8f, VIPER_JAB_KB, PUNCH_UPWARD*0.5f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN);
+			if (bot->ai_want_primary > 0.5f && d < DUMMY_PUNCH_RANGE && bot->punch_cooldown <= 0.0f) actor_try_punch(bot, target, atk_dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS*0.8f, 0.0f, 0.0f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN);
 		} else {
-			if (bot->ai_want_primary > 0.5f && d < DUMMY_PUNCH_RANGE && bot->has_punch) actor_try_punch(bot, target, atk_dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS, bot->punch_knockback, DUMMY_PUNCH_UPWARD, bot->punch_damage, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
+			if (bot->ai_want_primary > 0.5f && d < DUMMY_PUNCH_RANGE && bot->has_punch) actor_try_punch(bot, target, atk_dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS, 0.0f, 0.0f, bot->punch_damage, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
 		}
 	}
 
@@ -1479,10 +1479,10 @@ static void app_update(struct app *a, float dt, bool jump)
 		/* LMB */
 		if (input_mouse_pressed(&a->input, MOUSE_LEFT)) {
 			if (a->krisp.kind == CHAR_ACE) {
-				for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS, a->krisp.punch_knockback, PUNCH_UPWARD, a->krisp.punch_damage, PUNCH_ANIM_TIME, PUNCH_COOLDOWN); }
+				for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS, 0.0f, 0.0f, a->krisp.punch_damage, PUNCH_ANIM_TIME, PUNCH_COOLDOWN); }
 			} else if (a->krisp.kind == CHAR_VIPER) {
 				if (a->krisp.punch_cooldown <= 0.0f) {
-					for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS*0.8f, VIPER_JAB_KB, PUNCH_UPWARD*0.5f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN); }
+					for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS*0.8f, 0.0f, 0.0f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN); }
 				}
 			}
 		}
