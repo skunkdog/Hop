@@ -21,3 +21,4 @@
 - Replaced bot sine-wave AI with mode-based smart AI (LOS/aim lead, hazard-aware movement, per-character tactics).
 - Humanized bot AI with reaction/memory delays, aim drift/inaccuracy, hesitation, and movement inertia.
 - Removed Ace pulse stand-still cast requirement (player and bot can cast while moving).
+- Restored Ace pulse stand-still cast requirement for player and bots.

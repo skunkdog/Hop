@@ -1337,9 +1337,11 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	/* specials / ranged */
 	if (bot->kind == CHAR_ACE) {
 		if (bot->pulse_cooldown <= 0.0f && bot->ai_want_special > 0.5f && d < 10.0f) {
-			if (!bot->pulse_charging && los && bot->ai_confidence > 0.35f) { bot->pulse_charging = true; bot->pulse_charge = 0.0f; }
+			bool still = bot->body.grounded && fabsf(bot->body.vel[0]) <= PULSE_CAST_STILL_SPEED && fabsf(bot->body.vel[2]) <= PULSE_CAST_STILL_SPEED;
+			if (!bot->pulse_charging && still && los && bot->ai_confidence > 0.35f) { bot->pulse_charging = true; bot->pulse_charge = 0.0f; }
 			if (bot->pulse_charging) {
-				if (!los && bot->ai_confidence < 0.2f) { bot->pulse_charging=false; bot->pulse_charge=0; }
+				bot->body.vel[0]=0; bot->body.vel[2]=0;
+				if (!still || (!los && bot->ai_confidence < 0.2f)) { bot->pulse_charging=false; bot->pulse_charge=0; }
 				else { bot->pulse_charge += dt; if (bot->pulse_charge >= PULSE_CAST_TIME) { vec3 pdir; glm_vec3_sub(aim, origin, pdir); if (glm_vec3_norm2(pdir)>0.0001f) glm_vec3_normalize(pdir); else glm_vec3_copy(dir,pdir); spawn_projectile(a, bot, 1, PROJ_PULSE, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, pdir, PULSE_SPEED, PULSE_LIFE, bot->pulse_radius, bot->pulse_damage, PULSE_STUN_TIME, 0.0f, PULSE_KNOCKBACK, false); bot->pulse_cooldown = bot->pulse_cooldown_max; bot->pulse_charge=0; bot->pulse_charging=false; } }
 			}
 		} else if (bot->pulse_charging && (bot->pulse_cooldown > 0.0f || d > 11.0f)) { bot->pulse_charging=false; bot->pulse_charge=0; }
@@ -1550,7 +1552,9 @@ static void app_update(struct app *a, float dt, bool jump)
 	/* Ace pulse cast / shared cooldowns */
 	if (a->krisp.pulse_cooldown > 0.0f) { a->krisp.pulse_cooldown -= dt; if (a->krisp.pulse_cooldown < 0.0f) a->krisp.pulse_cooldown = 0.0f; }
 	if (a->krisp.kind == CHAR_ACE && a->krisp.pulse_charging) {
-		if (!a->krisp.alive) { a->krisp.pulse_charging = false; a->krisp.pulse_charge = 0.0f; }
+		float spd = sqrtf(a->krisp.body.vel[0]*a->krisp.body.vel[0] + a->krisp.body.vel[2]*a->krisp.body.vel[2]);
+		bool still = a->krisp.body.grounded && spd <= PULSE_CAST_STILL_SPEED;
+		if (!a->krisp.alive || !still) { a->krisp.pulse_charging = false; a->krisp.pulse_charge = 0.0f; }
 		else { a->krisp.pulse_charge += dt; if (a->krisp.pulse_charge >= PULSE_CAST_TIME) spawn_pulse(a, &a->krisp, 0); }
 	} else if (a->krisp.kind != CHAR_ACE) { a->krisp.pulse_charging = false; a->krisp.pulse_charge = 0.0f; }
 
