@@ -231,10 +231,10 @@
 /* Ace shockwave (Q): close AOE knockback, hitbox active 2 frames) */
 #define ACE_SHOCKWAVE_RADIUS 2.2f
 #define ACE_SHOCKWAVE_DAMAGE 10.0f
-#define ACE_SHOCKWAVE_KB 14.0f
+#define ACE_SHOCKWAVE_KB 50.0f
 #define ACE_SHOCKWAVE_UPWARD 4.0f
 #define ACE_SHOCKWAVE_COOLDOWN 10.0f
-#define ACE_SHOCKWAVE_ACTIVE_FRAMES 2
+#define ACE_SHOCKWAVE_ACTIVE_FRAMES 1
 
 /* Bots / AI */
 #define MAX_BOTS 4

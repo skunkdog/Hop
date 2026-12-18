@@ -26,3 +26,4 @@
 - Added Ace Q "Burst" shockwave (small AOE knockback, 2-frame active window) so Ace/bots can push targets off without relying on laser knockback.
 - Tuned Ace: shockwave cooldown raised to 10s and laser percent gain reduced (lower DPS).
 - Removed Tank from roster/logic (Ace and Viper remain) and cleaned up tank-specific inputs/AI/HUD paths.
+- Increased Ace Burst knockback to 50 and reduced its active hitbox window to 1 frame.
