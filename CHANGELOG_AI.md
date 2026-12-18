@@ -24,3 +24,4 @@
 - Restored Ace pulse stand-still cast requirement for player and bots.
 - Reworked combat to Smash-style percent: hits add damage % that scales knockback (Ace/Tank/Viper weights), HP removed, and round loss is ring-out only (robot rescue removed).
 - Added Ace Q "Burst" shockwave (small AOE knockback, 2-frame active window) so Ace/bots can push targets off without relying on laser knockback.
+- Tuned Ace: shockwave cooldown raised to 10s and laser percent gain reduced (lower DPS).
