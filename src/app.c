@@ -1216,13 +1216,13 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 			float edge_x = RING_OUT_X - fabsf(bot->body.pos[0]);
 			float edge_z = RING_OUT_Z - fabsf(bot->body.pos[2]);
 			float edge_d = edge_x < edge_z ? edge_x : edge_z;
-			if (edge_d < 7.0f) {
-				float pull = (7.0f - edge_d) / 7.0f;
-				bot->ai_move_dir[0] += to_center[0] * pull * 1.2f;
-				bot->ai_move_dir[2] += to_center[2] * pull * 1.2f;
-			} else if (cd > 3.0f) {
-				bot->ai_move_dir[0] += to_center[0] * 0.10f;
-				bot->ai_move_dir[2] += to_center[2] * 0.10f;
+			if (edge_d < 9.0f) {
+				float pull = (9.0f - edge_d) / 9.0f;
+				bot->ai_move_dir[0] += to_center[0] * pull * 2.2f;
+				bot->ai_move_dir[2] += to_center[2] * pull * 2.2f;
+			} else if (cd > 2.5f) {
+				bot->ai_move_dir[0] += to_center[0] * 0.18f;
+				bot->ai_move_dir[2] += to_center[2] * 0.18f;
 			}
 			if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) glm_vec3_normalize(bot->ai_move_dir);
 		}
@@ -1249,7 +1249,12 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 	{
 		float target_vx = bot->ai_move_dir[0] * spd;
 		float target_vz = bot->ai_move_dir[2] * spd;
-		inertia = 1.0f - expf(-(AI_MOVE_INERTIA - (1.0f-skill)*2.5f) * dt);
+		float control = 1.0f;
+		float hspd = sqrtf(bot->body.vel[0]*bot->body.vel[0] + bot->body.vel[2]*bot->body.vel[2]);
+		if (bot->hit_flash > 0.01f) control *= 0.08f;
+		else if (!bot->body.grounded) control *= 0.35f;
+		if (hspd > 14.0f) control *= 0.15f;
+		inertia = 1.0f - expf(-(AI_MOVE_INERTIA - (1.0f-skill)*2.5f) * dt * control);
 		bot->body.vel[0] += (target_vx - bot->body.vel[0]) * inertia;
 		bot->body.vel[2] += (target_vz - bot->body.vel[2]) * inertia;
 	}

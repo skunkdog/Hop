@@ -30,3 +30,4 @@
 - Removed knockback from Ace/Viper punches (they still add percent but no launch).
 - Increased global horizontal knockback scaling (higher base/percent scale and max cap).
 - Made bot AI edge-aware: stays center-biased, avoids jumps/flashes into void, and positions center-side to push edge-near targets off.
+- Strengthened bot center recovery and reduced AI steering during knockback/hitstun so bots can be pushed off and return to center.
