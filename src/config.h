@@ -217,7 +217,7 @@
 
 /* Pulse (hold E to charge, releases big slow blue sun shot) */
 #define PULSE_CAST_TIME 1.0f
-#define PULSE_CAST_STILL_SPEED 0.35f
+#define PULSE_CAST_STILL_SPEED 0.8f
 #define PULSE_COOLDOWN 10.0f
 #define PULSE_SPEED 7.0f
 #define PULSE_RADIUS 1.2f

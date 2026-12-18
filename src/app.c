@@ -1561,8 +1561,14 @@ static void app_update(struct app *a, float dt, bool jump)
 		/* E special */
 		if (input_pressed(&a->input, KEY_E) && a->krisp.special_cooldown <= 0.0f && a->krisp.pulse_cooldown <= 0.0f) {
 			if (a->krisp.kind == CHAR_ACE) {
-				/* start cast */
-				a->krisp.pulse_charging = true; a->krisp.pulse_charge = 0.0f;
+				/* start cast (must be grounded and still) */
+				float spd0 = sqrtf(a->krisp.body.vel[0]*a->krisp.body.vel[0] + a->krisp.body.vel[2]*a->krisp.body.vel[2]);
+				if (a->krisp.body.grounded && spd0 <= PULSE_CAST_STILL_SPEED) {
+					a->krisp.pulse_charging = true;
+					a->krisp.pulse_charge = 0.0f;
+					a->krisp.body.vel[0] = 0.0f;
+					a->krisp.body.vel[2] = 0.0f;
+				}
 			} else if (a->krisp.kind == CHAR_VIPER) {
 				a->krisp.special_cooldown = VIPER_ROCKET_JUMP_COOLDOWN;
 				a->krisp.body.vel[1] = VIPER_ROCKET_JUMP_VEL;

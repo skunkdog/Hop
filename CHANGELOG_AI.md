@@ -32,3 +32,4 @@
 - Made bot AI edge-aware: stays center-biased, avoids jumps/flashes into void, and positions center-side to push edge-near targets off.
 - Strengthened bot center recovery and reduced AI steering during knockback/hitstun so bots can be pushed off and return to center.
 - Removed laser slow effect (laser still adds percent but no longer applies slow).
+- Fixed Ace pulse cast start reliability (require grounded+still on press, zero drift, slightly higher still-speed threshold).
