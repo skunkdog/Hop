@@ -93,6 +93,10 @@ struct actor {
 	float lunge_timer;
 	vec3 lunge_dir;
 
+	/* ace shockwave */
+	float shockwave_cd;
+	float shockwave_active;
+
 	/* viper rock charges */
 	int rock_charges;
 	int rock_max_charges;

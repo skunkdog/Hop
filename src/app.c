@@ -726,6 +726,8 @@ static void actor_tick_timers(struct actor *a, float dt)
 	}
 	if (a->rmb_cooldown > 0.0f) { a->rmb_cooldown -= dt; if (a->rmb_cooldown < 0.0f) a->rmb_cooldown = 0.0f; }
 	if (a->special_cooldown > 0.0f) { a->special_cooldown -= dt; if (a->special_cooldown < 0.0f) a->special_cooldown = 0.0f; }
+	if (a->shockwave_cd > 0.0f) { a->shockwave_cd -= dt; if (a->shockwave_cd < 0.0f) a->shockwave_cd = 0.0f; }
+	if (a->shockwave_active > 0.0f) { a->shockwave_active -= dt; if (a->shockwave_active < 0.0f) a->shockwave_active = 0.0f; }
 	if (a->speed_boost_timer > 0.0f) { a->speed_boost_timer -= dt; if (a->speed_boost_timer < 0.0f) a->speed_boost_timer = 0.0f; }
 	if (a->kind == CHAR_VIPER && a->rock_charges < a->rock_max_charges) {
 		a->rock_recharge_timer += dt;
@@ -849,6 +851,13 @@ static void do_aoe(struct app *a, struct actor *owner, vec3 center, float radius
 	}
 }
 
+
+static void do_ace_shockwave(struct app *a, struct actor *owner)
+{
+	vec3 center = { owner->body.pos[0], owner->body.pos[1] + owner->body.height * 0.45f, owner->body.pos[2] };
+	spawn_explosion_fx(a, center, ACE_SHOCKWAVE_RADIUS * 0.55f);
+	do_aoe(a, owner, center, ACE_SHOCKWAVE_RADIUS, ACE_SHOCKWAVE_DAMAGE, ACE_SHOCKWAVE_KB, 0.0f, 0.0f);
+}
 static void do_cone_blast(struct app *a, struct actor *owner, vec3 origin, vec3 dir, int pellets, float spread, float range, float damage, float knockback)
 {
 	int p;
@@ -1338,6 +1347,17 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 				else { bot->pulse_charge += dt; if (bot->pulse_charge >= PULSE_CAST_TIME) { vec3 pdir; glm_vec3_sub(aim, origin, pdir); if (glm_vec3_norm2(pdir)>0.0001f) glm_vec3_normalize(pdir); else glm_vec3_copy(dir,pdir); spawn_projectile(a, bot, 1, PROJ_PULSE, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, pdir, PULSE_SPEED, PULSE_LIFE, bot->pulse_radius, bot->pulse_damage, PULSE_STUN_TIME, 0.0f, PULSE_KNOCKBACK, false); bot->pulse_cooldown = bot->pulse_cooldown_max; bot->pulse_charge=0; bot->pulse_charging=false; } }
 			}
 		} else if (bot->pulse_charging && (bot->pulse_cooldown > 0.0f || d > 11.0f)) { bot->pulse_charging=false; bot->pulse_charge=0; }
+		/* Ace shockwave: close AOE knockback to push targets off */
+		if (bot->shockwave_cd <= 0.0f && d < ACE_SHOCKWAVE_RADIUS + target->body.radius + 0.3f) {
+			float edge = RING_OUT_X - fabsf(target->body.pos[0]);
+			float edgez = RING_OUT_Z - fabsf(target->body.pos[2]);
+			float ed = edge < edgez ? edge : edgez;
+			if (ed < 7.0f || target->damage_pct > 60.0f || d < 1.9f || bot->ai_want_primary > 0.5f) {
+				bot->shockwave_cd = ACE_SHOCKWAVE_COOLDOWN;
+				bot->shockwave_active = (float)ACE_SHOCKWAVE_ACTIVE_FRAMES * (float)FIXED_DT;
+				do_ace_shockwave(a, bot);
+			}
+		}
 	} else if (bot->kind == CHAR_TANK) {
 		if (bot->rmb_cooldown <= 0.0f && bot->ai_want_secondary > 0.5f && d < TANK_BLAST_RANGE && los) { bot->rmb_cooldown = TANK_BLAST_COOLDOWN; do_cone_blast(a, bot, origin, dir, TANK_BLAST_PELLETS, TANK_BLAST_SPREAD, TANK_BLAST_RANGE, TANK_BLAST_DAMAGE, 5.0f); }
 		if (bot->special_cooldown <= 0.0f && bot->ai_want_special > 0.5f && d < 2.6f) { bot->special_cooldown = TANK_QUAKE_COOLDOWN; do_aoe(a, bot, (vec3){bot->body.pos[0], bot->body.pos[1]+0.2f, bot->body.pos[2]}, TANK_QUAKE_RADIUS, TANK_QUAKE_DAMAGE, TANK_QUAKE_KB, 0.2f, 0.0f); }
@@ -1413,6 +1433,14 @@ static void app_update(struct app *a, float dt, bool jump)
 		}
 		if (a->krisp.float_active && !a->krisp.body.grounded) {
 			if (a->krisp.body.vel[1] < VIPER_FLOAT_FALL_SPEED) a->krisp.body.vel[1] = VIPER_FLOAT_FALL_SPEED;
+		}
+	}
+	/* Ace shockwave (Q): 2-frame knockback AOE */
+	if (a->krisp.kind == CHAR_ACE && a->krisp.stun_timer <= 0.0f && a->krisp.alive) {
+		if (input_pressed(&a->input, KEY_Q) && a->krisp.shockwave_cd <= 0.0f) {
+			a->krisp.shockwave_cd = ACE_SHOCKWAVE_COOLDOWN;
+			a->krisp.shockwave_active = (float)ACE_SHOCKWAVE_ACTIVE_FRAMES * (float)FIXED_DT;
+			do_ace_shockwave(a, &a->krisp);
 		}
 	}
 
@@ -2203,6 +2231,19 @@ static void draw_hud(struct app *a)
 					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "RDY");
 				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
 				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ratio, 6.0f*ui, 0.45f, 0.9f, 0.45f, 0.95f);
+			} else if (i == 3 && a->krisp.kind == CHAR_ACE) {
+				float cd = a->krisp.shockwave_cd;
+				float ratio = 1.0f - (ACE_SHOCKWAVE_COOLDOWN > 0.0f ? (cd / ACE_SHOCKWAVE_COOLDOWN) : 0.0f);
+				if (ratio < 0.0f) ratio = 0.0f;
+				if (ratio > 1.0f) ratio = 1.0f;
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.8f, 0.9f, 1.0f, 0.95f, "Q");
+				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "BURST");
+				if (cd > 0.0f)
+					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.1f", cd);
+				else
+					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "RDY");
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
+				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ratio, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
 			} else {
 				debug_text_add_color(&a->text, sx + 30.0f*ui, sy + 24.0f*ui, 16.0f*ui, 0.45f, 0.45f, 0.45f, 0.7f, "-");
 			}
@@ -2211,7 +2252,7 @@ static void draw_hud(struct app *a)
 
 	debug_text_rect(&a->text, HUD_MARGIN*ui - 6.0f*ui, (float)a->renderer.height - 112.0f*ui, 760.0f*ui, 24.0f*ui, 0.08f, 0.08f, 0.08f, 0.45f);
 	debug_text_add(&a->text, HUD_MARGIN*ui, (float)a->renderer.height - 108.0f*ui, 18.0f*ui,
-		       "WASD move  Space jump  Shift flash  RMB laser  Hold E pulse  LMB punch  R restart/next  Tab cursor  Esc quit");
+		       "WASD move  Space jump  Shift flash  LMB punch  RMB laser/attack  E special  Q burst/float  R restart  Esc menu");
 
 	/* Center aim point (punch/aim direction) */
 	if (a->match.screen == SCREEN_PLAYING) {

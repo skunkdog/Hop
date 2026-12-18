@@ -93,6 +93,9 @@ static void actor_defaults(struct actor *a, enum char_kind kind)
 	a->lunge_timer = 0.0f;
 	glm_vec3_zero(a->lunge_dir);
 
+	a->shockwave_cd = 0.0f;
+	a->shockwave_active = 0.0f;
+
 	a->rock_charges = VIPER_ROCK_MAX_CHARGES;
 	a->rock_max_charges = VIPER_ROCK_MAX_CHARGES;
 	a->rock_recharge_timer = 0.0f;

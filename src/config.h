@@ -228,6 +228,14 @@
 #define PULSE_MAX 16
 #define PULSE_STUN_TIME 2.0f
 
+/* Ace shockwave (Q): close AOE knockback, hitbox active 2 frames) */
+#define ACE_SHOCKWAVE_RADIUS 2.2f
+#define ACE_SHOCKWAVE_DAMAGE 10.0f
+#define ACE_SHOCKWAVE_KB 14.0f
+#define ACE_SHOCKWAVE_UPWARD 4.0f
+#define ACE_SHOCKWAVE_COOLDOWN 5.0f
+#define ACE_SHOCKWAVE_ACTIVE_FRAMES 2
+
 /* Bots / AI */
 #define MAX_BOTS 4
 #define BOT_DEFAULT_COUNT 1
