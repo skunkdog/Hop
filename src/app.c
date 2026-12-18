@@ -651,7 +651,7 @@ static void actor_update_laser(struct app *a, struct actor *owner, struct actor 
 	}
 	{
 		vec3 lkb = { dir[0], 0.0f, dir[2] };
-		actor_apply_smash_hit(target, lkb, owner->laser_dps * dt, 0.0f, 0.0f, 0.0f, LASER_SLOW_TIME);
+		actor_apply_smash_hit(target, lkb, owner->laser_dps * dt, 0.0f, 0.0f, 0.0f, 0.0f);
 		target->hit_flash = 0.06f;
 	}
 }
@@ -1364,7 +1364,7 @@ static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt
 				if (bot->laser_energy < 0.0f) bot->laser_energy = 0.0f;
 				{
 					vec3 lkb = { ldir[0], 0.0f, ldir[2] };
-					actor_apply_smash_hit(target, lkb, bot->laser_dps * dt * (0.30f + 0.70f * skill), 0.0f, 0.0f, 0.0f, LASER_SLOW_TIME);
+					actor_apply_smash_hit(target, lkb, bot->laser_dps * dt * (0.30f + 0.70f * skill), 0.0f, 0.0f, 0.0f, 0.0f);
 					target->hit_flash = 0.06f;
 				}
 			} else {
