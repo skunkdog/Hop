@@ -28,3 +28,4 @@
 - Removed Tank from roster/logic (Ace and Viper remain) and cleaned up tank-specific inputs/AI/HUD paths.
 - Increased Ace Burst knockback to 50 and reduced its active hitbox window to 1 frame.
 - Removed knockback from Ace/Viper punches (they still add percent but no launch).
+- Increased global horizontal knockback scaling (higher base/percent scale and max cap).

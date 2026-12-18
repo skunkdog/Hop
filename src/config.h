@@ -136,11 +136,11 @@
 /* Character defaults / shared */
 #define SMASH_PCT_START 0.0f
 #define SMASH_PCT_MAX 999.0f
-#define KB_BASE 8.0f
-#define KB_PCT_SCALE 0.085f
+#define KB_BASE 12.0f
+#define KB_PCT_SCALE 0.13f
 #define KB_UP_BASE 2.0f
 #define KB_UP_SCALE 0.012f
-#define KB_MAX_SPEED 46.0f
+#define KB_MAX_SPEED 65.0f
 #define RING_OUT_Y -8.0f
 #define RING_OUT_X 24.0f
 #define RING_OUT_Z 24.0f
