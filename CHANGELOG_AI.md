@@ -33,3 +33,4 @@
 - Strengthened bot center recovery and reduced AI steering during knockback/hitstun so bots can be pushed off and return to center.
 - Removed laser slow effect (laser still adds percent but no longer applies slow).
 - Fixed Ace pulse cast start reliability (require grounded+still on press, zero drift, slightly higher still-speed threshold).
+- Added 3s self-lock (stun) after Ace Burst so the caster is locked in place after triggering it.

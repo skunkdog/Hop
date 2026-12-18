@@ -850,6 +850,9 @@ static void do_ace_shockwave(struct app *a, struct actor *owner)
 	vec3 center = { owner->body.pos[0], owner->body.pos[1] + owner->body.height * 0.45f, owner->body.pos[2] };
 	spawn_explosion_fx(a, center, ACE_SHOCKWAVE_RADIUS * 0.55f);
 	do_aoe(a, owner, center, ACE_SHOCKWAVE_RADIUS, ACE_SHOCKWAVE_DAMAGE, ACE_SHOCKWAVE_KB, 0.0f, 0.0f);
+	owner->stun_timer = ACE_SHOCKWAVE_SELF_LOCK;
+	owner->body.vel[0] = 0.0f;
+	owner->body.vel[2] = 0.0f;
 }
 static void do_cone_blast(struct app *a, struct actor *owner, vec3 origin, vec3 dir, int pellets, float spread, float range, float damage, float knockback)
 {
