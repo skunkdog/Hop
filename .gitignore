@@ -1,2 +1,9 @@
 build/
 logs/
+
+# local editor/ai files
+CHANGELOG_AI.md
+#CHANGELOG_AI.md#
+.#CHANGELOG_AI.md
+AGENTS.md
+AGENTS.md~
