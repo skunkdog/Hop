@@ -33,7 +33,13 @@ struct player {
 	vec3 ledge_climb_target;
 
 	float speed_mult;
-	float vertical_mult;
+	float gravity_mult;
+	float jump_mult;
+
+	/* Combat control lock (hitstun/hitlag/shield/dodge/landing lag). */
+	bool control_locked;
+	bool hit_wall_this_frame;
+	vec3 wall_normal;
 };
 
 void player_init(struct player *p, vec3 pos);

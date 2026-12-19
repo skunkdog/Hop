@@ -18,7 +18,7 @@ static void usage(const char *argv0)
 
 int main(int argc, char **argv)
 {
-	struct app app;
+	struct app app = {0};
 	bool headless = false;
 	bool verbose = false;
 	bool check_model = false;

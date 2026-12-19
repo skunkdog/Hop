@@ -1,5 +1,22 @@
 #include "game/match.h"
 
+#include "config.h"
+
+void match_set_stocks(struct match_state *m, int stocks_max)
+{
+	if (stocks_max < 1) stocks_max = 1;
+	if (stocks_max > 9) stocks_max = 9;
+	m->stocks_max = stocks_max;
+}
+
+void match_reset_stocks(struct match_state *m)
+{
+	int s = m->stocks_max > 0 ? m->stocks_max : HOP_STOCKS_DEFAULT;
+	m->stocks_max = s;
+	m->player_stocks = s;
+	m->opponent_stocks = s;
+}
+
 void match_init(struct match_state *m)
 {
 	m->screen = SCREEN_MENU;
@@ -9,6 +26,9 @@ void match_init(struct match_state *m)
 	m->round_number = 0;
 	m->player_won_round = false;
 	m->player_won_match = false;
+	m->stocks_max = HOP_STOCKS_DEFAULT;
+	m->player_stocks = HOP_STOCKS_DEFAULT;
+	m->opponent_stocks = HOP_STOCKS_DEFAULT;
 }
 
 void match_start(struct match_state *m)
@@ -18,6 +38,8 @@ void match_start(struct match_state *m)
 	m->round_number = 0;
 	m->player_won_round = false;
 	m->player_won_match = false;
+	if (m->stocks_max <= 0) m->stocks_max = HOP_STOCKS_DEFAULT;
+	match_reset_stocks(m);
 	m->screen = SCREEN_PLAYING;
 	match_begin_round(m);
 }
@@ -25,6 +47,7 @@ void match_start(struct match_state *m)
 void match_begin_round(struct match_state *m)
 {
 	m->round_number++;
+	match_reset_stocks(m);
 	m->screen = SCREEN_PLAYING;
 }
 

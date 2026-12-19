@@ -6,48 +6,186 @@
 #include "config.h"
 #include "core/log.h"
 #include "core/time.h"
+#include "game/moves.h"
 
-static const char *char_name(int c) { return actor_kind_name((enum char_kind)c); }
 
-static void actor_spawn_player(struct actor *a, enum char_kind kind)
+static void spawn_explosion(struct app *a, vec3 pos, float radius)
 {
-	actor_init(a, kind, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
+	int i;
+	for (i = 0; i < EXPLOSION_FX_SLOTS; i++) {
+		struct explosion_fx *e = &a->explosions[i];
+		if (e->active) continue;
+		e->active = true;
+		glm_vec3_copy(pos, e->pos);
+		e->timer = EXPLOSION_FX_TIME;
+		e->radius = radius;
+		return;
+	}
 }
 
-static void actor_spawn_bot(struct actor *a, enum char_kind kind, int idx)
+static void on_explosion_cb(void *ud, vec3 pos, float radius)
 {
-	float z = DUMMY_POS_Z - (float)idx * 2.0f;
-	float x = DUMMY_POS_X + (float)(idx % 2) * 1.5f;
-	actor_init(a, kind, (vec3){ x, DUMMY_POS_Y, z }, DUMMY_FACING);
+	struct app *a = (struct app *)ud;
+	spawn_explosion(a, pos, radius);
+}
+
+static void app_add_shake(struct app *a, float amount)
+{
+	if (!a || amount <= 0.0f)
+		return;
+	a->cam_shake_strength += amount;
+	if (a->cam_shake_strength > HOP_SHAKE_MAX)
+		a->cam_shake_strength = HOP_SHAKE_MAX;
+	a->cam_shake_time = 0.18f;
+}
+
+static void spawn_hit_sparks(struct app *a, vec3 pos, vec3 tint, int count, float power)
+{
+	int spawned = 0;
+
+	if (!a || count <= 0)
+		return;
+	for (int i = 0; i < HOP_HITSPARK_MAX && spawned < count; i++) {
+		struct hit_spark *s = &a->hit_sparks[i];
+		float fi;
+		float a1, a2, sp;
+
+		if (s->active)
+			continue;
+		fi = (float)(i + spawned * 7);
+		a1 = sinf(fi * 12.9898f + (float)a->sim_time * 18.0f) * 6.2831853f;
+		a2 = cosf(fi * 4.1414f + (float)a->sim_time * 11.0f) * 1.2f;
+		sp = HOP_HITSPARK_SPEED * (0.45f + 0.55f * fabsf(sinf(fi * 2.3f))) * power;
+		s->active = true;
+		glm_vec3_copy(pos, s->pos);
+		s->vel[0] = cosf(a1) * sp;
+		s->vel[1] = 1.5f + fabsf(sinf(a2)) * sp * 0.8f;
+		s->vel[2] = sinf(a1) * sp;
+		glm_vec3_copy(tint, s->tint);
+		s->life = HOP_HITSPARK_LIFE * (0.75f + 0.25f * fabsf(cosf(fi * 1.7f)));
+		s->timer = s->life;
+		s->size = HOP_HITSPARK_SIZE * (0.8f + 0.4f * fabsf(sinf(fi * 3.1f)));
+		spawned++;
+	}
+}
+
+static void update_hit_fx(struct app *a, float dt)
+{
+	if (!a)
+		return;
+	for (int i = 0; i < HOP_HITSPARK_MAX; i++) {
+		struct hit_spark *s = &a->hit_sparks[i];
+		if (!s->active)
+			continue;
+		s->timer -= dt;
+		if (s->timer <= 0.0f) {
+			s->active = false;
+			continue;
+		}
+		s->vel[1] -= HOP_HITSPARK_GRAVITY * dt;
+		glm_vec3_muladds(s->vel, dt, s->pos);
+	}
+	for (int i = 0; i < 2; i++) {
+		struct explosion_fx *e = &a->respawn_fx[i];
+		if (!e->active) continue;
+		e->timer -= dt;
+		if (e->timer <= 0.0f) e->active = false;
+	}
+	if (a->cam_shake_strength > 0.0f || a->cam_shake_time > 0.0f) {
+		float t = (float)a->sim_time;
+		a->cam_shake_time -= dt;
+		a->cam_shake_strength *= expf(-HOP_SHAKE_DECAY * dt);
+		if (a->cam_shake_time <= 0.0f || a->cam_shake_strength < 0.001f) {
+			a->cam_shake_time = 0.0f;
+			a->cam_shake_strength = 0.0f;
+			glm_vec3_zero(a->cam_shake_offset);
+		} else {
+			a->cam_shake_offset[0] = sinf(t * 53.0f) * a->cam_shake_strength;
+			a->cam_shake_offset[1] = cosf(t * 67.0f) * a->cam_shake_strength * 0.6f;
+			a->cam_shake_offset[2] = sinf(t * 41.0f) * a->cam_shake_strength * 0.4f;
+		}
+	} else {
+		glm_vec3_zero(a->cam_shake_offset);
+	}
+	if (a->ko_zoom > 0.0f) {
+		a->ko_zoom *= expf(-HOP_KO_ZOOM_DECAY * dt);
+		if (a->ko_zoom < 0.01f) a->ko_zoom = 0.0f;
+	}
+}
+
+static void draw_hit_fx(struct app *a, const struct camera *cam)
+{
+	renderer_fx_begin(&a->renderer, cam);
+	for (int i = 0; i < HOP_HITSPARK_MAX; i++) {
+		struct hit_spark *s = &a->hit_sparks[i];
+		float k;
+		vec4 col;
+		vec3 half;
+		if (!s->active || s->life <= 0.0f)
+			continue;
+		k = s->timer / s->life;
+		if (k < 0.0f) k = 0.0f;
+		col[0] = s->tint[0];
+		col[1] = s->tint[1];
+		col[2] = s->tint[2];
+		col[3] = 0.85f * k;
+		half[0] = half[1] = half[2] = s->size * (0.6f + 0.4f * k);
+		renderer_fx_box(&a->renderer, s->pos, half, col);
+	}
+	renderer_fx_end(&a->renderer);
+}
+
+static void actor_spawn_player(struct app *app, struct actor *a, enum char_kind kind)
+{
+	vec3 spawn;
+	float facing;
+	level_player_spawn(&app->level, spawn, &facing);
+	actor_init(a, kind, spawn, facing);
+}
+
+static void actor_spawn_bot(struct app *app, struct actor *a, enum char_kind kind, int idx)
+{
+	vec3 spawn;
+	float facing;
+	level_bot_spawn(&app->level, idx, spawn, &facing);
+	actor_init(a, kind, spawn, facing);
 }
 
 static void match_reset_round(struct app *a)
 {
 	int i;
-	actor_init(&a->krisp, (enum char_kind)a->player_char, (vec3){ SPAWN_X, SPAWN_Y, SPAWN_Z }, PLAYER_START_FACING);
+	actor_spawn_player(a, &a->krisp, (enum char_kind)a->player_char);
 	a->krisp.ai_level = 0;
 	for (i = 0; i < a->bot_count; i++) {
-		float z = DUMMY_POS_Z - (float)i * 2.0f;
-		float x = DUMMY_POS_X + (float)(i % 2) * 1.5f;
-		actor_init(&a->bots[i], (enum char_kind)a->bot_char, (vec3){ x, DUMMY_POS_Y, z }, DUMMY_FACING);
+		actor_spawn_bot(a, &a->bots[i], (enum char_kind)a->bot_char, i);
 		a->bots[i].ai_level = a->bot_ai_level;
 		a->bots[i].alive = true;
+		bot_brain_reset(&a->bots[i].brain, (unsigned int)(i * 101 + a->bot_ai_level * 13 + 7), a->bot_ai_level);
 	}
-	for (i = a->bot_count; i < MAX_BOTS; i++) {
+	for (i = a->bot_count; i < MAX_BOTS; i++)
 		a->bots[i].alive = false;
-	}
 	a->cam_target[0] = a->krisp.body.pos[0];
 	a->cam_target[1] = a->krisp.body.pos[1] + CAM_TARGET_HEIGHT;
 	a->cam_target[2] = a->krisp.body.pos[2];
 	a->cam_lean = 0.0f;
 	a->cam_dist = CAM_DISTANCE;
 	a->jump_pending = false;
-	a->flash_fx_timer = 0.0f;
-	for (i = 0; i < 16; i++)
-		a->pulses[i].active = false;
-	a->pulse_count = 0;
-	for (i = 0; i < 16; i++)
+	projectiles_reset(&a->projectiles);
+	for (i = 0; i < EXPLOSION_FX_SLOTS; i++)
 		a->explosions[i].active = false;
+	for (i = 0; i < HOP_HITSPARK_MAX; i++)
+		a->hit_sparks[i].active = false;
+	for (i = 0; i < 2; i++)
+		a->respawn_fx[i].active = false;
+	a->cam_shake_time = 0.0f;
+	a->cam_shake_strength = 0.0f;
+	glm_vec3_zero(a->cam_shake_offset);
+	a->ko_zoom = 0.0f;
+	a->prev_grounded = a->krisp.body.grounded;
+	a->prev_alive[0] = a->krisp.alive;
+	a->prev_hit_flash[0] = a->krisp.hit_flash;
+	for (i = 0; i < MAX_BOTS; i++) { a->prev_alive[1 + i] = a->bots[i].alive; a->prev_hit_flash[1 + i] = a->bots[i].hit_flash; }
+	a->prev_proj_count = 0;
 }
 
 static void app_load_map(struct app *a)
@@ -62,171 +200,6 @@ static void match_start_game(struct app *a)
 	match_reset_round(a);
 }
 
-static void robot_world_pos(const struct actor *owner, vec3 out)
-{
-	float bob = sinf((float)owner->anim_time * ROBOT_BOB_SPEED) * ROBOT_BOB_AMP;
-	float fy = owner->facing;
-	vec3 fwd = { sinf(fy), 0.0f, cosf(fy) };
-	vec3 right = { fwd[2], 0.0f, -fwd[0] };
-
-	out[0] = owner->body.pos[0] + right[0] * ROBOT_OFFSET_X + fwd[0] * ROBOT_OFFSET_Z;
-	out[1] = owner->body.pos[1] + ROBOT_OFFSET_Y + bob;
-	out[2] = owner->body.pos[2] + right[2] * ROBOT_OFFSET_X + fwd[2] * ROBOT_OFFSET_Z;
-}
-
-static void actor_target_center(const struct actor *a, vec3 out)
-{
-	out[0] = a->body.pos[0];
-	out[1] = a->body.pos[1] + a->body.height * 0.6f;
-	out[2] = a->body.pos[2];
-}
-
-static bool hits_sphere(vec3 center, float radius, vec3 target, float target_radius)
-{
-	vec3 d;
-	float r;
-
-	glm_vec3_sub(target, center, d);
-	r = radius + target_radius;
-	return glm_vec3_dot(d, d) <= r * r;
-}
-
-static void world_to_screen_m(const struct camera *cam, int width, int height, vec3 world, float *sx, float *sy, bool *ok)
-{
-	mat4 view, proj, vp;
-	vec4 in = { world[0], world[1], world[2], 1.0f };
-	vec4 clip;
-
-	camera_view(cam, view);
-	camera_projection(cam, proj);
-	glm_mat4_mul(proj, view, vp);
-	glm_mat4_mulv(vp, in, clip);
-	if (clip[3] <= 0.001f) {
-		*ok = false;
-		return;
-	}
-	*sx = (clip[0] / clip[3] * 0.5f + 0.5f) * (float)width;
-	*sy = (1.0f - (clip[1] / clip[3] * 0.5f + 0.5f)) * (float)height;
-	*ok = (*sx >= -200.0f && *sx <= (float)width + 200.0f && *sy >= -200.0f && *sy <= (float)height + 200.0f);
-}
-
-static void actor_simple_physics(struct actor *a, const struct level *lvl, float dt)
-{
-	int i;
-	bool grounded = false;
-	float radius = a->body.radius;
-	float height = a->body.height;
-
-	a->body.vel[1] -= GRAVITY * dt;
-	if (a->body.vel[1] < TERMINAL_VEL)
-		a->body.vel[1] = TERMINAL_VEL;
-
-	a->body.pos[0] += a->body.vel[0] * dt;
-	for (i = 0; i < lvl->count; i++) {
-		const struct box *b = &lvl->boxes[i];
-		if (a->body.pos[1] + height <= b->min[1] || a->body.pos[1] >= b->max[1]) continue;
-		if (a->body.pos[2] + radius <= b->min[2] || a->body.pos[2] - radius >= b->max[2]) continue;
-		if (a->body.pos[0] + radius <= b->min[0] || a->body.pos[0] - radius >= b->max[0]) continue;
-		if (a->body.vel[0] > 0.0f) a->body.pos[0] = b->min[0] - radius;
-		else if (a->body.vel[0] < 0.0f) a->body.pos[0] = b->max[0] + radius;
-		a->body.vel[0] = 0.0f;
-	}
-	a->body.pos[2] += a->body.vel[2] * dt;
-	for (i = 0; i < lvl->count; i++) {
-		const struct box *b = &lvl->boxes[i];
-		if (a->body.pos[1] + height <= b->min[1] || a->body.pos[1] >= b->max[1]) continue;
-		if (a->body.pos[0] + radius <= b->min[0] || a->body.pos[0] - radius >= b->max[0]) continue;
-		if (a->body.pos[2] + radius <= b->min[2] || a->body.pos[2] - radius >= b->max[2]) continue;
-		if (a->body.vel[2] > 0.0f) a->body.pos[2] = b->min[2] - radius;
-		else if (a->body.vel[2] < 0.0f) a->body.pos[2] = b->max[2] + radius;
-		a->body.vel[2] = 0.0f;
-	}
-	a->body.pos[1] += a->body.vel[1] * dt;
-	for (i = 0; i < lvl->count; i++) {
-		const struct box *b = &lvl->boxes[i];
-		if (a->body.pos[0] + radius <= b->min[0] || a->body.pos[0] - radius >= b->max[0]) continue;
-		if (a->body.pos[2] + radius <= b->min[2] || a->body.pos[2] - radius >= b->max[2]) continue;
-		if (a->body.pos[1] + height <= b->min[1] || a->body.pos[1] >= b->max[1]) continue;
-		if (a->body.vel[1] > 0.0f) {
-			a->body.pos[1] = b->min[1] - height;
-			a->body.vel[1] = 0.0f;
-		} else {
-			a->body.pos[1] = b->max[1];
-			a->body.vel[1] = 0.0f;
-			grounded = true;
-		}
-	}
-	a->body.grounded = grounded;
-
-	{
-		float damp = grounded ? 10.0f : 1.5f;
-		float k = expf(-damp * dt);
-		a->body.vel[0] *= k;
-		a->body.vel[2] *= k;
-		if (fabsf(a->body.vel[0]) < 0.05f) a->body.vel[0] = 0.0f;
-		if (fabsf(a->body.vel[2]) < 0.05f) a->body.vel[2] = 0.0f;
-	}
-}
-
-static void spawn_projectile(struct app *a, struct actor *owner, int owner_id, enum proj_kind kind,
-			     vec3 origin, vec3 dir_in, float speed, float life, float radius,
-			     float damage, float stun, float slow, float knockback, bool gravity)
-{
-	int i;
-	for (i = 0; i < 16; i++) {
-		struct pulse_proj *p = &a->pulses[i];
-		vec3 dir;
-		if (p->active) continue;
-		glm_vec3_copy(dir_in, dir);
-		if (glm_vec3_norm2(dir) < 0.0001f) { dir[0]=sinf(owner->facing); dir[1]=0; dir[2]=cosf(owner->facing); }
-		glm_vec3_normalize(dir);
-		p->active = true;
-		p->kind = kind;
-		p->life = life;
-		p->radius = radius;
-		p->damage = damage;
-		p->stun = stun;
-		p->slow = slow;
-		p->knockback = knockback;
-		p->gravity = gravity;
-		p->travel = 0.0f;
-		p->owner = owner_id;
-		glm_vec3_copy(origin, p->pos);
-		p->pos[0] += dir[0] * 0.8f;
-		p->pos[1] += dir[1] * 0.8f;
-		p->pos[2] += dir[2] * 0.8f;
-		glm_vec3_scale(dir, speed, p->vel);
-		a->pulse_count++;
-		return;
-	}
-}
-
-static void spawn_pulse(struct app *a, struct actor *owner, int owner_id)
-{
-	vec3 origin;
-	glm_vec3_copy(a->camera.pos, origin);
-	spawn_projectile(a, owner, owner_id, PROJ_PULSE, origin, a->camera.forward,
-			 PULSE_SPEED, PULSE_LIFE, owner->pulse_radius, owner->pulse_damage,
-			 PULSE_STUN_TIME, 0.0f, PULSE_KNOCKBACK, false);
-	owner->pulse_cooldown = owner->pulse_cooldown_max;
-	owner->pulse_charge = 0.0f;
-	owner->pulse_charging = false;
-}
-
-static void spawn_explosion_fx(struct app *a, vec3 pos, float radius)
-{
-	int i;
-	for (i = 0; i < 16; i++) {
-		struct explosion_fx *e = &a->explosions[i];
-		if (e->active) continue;
-		e->active = true;
-		glm_vec3_copy(pos, e->pos);
-		e->timer = ROCK_EXPLOSION_FX_TIME;
-		e->radius = radius;
-		return;
-	}
-}
-
 static bool actor_is_out(const struct actor *a)
 {
 	return a->body.pos[1] < RING_OUT_Y ||
@@ -234,563 +207,106 @@ static bool actor_is_out(const struct actor *a)
 	       a->body.pos[2] < -RING_OUT_Z || a->body.pos[2] > RING_OUT_Z;
 }
 
-static void actor_apply_smash_hit(struct actor *target, vec3 hit_dir, float pct_add,
-				  float base_kb, float upward, float stun, float slow)
+static void world_to_screen_m(const struct camera *cam, int width, int height, vec3 world, float *sx, float *sy, bool *ok)
 {
-	float pct;
-	vec3 dir;
-	if (!target || !target->alive) return;
-	target->damage_pct += pct_add;
-	if (target->damage_pct > SMASH_PCT_MAX) target->damage_pct = SMASH_PCT_MAX;
-	if (target->damage_pct < 0.0f) target->damage_pct = 0.0f;
-	pct = target->damage_pct;
-	target->hit_flash = DUMMY_HIT_FLASH_TIME;
-	if (stun > target->stun_timer) target->stun_timer = stun;
-	if (slow > target->slow_timer) target->slow_timer = slow;
-	if (base_kb > 0.0f || upward > 0.0f) {
-		float kb;
-		float up;
-		glm_vec3_copy(hit_dir, dir);
-		dir[1] = 0.0f;
-		if (glm_vec3_norm2(dir) < 0.0001f) { dir[0] = 0.0f; dir[1] = 0.0f; dir[2] = 1.0f; }
-		glm_vec3_normalize(dir);
-		kb = (KB_BASE + base_kb + pct * KB_PCT_SCALE) / (target->kb_weight > 0.1f ? target->kb_weight : 1.0f);
-		if (kb > KB_MAX_SPEED) kb = KB_MAX_SPEED;
-		up = upward + KB_UP_BASE + pct * KB_UP_SCALE;
-		target->body.vel[0] = dir[0] * kb;
-		target->body.vel[1] = up;
-		target->body.vel[2] = dir[2] * kb;
-		target->body.grounded = false;
-	}
+	mat4 view, proj, vp;
+	vec4 in = { world[0], world[1], world[2], 1.0f };
+	vec4 clip;
+	camera_view(cam, view);
+	camera_projection(cam, proj);
+	glm_mat4_mul(proj, view, vp);
+	glm_mat4_mulv(vp, in, clip);
+	if (clip[3] <= 0.001f) { *ok = false; return; }
+	*sx = (clip[0] / clip[3] * 0.5f + 0.5f) * (float)width;
+	*sy = (1.0f - (clip[1] / clip[3] * 0.5f + 0.5f)) * (float)height;
+	*ok = (*sx >= -200.0f && *sx <= (float)width + 200.0f && *sy >= -200.0f && *sy <= (float)height + 200.0f);
 }
 
-static void apply_projectile_hit(struct actor *target, vec3 hit_pos, float damage, float stun, float slow, float knockback)
-{
-	vec3 dir = {0.0f, 0.0f, 1.0f};
-	vec3 tc = { target->body.pos[0], target->body.pos[1] + target->body.height*0.5f, target->body.pos[2] };
-	vec3 to;
-	glm_vec3_sub(tc, hit_pos, to);
-	if (glm_vec3_norm2(to) > 0.0001f) { glm_vec3_normalize(to); glm_vec3_copy(to, dir); }
-	actor_apply_smash_hit(target, dir, damage, knockback, knockback * 0.35f, stun, slow);
-}
-
-static void update_pulses(struct app *a, float dt)
+static void build_world(struct app *a, struct actor *self, struct move_world *w, struct actor **actors, int *count)
 {
 	int i;
-	for (i = 0; i < 16; i++) {
-		struct explosion_fx *e = &a->explosions[i];
-		if (!e->active) continue;
-		e->timer -= dt;
-		if (e->timer <= 0.0f) e->active = false;
+	*count = 0;
+	actors[(*count)++] = &a->krisp;
+	for (i = 0; i < a->bot_count; i++) {
+		if (&a->bots[i] == self) continue;
+		actors[(*count)++] = &a->bots[i];
 	}
-	for (i = 0; i < 16; i++) {
-		struct pulse_proj *p = &a->pulses[i];
-		float dmg = p->damage;
-		int bi;
-		if (!p->active) continue;
-		if (p->kind == PROJ_ROCK) {
-			float scale = 1.0f - p->travel * 0.03f;
-			if (scale < 0.25f) scale = 0.25f;
-			dmg = p->damage * scale;
-		}
-		if (p->gravity) p->vel[1] -= 10.0f * dt;
-		{
-			vec3 step = { p->vel[0] * dt, p->vel[1] * dt, p->vel[2] * dt };
-			p->travel += sqrtf(glm_vec3_dot(step, step));
-		}
-		p->pos[0] += p->vel[0] * dt;
-		p->pos[1] += p->vel[1] * dt;
-		p->pos[2] += p->vel[2] * dt;
-		p->life -= dt;
-		if (p->life <= 0.0f) { p->active = false; continue; }
-
-		/* collide with world */
-		{
-			vec3 min = { p->pos[0] - p->radius*0.3f, p->pos[1] - p->radius*0.3f, p->pos[2] - p->radius*0.3f };
-			vec3 max = { p->pos[0] + p->radius*0.3f, p->pos[1] + p->radius*0.3f, p->pos[2] + p->radius*0.3f };
-			int b;
-			for (b = 0; b < a->level.count; b++) {
-				const struct box *bx = &a->level.boxes[b];
-				if (min[0] < bx->max[0] && max[0] > bx->min[0] && min[1] < bx->max[1] && max[1] > bx->min[1] && min[2] < bx->max[2] && max[2] > bx->min[2]) {
-					/* explosive projectile detonates on world hit */
-					if (p->kind == PROJ_GRAVITY_ORB || p->kind == PROJ_ROCK) {
-						float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
-						spawn_explosion_fx(a, p->pos, ar);
-						for (bi = 0; bi < a->bot_count; bi++) {
-							struct actor *t = &a->bots[bi]; vec3 to; float d;
-							if (!t->alive) continue;
-							glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
-							d = glm_vec3_norm(to);
-							if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
-						}
-						{
-							struct actor *t = &a->krisp; vec3 to; float d;
-							if (t->alive) {
-								glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, p->pos, to);
-								d = glm_vec3_norm(to);
-								if (d < ar + t->body.radius) apply_projectile_hit(t, p->pos, dmg, p->stun, p->slow, p->knockback);
-							}
-						}
-					}
-					p->active = false;
-					break;
-				}
-			}
-			if (!p->active) continue;
-		}
-
-		if (p->owner == 0) {
-			for (bi = 0; bi < a->bot_count; bi++) {
-				struct actor *target = &a->bots[bi];
-				vec3 to; float d;
-				if (!target->alive) continue;
-				glm_vec3_sub((vec3){target->body.pos[0], target->body.pos[1] + target->body.height*0.5f, target->body.pos[2]}, p->pos, to);
-				d = glm_vec3_norm(to);
-				if (d < p->radius + target->body.radius) {
-					if (p->kind == PROJ_GRAVITY_ORB || p->kind == PROJ_ROCK) {
-						float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
-						spawn_explosion_fx(a, p->pos, ar);
-						/* AoE (includes owner so rock jumps work) */
-						int bj;
-						for (bj = 0; bj < a->bot_count; bj++) {
-							struct actor *t2 = &a->bots[bj]; vec3 to2; float d2;
-							if (!t2->alive) continue;
-							glm_vec3_sub((vec3){t2->body.pos[0], t2->body.pos[1]+t2->body.height*0.5f, t2->body.pos[2]}, p->pos, to2);
-							d2 = glm_vec3_norm(to2);
-							if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
-						}
-						{
-							struct actor *t2 = &a->krisp; vec3 to2; float d2;
-							if (t2->alive) {
-								glm_vec3_sub((vec3){t2->body.pos[0], t2->body.pos[1]+t2->body.height*0.5f, t2->body.pos[2]}, p->pos, to2);
-								d2 = glm_vec3_norm(to2);
-								if (d2 < ar + t2->body.radius) apply_projectile_hit(t2, p->pos, dmg, p->stun, p->slow, p->knockback);
-							}
-						}
-					} else {
-						apply_projectile_hit(target, p->pos, dmg, p->stun, p->slow, p->knockback);
-					}
-					p->active = false;
-					break;
-				}
-			}
-		} else {
-			struct actor *target = &a->krisp;
-			vec3 to; float d;
-			if (!target->alive) continue;
-			glm_vec3_sub((vec3){target->body.pos[0], target->body.pos[1] + target->body.height*0.5f, target->body.pos[2]}, p->pos, to);
-			d = glm_vec3_norm(to);
-			if (d < p->radius + target->body.radius) {
-				if (p->kind == PROJ_ROCK || p->kind == PROJ_GRAVITY_ORB) {
-					float ar = (p->kind == PROJ_ROCK) ? VIPER_ROCK_EXPLOSION_RADIUS : p->radius;
-					spawn_explosion_fx(a, p->pos, ar);
-				}
-				apply_projectile_hit(target, p->pos, dmg, p->stun, p->slow, (p->kind == PROJ_ROCK) ? p->knockback : p->knockback);
-				/* use ar for radius check? already hit */
-				if (p->kind == PROJ_ROCK) {
-					/* ensure AoE applied by radius around player too (single target is fine) */
-				}
-				p->active = false;
-			}
-		}
+	/* include self? targets are others; we pass all actors for projectile collision */
+	w->level = &a->level;
+	w->actor_count = 0;
+	for (i = 0; i < *count; i++) w->actors[w->actor_count++] = actors[i];
+	if (self) {
+		bool has_self = false;
+		for (i = 0; i < w->actor_count; i++) if (w->actors[i] == self) has_self = true;
+		if (!has_self && w->actor_count < MAX_ACTORS) w->actors[w->actor_count++] = self;
 	}
+	w->projectiles = &a->projectiles;
+	w->on_explosion = on_explosion_cb;
+	w->fx_ud = a;
+}
+static struct actor *find_player_grab_target(struct app *a, const struct actor *attacker, vec3 forward)
+{
+	struct actor *best = NULL;
+	float best_d2 = 1e9f;
+	vec3 hit_pos;
+	int bi;
+
+	hit_pos[0] = attacker->body.pos[0] + forward[0] * GRAB_RANGE;
+	hit_pos[1] = attacker->body.pos[1] + attacker->body.height * 0.6f;
+	hit_pos[2] = attacker->body.pos[2] + forward[2] * GRAB_RANGE;
+	for (bi = 0; bi < a->bot_count; bi++) {
+		struct actor *bot = &a->bots[bi];
+		vec3 tc, d;
+		float r, d2;
+		if (!bot->alive || bot == attacker) continue;
+		if (bot->combat.grabbed || bot->combat.grab_immunity > 0.0f) continue;
+		if (combat_is_intangible(&bot->combat)) continue;
+		tc[0] = bot->body.pos[0]; tc[1] = bot->body.pos[1] + bot->body.height * 0.6f; tc[2] = bot->body.pos[2];
+		glm_vec3_sub(tc, hit_pos, d);
+		d2 = glm_vec3_dot(d, d);
+		r = GRAB_RADIUS + bot->body.radius + 0.35f;
+		if (d2 <= r * r && d2 < best_d2) { best_d2 = d2; best = bot; }
+	}
+	return best;
 }
 
-static void draw_pulses(struct app *a)
+static void actor_tick_common(struct actor *ac, float dt)
 {
-	int i;
-	/* solid rock projectiles (lit, so they look like rocks) */
-	for (i = 0; i < 16; i++) {
-		struct pulse_proj *p = &a->pulses[i];
-		vec3 p0, px1, px2, py1, py2, pz1, pz2;
-		if (!p->active || p->kind != PROJ_ROCK) continue;
-		p0[0]=p->pos[0]; p0[1]=p->pos[1]; p0[2]=p->pos[2];
-		px1[0]=p->pos[0]+p->radius*0.28f; px1[1]=p->pos[1]; px1[2]=p->pos[2];
-		px2[0]=p->pos[0]-p->radius*0.28f; px2[1]=p->pos[1]; px2[2]=p->pos[2];
-		py1[0]=p->pos[0]; py1[1]=p->pos[1]+p->radius*0.28f; py1[2]=p->pos[2];
-		py2[0]=p->pos[0]; py2[1]=p->pos[1]-p->radius*0.28f; py2[2]=p->pos[2];
-		pz1[0]=p->pos[0]; pz1[1]=p->pos[1]; pz1[2]=p->pos[2]+p->radius*0.28f;
-		pz2[0]=p->pos[0]; pz2[1]=p->pos[1]; pz2[2]=p->pos[2]-p->radius*0.28f;
-		renderer_box_flat(&a->renderer, p0,  (vec3){p->radius*0.95f, p->radius*0.95f, p->radius*0.95f}, (vec3){0.45f,0.45f,0.45f});
-		renderer_box_flat(&a->renderer, px1, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.38f,0.38f,0.38f});
-		renderer_box_flat(&a->renderer, px2, (vec3){p->radius*0.45f, p->radius*0.70f, p->radius*0.70f}, (vec3){0.34f,0.34f,0.34f});
-		renderer_box_flat(&a->renderer, py1, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.55f,0.55f,0.55f});
-		renderer_box_flat(&a->renderer, py2, (vec3){p->radius*0.70f, p->radius*0.45f, p->radius*0.70f}, (vec3){0.32f,0.32f,0.32f});
-		renderer_box_flat(&a->renderer, pz1, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.42f,0.42f,0.42f});
-		renderer_box_flat(&a->renderer, pz2, (vec3){p->radius*0.70f, p->radius*0.70f, p->radius*0.45f}, (vec3){0.40f,0.40f,0.40f});
-	}
-
-	renderer_fx_begin(&a->renderer, &a->camera);
-	for (i = 0; i < 16; i++) {
-		struct pulse_proj *p = &a->pulses[i];
-		float t;
-		vec4 core, glow, corona;
-		if (!p->active || p->kind == PROJ_ROCK) continue;
-		t = (float)a->sim_time;
-		core[0]=0.75f; core[1]=0.92f; core[2]=1.0f; core[3]=0.95f;
-		glow[0]=0.30f; glow[1]=0.65f; glow[2]=1.0f; glow[3]=0.35f;
-		corona[0]=0.15f; corona[1]=0.45f; corona[2]=1.0f; corona[3]=0.18f;
-		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*1.15f,p->radius*1.15f,p->radius*1.15f}, corona);
-		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.75f,p->radius*0.75f,p->radius*0.75f}, glow);
-		renderer_fx_box(&a->renderer, p->pos, (vec3){p->radius*0.38f,p->radius*0.38f,p->radius*0.38f}, core);
-		{
-			vec3 sp = { p->pos[0] + sinf(t*12.0f+i)*p->radius*0.5f, p->pos[1] + cosf(t*10.0f+i)*p->radius*0.5f, p->pos[2] + sinf(t*9.0f+i*2.0f)*p->radius*0.5f };
-			vec4 sc = {0.6f,0.9f,1.0f,0.35f};
-			renderer_fx_box(&a->renderer, sp, (vec3){p->radius*0.12f,p->radius*0.12f,p->radius*0.12f}, sc);
-		}
-	}
-	for (i = 0; i < 16; i++) {
-		struct explosion_fx *e = &a->explosions[i];
-		float k, r;
-		vec4 c1 = {1.0f, 0.65f, 0.2f, 0.35f};
-		vec4 c2 = {1.0f, 0.9f, 0.4f, 0.20f};
-		if (!e->active) continue;
-		k = 1.0f - (e->timer / ROCK_EXPLOSION_FX_TIME);
-		if (k < 0.0f) k = 0.0f;
-		r = e->radius * (0.35f + 0.65f * k);
-		c1[3] *= (1.0f - k);
-		c2[3] *= (1.0f - k);
-		renderer_fx_box(&a->renderer, e->pos, (vec3){r*0.6f, r*0.6f, r*0.6f}, c1);
-		renderer_fx_box(&a->renderer, e->pos, (vec3){r, r*0.35f, r}, c2);
-	}
-	renderer_fx_end(&a->renderer);
+	if (ac->hit_flash > 0.0f) { ac->hit_flash -= dt; if (ac->hit_flash < 0.0f) ac->hit_flash = 0.0f; }
 }
 
-static void actor_update_flash(struct app *a, struct actor *ac, float dt)
+static void camera_follow_ex(struct app *a, float dt, const vec3 offset)
 {
-	if (!ac->has_flash)
-		return;
-	if (ac->flash_charges < ac->flash_max_charges) {
-		ac->flash_recharge_timer += dt;
-		while (ac->flash_recharge_timer >= ac->flash_recharge_time && ac->flash_charges < ac->flash_max_charges) {
-			ac->flash_recharge_timer -= ac->flash_recharge_time;
-			ac->flash_charges++;
-		}
-		if (ac->flash_charges >= ac->flash_max_charges)
-			ac->flash_recharge_timer = 0.0f;
-	}
+	vec3 target, back;
+	float k = 1.0f - expf(-CAM_SMOOTH * dt);
+	float want = CAM_DISTANCE - a->ko_zoom;
+	float rate, kd;
 
-	if (input_pressed(&a->input, KEY_LEFT_SHIFT) && ac->flash_charges > 0 && ac->alive) {
-		vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
-		vec3 right = { cosf(a->camera.yaw), 0.0f, -sinf(a->camera.yaw) };
-		float fwd = (float)input_down(&a->input, KEY_W) - (float)input_down(&a->input, KEY_S);
-		float side = (float)input_down(&a->input, KEY_D) - (float)input_down(&a->input, KEY_A);
-		vec3 dir = { forward[0], 0.0f, forward[2] };
-		vec3 wish = { 0.0f, 0.0f, 0.0f };
-		float remaining = FLASH_DISTANCE;
-		if (ac->kind == CHAR_VIPER) remaining = FLASH_DISTANCE * 1.5f;
+	if (want < CAM_MIN_DIST) want = CAM_MIN_DIST;
+	target[0] = a->krisp.body.pos[0] + (offset ? offset[0] : 0.0f);
+	target[1] = a->krisp.body.pos[1] + (offset ? offset[1] : 0.0f) + CAM_TARGET_HEIGHT + a->cam_lean;
+	target[2] = a->krisp.body.pos[2] + (offset ? offset[2] : 0.0f);
+	for (int i = 0; i < 3; i++) a->cam_target[i] += (target[i] - a->cam_target[i]) * k;
 
-		wish[0] = forward[0] * fwd + right[0] * side;
-		wish[2] = forward[2] * fwd + right[2] * side;
-		if (glm_vec3_norm2(wish) > 1e-6f)
-			glm_vec3_copy(wish, dir);
-		glm_vec3_normalize(dir);
-
-		ac->flash_charges--;
-		glm_vec3_copy(ac->body.pos, a->flash_fx_start);
-
-		{
-			while (remaining > 0.001f) {
-				float step = remaining < 0.2f ? remaining : 0.2f;
-				ac->body.pos[0] += dir[0] * step;
-				{
-					vec3 min = { ac->body.pos[0] - ac->body.radius, ac->body.pos[1], ac->body.pos[2] - ac->body.radius };
-					vec3 max = { ac->body.pos[0] + ac->body.radius, ac->body.pos[1] + ac->body.height, ac->body.pos[2] + ac->body.radius };
-					for (int i = 0; i < a->level.count; i++) {
-						const struct box *b = &a->level.boxes[i];
-						if (!(min[0] < b->max[0] && max[0] > b->min[0] && min[1] < b->max[1] && max[1] > b->min[1] && min[2] < b->max[2] && max[2] > b->min[2]))
-							continue;
-						if (dir[0] > 0.0f) ac->body.pos[0] = b->min[0] - ac->body.radius;
-						else if (dir[0] < 0.0f) ac->body.pos[0] = b->max[0] + ac->body.radius;
-						ac->body.vel[0] = 0.0f;
-						break;
-					}
-				}
-				ac->body.pos[2] += dir[2] * step;
-				{
-					vec3 min = { ac->body.pos[0] - ac->body.radius, ac->body.pos[1], ac->body.pos[2] - ac->body.radius };
-					vec3 max = { ac->body.pos[0] + ac->body.radius, ac->body.pos[1] + ac->body.height, ac->body.pos[2] + ac->body.radius };
-					for (int i = 0; i < a->level.count; i++) {
-						const struct box *b = &a->level.boxes[i];
-						if (!(min[0] < b->max[0] && max[0] > b->min[0] && min[1] < b->max[1] && max[1] > b->min[1] && min[2] < b->max[2] && max[2] > b->min[2]))
-							continue;
-						if (dir[2] > 0.0f) ac->body.pos[2] = b->min[2] - ac->body.radius;
-						else if (dir[2] < 0.0f) ac->body.pos[2] = b->max[2] + ac->body.radius;
-						ac->body.vel[2] = 0.0f;
-						break;
-					}
-				}
-				remaining -= step;
-			}
-		glm_vec3_copy(ac->body.pos, a->flash_fx_end);
-		a->flash_fx_timer = FLASH_FX_DURATION;
-		}
-
-		/* Flash cancels owner's laser lock. */
-		ac->laser_locked = false;
-		ac->laser_tick_timer = 0.0f;
-		ac->laser_beam_active = false;
-		ac->laser_beam_timer = 0.0f;
-	}
-}
-
-static bool ray_hit_actor(const struct actor *ac, vec3 origin, vec3 dir, float max_dist, float *out_t)
-{
-	/* Ray vs actor AABB (simple/robust). */
-	vec3 bmin, bmax;
-	float tmin = 0.0f;
-	float tmax = max_dist;
-	int i;
-	if (!ac || !ac->alive)
-		return false;
-	bmin[0] = ac->body.pos[0] - ac->body.radius;
-	bmin[1] = ac->body.pos[1];
-	bmin[2] = ac->body.pos[2] - ac->body.radius;
-	bmax[0] = ac->body.pos[0] + ac->body.radius;
-	bmax[1] = ac->body.pos[1] + ac->body.height;
-	bmax[2] = ac->body.pos[2] + ac->body.radius;
-	for (i = 0; i < 3; i++) {
-		float o = origin[i];
-		float d = dir[i];
-		float minv = bmin[i];
-		float maxv = bmax[i];
-		if (fabsf(d) < 0.00001f) {
-			if (o < minv || o > maxv)
-				return false;
-		} else {
-			float inv = 1.0f / d;
-			float t1 = (minv - o) * inv;
-			float t2 = (maxv - o) * inv;
-			float tn = t1 < t2 ? t1 : t2;
-			float tf = t1 > t2 ? t1 : t2;
-			if (tn > tmin) tmin = tn;
-			if (tf < tmax) tmax = tf;
-			if (tmin > tmax)
-				return false;
-		}
-	}
-	if (tmin < 0.0f) tmin = 0.0f;
-	if (out_t) *out_t = tmin;
-	return true;
-}
-
-static void actor_update_laser(struct app *a, struct actor *owner, struct actor *target, float dt, bool wants_fire)
-{
-	vec3 robot;
-	vec3 target_pos;
-	vec3 to;
-	vec3 dir;
-	float dist;
-	float hit;
-	bool aimed = false;
-	float aim_t = 0.0f;
-
-	if (!owner->has_laser || !owner->alive)
-		return;
-
-	/* Must aim crosshair at target (and not be blocked by world). */
-	if (target && target->alive) {
-		aimed = ray_hit_actor(target, a->camera.pos, a->camera.forward, LASER_RANGE + 12.0f, &aim_t);
-		if (aimed) {
-			float wall = level_ray_distance(&a->level, a->camera.pos, a->camera.forward, aim_t, 0.0f);
-			if (wall < aim_t - 0.05f)
-				aimed = false;
-		}
-	}
-
-	owner->laser_locked = (wants_fire && owner->laser_energy > 0.0f && aimed && target && target->alive);
-	if (!owner->laser_locked) {
-		owner->laser_energy += owner->laser_regen_rate * dt;
-		if (owner->laser_energy > owner->laser_energy_max)
-			owner->laser_energy = LASER_MAX_ENERGY;
-		return;
-	}
-
-	robot_world_pos(owner, robot);
-	robot[1] += LASER_MUZZLE_OFFSET_Y;
-	actor_target_center(target, target_pos);
-
-	glm_vec3_sub(target_pos, robot, to);
-	dist = sqrtf(glm_vec3_dot(to, to));
-	if (dist > LASER_RANGE || dist < LASER_MIN_TARGET_DIST) {
-		owner->laser_locked = false;
-		owner->laser_energy += LASER_REGEN_RATE * dt;
-		if (owner->laser_energy > LASER_MAX_ENERGY)
-			owner->laser_energy = LASER_MAX_ENERGY;
-		return;
-	}
-
-	glm_vec3_scale(to, 1.0f / dist, dir);
-	hit = level_ray_distance(&a->level, robot, dir, dist, 0.0f);
-
-	glm_vec3_copy(robot, owner->laser_beam_start);
-	if (hit < dist - 0.05f) {
-		vec3 hitp;
-		glm_vec3_scale(dir, hit, hitp);
-		glm_vec3_add(robot, hitp, owner->laser_beam_end);
-		owner->laser_beam_timer = LASER_BEAM_TIME;
-		owner->laser_beam_active = true;
-		owner->laser_locked = false;
-		owner->laser_energy += LASER_REGEN_RATE * dt;
-		if (owner->laser_energy > LASER_MAX_ENERGY)
-			owner->laser_energy = LASER_MAX_ENERGY;
-		return;
-	}
-
-	glm_vec3_copy(target_pos, owner->laser_beam_end);
-	owner->laser_beam_timer = LASER_BEAM_TIME;
-	owner->laser_beam_active = true;
-
-	/* Drain energy and deal percent over time. */
-	owner->laser_energy -= owner->laser_drain_rate * dt;
-	if (owner->laser_energy <= 0.0f) {
-		owner->laser_energy = 0.0f;
-		owner->laser_locked = false;
-		owner->laser_tick_timer = 0.0f;
-		return;
-	}
+	glm_vec3_negate_to(a->camera.forward, back);
 	{
-		vec3 lkb = { dir[0], 0.0f, dir[2] };
-		actor_apply_smash_hit(target, lkb, owner->laser_dps * dt, 0.0f, 0.0f, 0.0f, 0.0f);
-		target->hit_flash = 0.06f;
-	}
-}
-
-static void actor_try_punch(struct actor *attacker, struct actor *target, vec3 forward, float range, float radius, float knockback, float upward, float damage, float anim_time, float cooldown)
-{
-	vec3 center;
-	vec3 punch_pos;
-	vec3 target_pos;
-
-	if (!attacker->has_punch || !attacker->alive)
-		return;
-	if (attacker->punch_cooldown > 0.0f)
-		return;
-
-	center[0] = attacker->body.pos[0];
-	center[1] = attacker->body.pos[1] + attacker->body.height * 0.6f;
-	center[2] = attacker->body.pos[2];
-	glm_vec3_scale(forward, range, punch_pos);
-	glm_vec3_add(center, punch_pos, punch_pos);
-
-	if (attacker->punch_combo_timer <= 0.0f)
-		attacker->punch_combo_step = 0;
-	else
-		attacker->punch_combo_step = (attacker->punch_combo_step + 1) % 3;
-	attacker->punch_combo_timer = PUNCH_COMBO_WINDOW;
-	attacker->punch_cooldown = cooldown;
-	attacker->punch_anim_timer = anim_time;
-	glm_vec3_copy(punch_pos, attacker->punch_hit_pos);
-
-	if (target && target->alive) {
-		actor_target_center(target, target_pos);
-		if (hits_sphere(punch_pos, radius, target_pos, target->body.radius)) {
-			vec3 kb = { forward[0], 0.0f, forward[2] };
-			if (glm_vec3_norm2(kb) < 0.0001f) {
-				kb[0] = 0.0f; kb[2] = -1.0f;
-			}
-			glm_vec3_normalize(kb);
-			actor_apply_smash_hit(target, kb, damage, knockback, upward, 0.0f, 0.0f);
+		float hit = level_ray_distance(&a->level, a->cam_target, back, CAM_DISTANCE, CAM_COLLIDE_PAD);
+		if (hit < CAM_DISTANCE) {
+			float clipped = hit - CAM_COLLIDE_PAD * 0.5f;
+			if (clipped < want) want = clipped;
 		}
+		if (want < CAM_MIN_DIST) want = CAM_MIN_DIST;
 	}
-}
-
-static void actor_tick_timers(struct actor *a, float dt)
-{
-	if (a->hit_flash > 0.0f) {
-		a->hit_flash -= dt;
-		if (a->hit_flash < 0.0f)
-			a->hit_flash = 0.0f;
-	}
-	if (a->punch_cooldown > 0.0f) {
-		a->punch_cooldown -= dt;
-		if (a->punch_cooldown < 0.0f)
-			a->punch_cooldown = 0.0f;
-	}
-	if (a->punch_anim_timer > 0.0f) {
-		a->punch_anim_timer -= dt;
-		if (a->punch_anim_timer < 0.0f)
-			a->punch_anim_timer = 0.0f;
-	}
-	if (a->punch_combo_timer > 0.0f) {
-		a->punch_combo_timer -= dt;
-		if (a->punch_combo_timer < 0.0f)
-			a->punch_combo_timer = 0.0f;
-	}
-	if (a->rmb_cooldown > 0.0f) { a->rmb_cooldown -= dt; if (a->rmb_cooldown < 0.0f) a->rmb_cooldown = 0.0f; }
-	if (a->special_cooldown > 0.0f) { a->special_cooldown -= dt; if (a->special_cooldown < 0.0f) a->special_cooldown = 0.0f; }
-	if (a->shockwave_cd > 0.0f) { a->shockwave_cd -= dt; if (a->shockwave_cd < 0.0f) a->shockwave_cd = 0.0f; }
-	if (a->shockwave_active > 0.0f) { a->shockwave_active -= dt; if (a->shockwave_active < 0.0f) a->shockwave_active = 0.0f; }
-	if (a->speed_boost_timer > 0.0f) { a->speed_boost_timer -= dt; if (a->speed_boost_timer < 0.0f) a->speed_boost_timer = 0.0f; }
-	if (a->kind == CHAR_VIPER && a->rock_charges < a->rock_max_charges) {
-		a->rock_recharge_timer += dt;
-		while (a->rock_recharge_timer >= a->rock_recharge_time && a->rock_charges < a->rock_max_charges) {
-			a->rock_recharge_timer -= a->rock_recharge_time;
-			a->rock_charges++;
-		}
-		if (a->rock_charges >= a->rock_max_charges) a->rock_recharge_timer = 0.0f;
-	}
-	if (a->kind == CHAR_VIPER) {
-		if (a->float_cooldown > 0.0f) { a->float_cooldown -= dt; if (a->float_cooldown < 0.0f) a->float_cooldown = 0.0f; }
-		if (a->float_active) {
-			a->float_timer -= dt;
-			if (a->float_timer <= 0.0f) { a->float_timer = 0.0f; a->float_active = false; a->float_cooldown = VIPER_FLOAT_COOLDOWN; }
-		}
-		if (a->body.grounded && !a->float_active && a->float_cooldown <= 0.0f)
-			a->float_timer = VIPER_FLOAT_MAX_TIME;
-	}
-	if (a->lunge_timer > 0.0f) {
-		a->lunge_timer -= dt;
-		a->body.vel[0] = a->lunge_dir[0];
-		a->body.vel[2] = a->lunge_dir[2];
-		if (a->lunge_timer <= 0.0f) { a->lunge_timer = 0.0f; }
-	}
-	if (a->laser_beam_timer > 0.0f) {
-		a->laser_beam_timer -= dt;
-		if (a->laser_beam_timer <= 0.0f) {
-			a->laser_beam_timer = 0.0f;
-			a->laser_beam_active = false;
-		}
-	}
-	if (a->slow_timer > 0.0f) {
-		a->slow_timer -= dt;
-		if (a->slow_timer < 0.0f)
-			a->slow_timer = 0.0f;
-	}
+	rate = want < a->cam_dist ? CAM_ZOOM_IN_SPEED : CAM_ZOOM_OUT_SPEED;
+	kd = 1.0f - expf(-rate * dt);
+	a->cam_dist += (want - a->cam_dist) * kd;
+	glm_vec3_scale(back, a->cam_dist, back);
+	glm_vec3_add(a->cam_target, back, a->camera.pos);
 }
 
 static void camera_follow(struct app *a, float dt)
 {
-	vec3 target;
-	vec3 back;
-	float k = 1.0f - expf(-CAM_SMOOTH * dt);
-	float want = CAM_DISTANCE;
-	float rate, kd;
-
-	target[0] = a->krisp.body.pos[0];
-	target[1] = a->krisp.body.pos[1] + CAM_TARGET_HEIGHT + a->cam_lean;
-	target[2] = a->krisp.body.pos[2];
-
-	for (int i = 0; i < 3; i++)
-		a->cam_target[i] += (target[i] - a->cam_target[i]) * k;
-
-	glm_vec3_negate_to(a->camera.forward, back);
-	{
-		float hit = level_ray_distance(&a->level, a->cam_target, back,
-					       CAM_DISTANCE, CAM_COLLIDE_PAD);
-
-		if (hit < CAM_DISTANCE)
-			want = hit - CAM_COLLIDE_PAD * 0.5f;
-		if (want < CAM_MIN_DIST)
-			want = CAM_MIN_DIST;
-	}
-
-	rate = want < a->cam_dist ? CAM_ZOOM_IN_SPEED : CAM_ZOOM_OUT_SPEED;
-	kd = 1.0f - expf(-rate * dt);
-	a->cam_dist += (want - a->cam_dist) * kd;
-
-	glm_vec3_scale(back, a->cam_dist, back);
-	glm_vec3_add(a->cam_target, back, a->camera.pos);
+	camera_follow_ex(a, dt, NULL);
 }
 
 static void idle_look_anim(const struct app *a, int *anim, float *anim_time)
@@ -800,24 +316,60 @@ static void idle_look_anim(const struct app *a, int *anim, float *anim_time)
 	float local = fmodf(t, slot);
 	int pick = (t < slot) ? a->player_anim_idle_left : a->player_anim_idle_right;
 	float dur = model_anim_duration(&a->player_model, pick);
-
 	*anim = pick;
 	if (dur > 0.05f) {
 		float max_t = dur - IDLE_LOOK_CLIP_EPS;
-		if (max_t < 0.0f)
-			max_t = 0.0f;
+		if (max_t < 0.0f) max_t = 0.0f;
 		*anim_time = (local < max_t) ? local : max_t;
 	} else {
 		*anim_time = fmodf((float)a->sim_time, 1.0f);
 	}
-	if (*anim < 0)
-		*anim = a->player_anim_idle;
+	if (*anim < 0) *anim = a->player_anim_idle;
 }
 
-static void app_start_round(struct app *a)
+static void app_respawn_actor(struct app *a, struct actor *ac, bool is_player, int bot_idx)
 {
-	match_begin_round(&a->match);
-	match_reset_round(a);
+	vec3 spawn;
+	float facing;
+	enum char_kind kind = ac->kind;
+	int ai = ac->ai_level;
+	struct actor *others[MAX_ACTORS];
+	int n = 0;
+
+	if (is_player)
+		level_player_spawn(&a->level, spawn, &facing);
+	else
+		level_bot_spawn(&a->level, bot_idx, spawn, &facing);
+	actor_init(ac, kind, spawn, facing);
+	ac->ai_level = ai;
+	ac->alive = true;
+	ac->combat.respawn_invuln = HOP_RESPAWN_INVULN;
+	if (!is_player)
+		bot_brain_reset(&ac->brain, (unsigned int)(bot_idx * 101 + ai * 13 + 7), ai);
+	{
+		struct explosion_fx *fx = &a->respawn_fx[is_player ? 0 : 1];
+		fx->active = true;
+		glm_vec3_copy(spawn, fx->pos);
+		fx->pos[1] += ac->body.height * 0.5f;
+		fx->timer = HOP_RESPAWN_FX_TIME;
+		fx->radius = HOP_RESPAWN_FX_RADIUS;
+	}
+	{
+		vec3 pos = { spawn[0], spawn[1] + ac->body.height * 0.6f, spawn[2] };
+		vec3 tint = { 0.45f, 0.95f, 1.0f };
+		spawn_hit_sparks(a, pos, tint, 10, 0.8f);
+		audio_play(&a->audio, SFX_RESPAWN);
+	}
+	/* Clear stale grab references to this actor. */
+	others[n++] = &a->krisp;
+	for (int i = 0; i < a->bot_count && n < MAX_ACTORS; i++)
+		others[n++] = &a->bots[i];
+	for (int i = 0; i < n; i++) {
+		if (others[i] == ac)
+			continue;
+		if (others[i]->grab_target == ac)
+			actor_cancel_grab(others[i]);
+	}
 }
 
 static void app_finish_round(struct app *a, bool player_won)
@@ -825,795 +377,1331 @@ static void app_finish_round(struct app *a, bool player_won)
 	match_end_round(&a->match, player_won);
 }
 
-static void do_aoe(struct app *a, struct actor *owner, vec3 center, float radius, float damage, float knockback, float stun, float slow)
+static void app_handle_kos(struct app *a)
 {
-	int bi;
-	for (bi = 0; bi < a->bot_count; bi++) {
-		struct actor *t = (owner == &a->krisp) ? &a->bots[bi] : &a->krisp;
-		vec3 tc, to; float d;
-		if (!t->alive) continue;
-		glm_vec3_copy((float[]){t->body.pos[0], t->body.pos[1] + t->body.height*0.5f, t->body.pos[2]}, tc);
-		glm_vec3_sub(tc, center, to);
-		d = glm_vec3_norm(to);
-		if (d <= radius + t->body.radius) {
-			vec3 dir = {0,0,1};
-			if (d > 0.0001f) glm_vec3_scale(to, 1.0f/d, dir);
-			actor_apply_smash_hit(t, dir, damage, knockback, knockback * 0.35f, stun, slow);
-		}
-		if (owner != &a->krisp) break; /* owner is bot: only hit krisp */
-	}
-}
+	bool player_out;
+	bool opp_out;
 
+	if (a->match.screen != SCREEN_PLAYING)
+		return;
 
-static void do_ace_shockwave(struct app *a, struct actor *owner)
-{
-	vec3 center = { owner->body.pos[0], owner->body.pos[1] + owner->body.height * 0.45f, owner->body.pos[2] };
-	spawn_explosion_fx(a, center, ACE_SHOCKWAVE_RADIUS * 0.55f);
-	do_aoe(a, owner, center, ACE_SHOCKWAVE_RADIUS, ACE_SHOCKWAVE_DAMAGE, ACE_SHOCKWAVE_KB, 0.0f, 0.0f);
-	owner->stun_timer = ACE_SHOCKWAVE_SELF_LOCK;
-	owner->body.vel[0] = 0.0f;
-	owner->body.vel[2] = 0.0f;
-}
-static void do_cone_blast(struct app *a, struct actor *owner, vec3 origin, vec3 dir, int pellets, float spread, float range, float damage, float knockback)
-{
-	int p;
-	for (p = 0; p < pellets; p++) {
-		vec3 d;
-		float ang = ((float)p / (float)(pellets > 1 ? pellets - 1 : 1) - 0.5f) * spread * (float)pellets;
-		float cs = cosf(ang), sn = sinf(ang);
-		d[0] = dir[0]*cs + dir[2]*sn;
-		d[1] = dir[1];
-		d[2] = -dir[0]*sn + dir[2]*cs;
-		glm_vec3_normalize(d);
-		if (owner == &a->krisp) {
-			int bi;
-			for (bi=0; bi<a->bot_count; bi++) {
-				struct actor *t=&a->bots[bi]; vec3 to; float tdist;
-				if (!t->alive) continue;
-				glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, origin, to);
-				tdist = glm_vec3_norm(to);
-				if (tdist > range) continue;
-				if (glm_vec3_dot(to, d) / (tdist > 0.0001f?tdist:1.0f) > 0.92f) {
-					float wall = level_ray_distance(&a->level, origin, d, tdist, 0.0f);
-					if (wall >= tdist - 0.1f) actor_apply_smash_hit(t, d, damage, knockback, 1.0f, 0.0f, 0.0f);
-				}
-			}
-		} else {
-			struct actor *t=&a->krisp; vec3 to; float tdist;
-			if (t->alive) {
-				glm_vec3_sub((vec3){t->body.pos[0], t->body.pos[1]+t->body.height*0.5f, t->body.pos[2]}, origin, to);
-				tdist = glm_vec3_norm(to);
-				if (tdist <= range && glm_vec3_dot(to, d) / (tdist > 0.0001f?tdist:1.0f) > 0.92f) {
-					float wall = level_ray_distance(&a->level, origin, d, tdist, 0.0f);
-					if (wall >= tdist - 0.1f) actor_apply_smash_hit(t, d, damage, knockback, 1.0f, 0.0f, 0.0f);
-				}
-			}
+	player_out = !a->krisp.alive;
+	opp_out = false;
+	for (int i = 0; i < a->bot_count; i++) {
+		if (!a->bots[i].alive) {
+			opp_out = true;
+			break;
 		}
 	}
-}
+	if (!player_out && !opp_out)
+		return;
 
-enum { AI_MODE_APPROACH=0, AI_MODE_STRAFE=1, AI_MODE_RETREAT=2, AI_MODE_PRESSURE=3, AI_MODE_RUSH=4 };
-
-static float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
-
-static float bot_ai_norm(const struct actor *bot) { return clampf((float)bot->ai_level / 5.0f, 0.0f, 1.0f); }
-
-static bool bot_has_los(const struct app *a, vec3 origin, vec3 target)
-{
-	vec3 dir; float dist, wall;
-	glm_vec3_sub(target, origin, dir);
-	dist = glm_vec3_norm(dir);
-	if (dist <= 0.001f) return true;
-	glm_vec3_scale(dir, 1.0f / dist, dir);
-	wall = level_ray_distance(&a->level, origin, dir, dist, 0.0f);
-	return wall >= dist - 0.05f;
-}
-
-static bool bot_ground_ahead(const struct app *a, struct actor *bot, vec3 dir, float dist)
-{
-	vec3 probe;
-	vec3 min, max;
-	int b;
-	glm_vec3_copy(bot->body.pos, probe);
-	probe[0] += dir[0] * dist;
-	probe[2] += dir[2] * dist;
-	probe[1] += 0.2f;
-	min[0] = probe[0] - bot->body.radius; min[1] = probe[1] - 1.5f; min[2] = probe[2] - bot->body.radius;
-	max[0] = probe[0] + bot->body.radius; max[1] = probe[1] + 0.1f; max[2] = probe[2] + bot->body.radius;
-	for (b = 0; b < a->level.count; b++) {
-		const struct box *bx = &a->level.boxes[b];
-		if (min[0] < bx->max[0] && max[0] > bx->min[0] && min[1] < bx->max[1] && max[1] > bx->min[1] && min[2] < bx->max[2] && max[2] > bx->min[2])
-			return true;
+	/* Simultaneous KO: both lose a stock. */
+	if (player_out && opp_out) {
+		if (a->match.player_stocks > 0) a->match.player_stocks--;
+		if (a->match.opponent_stocks > 0) a->match.opponent_stocks--;
+		if (a->match.player_stocks <= 0 && a->match.opponent_stocks <= 0) {
+			/* sudden-death style: draw goes to replay round; treat as player loss to keep deterministic */
+			a->match.player_stocks = 0;
+			a->match.opponent_stocks = 0;
+			app_finish_round(a, false);
+			return;
+		}
+		if (a->match.player_stocks <= 0) {
+			app_finish_round(a, false);
+			return;
+		}
+		if (a->match.opponent_stocks <= 0) {
+			app_finish_round(a, true);
+			return;
+		}
+		app_respawn_actor(a, &a->krisp, true, 0);
+		for (int i = 0; i < a->bot_count; i++)
+			app_respawn_actor(a, &a->bots[i], false, i);
+		return;
 	}
-	return false;
-}
 
-static bool bot_blocked_ahead(const struct app *a, struct actor *bot, vec3 dir, float dist)
-{
-	vec3 probe;
-	glm_vec3_copy(bot->body.pos, probe);
-	probe[0] += dir[0] * dist;
-	probe[2] += dir[2] * dist;
-	return player_blocked_at(&bot->body, &a->level, probe);
-}
+	if (player_out) {
+		if (a->match.player_stocks > 0) a->match.player_stocks--;
+		if (a->match.player_stocks <= 0) {
+			app_finish_round(a, false);
+			return;
+		}
+		app_respawn_actor(a, &a->krisp, true, 0);
+		return;
+	}
 
-static void bot_do_flash(struct app *a, struct actor *bot, vec3 dir)
-{
-	vec3 oldp = { bot->body.pos[0], bot->body.pos[1], bot->body.pos[2] };
-	bot->body.pos[0] += dir[0] * FLASH_DISTANCE;
-	bot->body.pos[2] += dir[2] * FLASH_DISTANCE;
-	if (player_blocked_at(&bot->body, &a->level, bot->body.pos)) {
-		glm_vec3_copy(oldp, bot->body.pos);
-	} else {
-		bot->flash_charges--;
-		bot->ai_dodge_cd = AI_DODGE_COOLDOWN;
-		glm_vec3_copy(bot->body.pos, a->flash_fx_start);
-		glm_vec3_copy(bot->body.pos, a->flash_fx_end);
-		a->flash_fx_timer = FLASH_FX_DURATION;
+	if (opp_out) {
+		if (a->match.opponent_stocks > 0) a->match.opponent_stocks--;
+		if (a->match.opponent_stocks <= 0) {
+			app_finish_round(a, true);
+			return;
+		}
+		for (int i = 0; i < a->bot_count; i++) {
+			if (!a->bots[i].alive)
+				app_respawn_actor(a, &a->bots[i], false, i);
+		}
+		return;
 	}
 }
 
-static void bot_pick_aim_point(struct app *a, struct actor *bot, int bi, const vec3 target_pos, const vec3 target_vel, float dist_to_target, vec3 out, bool projectile, float proj_speed)
+static void app_start_round(struct app *a)
 {
-	float skill = bot_ai_norm(bot);
-	float lead_t = 0.0f;
-	float err = (AI_AIM_ERROR_MAX * (1.0f - skill) + (1.0f - bot->ai_confidence) * 0.18f);
-	float panic = (bot->damage_pct > AI_RETREAT_PCT) ? AI_PANIC_AIM_ADD * (1.0f - skill) * clampf((bot->damage_pct - AI_RETREAT_PCT) / 80.0f, 0.0f, 1.0f) : 0.0f;
-	out[0] = target_pos[0];
-	out[1] = target_pos[1];
-	out[2] = target_pos[2];
-	if (projectile && proj_speed > 0.1f) {
-		lead_t = clampf(dist_to_target / proj_speed, 0.0f, AI_AIM_LEAD_MAX);
-		out[0] += target_vel[0] * lead_t * (0.20f + 0.60f * skill);
-		out[1] += target_vel[1] * lead_t * (0.05f + 0.20f * skill);
-		out[2] += target_vel[2] * lead_t * (0.20f + 0.60f * skill);
-		if (skill < 0.6f) { out[0] += target_vel[0] * 0.05f * (0.6f - skill); out[2] += target_vel[2] * 0.05f * (0.6f - skill); }
-	} else {
-		lead_t = clampf(dist_to_target * 0.015f, 0.0f, 0.12f);
-		out[0] += target_vel[0] * lead_t * skill;
-		out[2] += target_vel[2] * lead_t * skill;
-	}
-	if (proj_speed > 1.0f && proj_speed < 20.0f && bot->kind == CHAR_VIPER)
-		out[1] = target_pos[1] - 0.45f + AI_ROCK_AIM_HEIGHT;
-	err += panic;
-	out[0] += bot->ai_aim_offset[0] * err;
-	out[1] += bot->ai_aim_offset[1] * err * 0.35f;
-	out[2] += bot->ai_aim_offset[2] * err;
-	if (skill < 0.99f) {
-		float t = (float)a->sim_time * (0.9f + 0.3f * (float)bot->ai_level);
-		float phase = (float)bi * 2.1f;
-		out[0] += sinf(t * 1.1f + phase) * err * 0.35f;
-		out[2] += cosf(t * 1.3f + phase) * err * 0.35f;
-	}
+	int i;
+	match_begin_round(&a->match);
+	match_reset_round(a);
+	for (i = 0; i < HOP_HITSPARK_MAX; i++)
+		a->hit_sparks[i].active = false;
+	for (i = 0; i < 2; i++)
+		a->respawn_fx[i].active = false;
+	a->ko_zoom = 0.0f;
+	a->cam_shake_time = 0.0f;
+	a->cam_shake_strength = 0.0f;
+	glm_vec3_zero(a->cam_shake_offset);
 }
 
+static void update_explosions(struct app *a, float dt)
+{
+	int i;
+	for (i = 0; i < EXPLOSION_FX_SLOTS; i++) {
+		struct explosion_fx *e = &a->explosions[i];
+		if (!e->active) continue;
+		e->timer -= dt;
+		if (e->timer <= 0.0f) e->active = false;
+	}
+}
 static void bot_ai_update_one(struct app *a, struct actor *bot, int bi, float dt)
 {
 	struct actor *target = &a->krisp;
-	vec3 to, to2, dir, side, origin, target_center, aim;
-	float d2, d, skill, think_dt;
-	bool los;
-	float self_pct;
-	float target_pct;
-	float ideal_min, ideal_max;
-	float spd;
-	float inertia;
-	float max_turn;
-	float desired_yaw;
+	struct bot_cmd cmd;
+	struct input synth;
+	struct action_intent intent;
+	struct move_world mw;
+	struct actor *actors[MAX_ACTORS];
+	int acount = 0;
+	bool skip_move, can_act;
 
-	if (!bot->alive) return;
-	actor_tick_timers(bot, dt);
-	{
-		float bspd = sqrtf(bot->body.vel[0]*bot->body.vel[0] + bot->body.vel[2]*bot->body.vel[2]);
-		float ar = (bot->body.grounded && bspd > 0.3f) ? (PLAYER_ANIM_RUN_SPEED * (bspd / RUN_SPEED)) : PLAYER_ANIM_IDLE_SPEED;
-		if (ar < 0.05f) ar = 0.05f;
-		if (ar > PLAYER_ANIM_MAX_RATE) ar = PLAYER_ANIM_MAX_RATE;
-		bot->anim_time += dt * ar;
-	}
-
-	if (bot->stun_timer > 0.0f) {
-		bot->stun_timer -= dt;
-		if (bot->stun_timer < 0.0f) bot->stun_timer = 0.0f;
-		bot->body.vel[0] = 0.0f;
-		bot->body.vel[2] = 0.0f;
-		actor_simple_physics(bot, &a->level, dt);
-		if (actor_is_out(bot)) { bot->alive = false; }
+	if (!bot->alive) {
+		if (bot->grab_target || bot->combat.grab_startup > 0.0f || bot->combat.grab_recovery > 0.0f || bot->combat.grab_hold > 0.0f)
+			actor_cancel_grab(bot);
 		return;
 	}
 
-	skill = bot_ai_norm(bot);
-	think_dt = AI_THINK_DT_MAX - (AI_THINK_DT_MAX - AI_THINK_DT_MIN) * skill;
-	bot->ai_think_timer -= dt;
-	bot->ai_strafe_timer -= dt;
-	bot->ai_jump_cd -= dt; if (bot->ai_jump_cd < 0.0f) bot->ai_jump_cd = 0.0f;
-	bot->ai_dodge_cd -= dt; if (bot->ai_dodge_cd < 0.0f) bot->ai_dodge_cd = 0.0f;
-	bot->ai_commit_timer -= dt; if (bot->ai_commit_timer < 0.0f) bot->ai_commit_timer = 0.0f;
-	bot->ai_hesitate_timer -= dt; if (bot->ai_hesitate_timer < 0.0f) bot->ai_hesitate_timer = 0.0f;
-	bot->ai_next_aim_shift -= dt;
-	bot->ai_seen_timer += dt;
+	actor_tick_common(bot, dt);
 
-	/* flash recharge */
-	if (bot->has_flash && bot->flash_charges < bot->flash_max_charges) {
-		bot->flash_recharge_timer += dt;
-		while (bot->flash_recharge_timer >= bot->flash_recharge_time && bot->flash_charges < bot->flash_max_charges) {
-			bot->flash_recharge_timer -= bot->flash_recharge_time;
-			bot->flash_charges++;
-		}
-		if (bot->flash_charges >= bot->flash_max_charges) bot->flash_recharge_timer = 0.0f;
-	}
+	bot_brain_update(&bot->brain, bot, target, &a->level, dt, bot->ai_level, bi);
+	bot_brain_build_cmd(&bot->brain, bot, target, &a->level, dt, bot->ai_level, &cmd);
+	bot_cmd_to_input(&cmd, &synth);
+	bot_cmd_to_intent(&cmd, &intent);
 
-	/* personality (stable per round, derived from spawn/identity) */
-	if (bot->ai_personality == 0.0f) bot->ai_personality = sinf((float)(bi + 1) * 2.37f + bot->tint[0] * 3.1f);
-
-	/* aim drift target */
-	if (bot->ai_next_aim_shift <= 0.0f) {
-		float mag = 0.35f + (1.0f - skill) * 0.65f;
-		bot->ai_aim_offset_target[0] = sinf((float)a->sim_time * 1.3f + (float)bi * 1.7f) * mag;
-		bot->ai_aim_offset_target[1] = cosf((float)a->sim_time * 0.9f + (float)bi * 2.3f) * mag;
-		bot->ai_aim_offset_target[2] = cosf((float)a->sim_time * 1.1f + (float)bi * 1.1f) * mag;
-		bot->ai_next_aim_shift = 0.18f + (1.0f - skill) * 0.45f;
-	}
 	{
-		float ak = 1.0f - expf(-AI_AIM_DRIFT_SPEED * dt);
-		bot->ai_aim_offset[0] += (bot->ai_aim_offset_target[0] - bot->ai_aim_offset[0]) * ak;
-		bot->ai_aim_offset[1] += (bot->ai_aim_offset_target[1] - bot->ai_aim_offset[1]) * ak;
-		bot->ai_aim_offset[2] += (bot->ai_aim_offset_target[2] - bot->ai_aim_offset[2]) * ak;
+		skip_move = combat_pre_update(&bot->combat, &bot->body, &synth, cmd.look_yaw, dt);
+		if (!skip_move)
+			player_update(&bot->body, &a->level, &synth, cmd.jump_pressed, cmd.look_yaw, dt);
+		combat_post_update(&bot->combat, &bot->body, &a->level, dt);
 	}
+	can_act = (combat_can_act(&bot->combat) && !moves_is_busy(bot));
 
-	glm_vec3_sub(target->body.pos, bot->body.pos, to);
-	bot->ai_target_dy = to[1];
-	to2[0]=to[0]; to2[1]=0.0f; to2[2]=to[2];
-	d2 = glm_vec3_norm(to2);
-	d = d2;
-	bot->ai_target_dist = d;
-	if (d > 0.0001f) { dir[0]=to2[0]/d; dir[1]=0.0f; dir[2]=to2[2]/d; }
-	else { dir[0]=sinf(bot->ai_face_yaw); dir[1]=0.0f; dir[2]=cosf(bot->ai_face_yaw); }
+	build_world(a, bot, &mw, actors, &acount);
 
-	origin[0] = bot->body.pos[0]; origin[1] = bot->body.pos[1] + bot->body.height*0.6f; origin[2] = bot->body.pos[2];
-	target_center[0] = target->body.pos[0]; target_center[1] = target->body.pos[1] + target->body.height*0.55f; target_center[2] = target->body.pos[2];
-	los = target->alive && bot_has_los(a, origin, target_center);
-	bot->ai_has_los = los;
-	if (los) {
-		bot->ai_seen_timer = 0.0f;
-		bot->ai_confidence += AI_CONFIDENCE_GAIN * dt;
-		glm_vec3_copy(target->body.pos, bot->ai_last_seen_pos);
-		glm_vec3_copy(target->body.vel, bot->ai_last_seen_vel);
-	} else {
-		bot->ai_confidence -= AI_CONFIDENCE_DECAY * dt * (0.7f + (1.0f - skill) * 0.8f);
+	/* Grab / throw. */
+	if (bot->grab_target && bot->combat.grab_hold > 0.0f) {
+		if (cmd.throw_dir != GRAB_THROW_NONE) {
+			actor_throw(bot, cmd.throw_dir);
+			can_act = false;
+		}
+	} else if (cmd.grab_pressed && bot->body.grounded && (can_act || bot->combat.shielding)) {
+		vec3 gforward; moves_aim_dir(cmd.look_yaw, cmd.look_pitch, gforward); gforward[1] = 0.0f;
+		if (glm_vec3_norm2(gforward) < 1e-6f) { gforward[0] = -sinf(cmd.look_yaw); gforward[2] = -cosf(cmd.look_yaw); }
+		glm_vec3_normalize(gforward);
+		if (actor_try_grab(bot, target, gforward))
+			bot->brain.shield_timer = 0.0f;
+		can_act = false;
 	}
-	bot->ai_confidence = clampf(bot->ai_confidence, 0.0f, 1.0f);
+	actor_update_grab(bot, dt);
+	if (bot->grab_target || bot->combat.grab_startup > 0.0f || bot->combat.grab_recovery > 0.0f || bot->combat.grab_hold > 0.0f)
+		can_act = false;
 
-	/* use last seen when confidence remains */
-	if (!los && bot->ai_seen_timer < AI_SEEN_MEMORY && bot->ai_confidence > 0.15f) {
-		vec3 mem; glm_vec3_sub(bot->ai_last_seen_pos, bot->body.pos, mem); mem[1]=0; d = glm_vec3_norm(mem);
-		if (d > 0.0001f) { dir[0]=mem[0]/d; dir[1]=0; dir[2]=mem[2]/d; }
-		bot->ai_target_dist = d;
-	} else if (!los) {
-		/* lost target: slow search */
-		if (bot->ai_strafe_timer <= 0.0f) bot->ai_strafe_dir = -bot->ai_strafe_dir;
-	}
-
-	/* smooth facing (human turn rate) */
-	desired_yaw = atan2f(dir[0], dir[2]);
+	/* Moves (shared action intent). */
+	if (can_act)
+		moves_handle_intent(&mw, bot, &intent, can_act);
 	{
-		float dy = desired_yaw - bot->ai_face_yaw;
-		while (dy > 3.14159265f) dy -= 6.2831853f;
-		while (dy < -3.14159265f) dy += 6.2831853f;
-		max_turn = (2.5f + 4.5f * skill) * dt;
-		if (dy > max_turn) dy = max_turn;
-		if (dy < -max_turn) dy = -max_turn;
-		bot->ai_face_yaw += dy;
-		bot->facing = bot->ai_face_yaw;
-		dir[0] = sinf(bot->ai_face_yaw); dir[1]=0.0f; dir[2] = cosf(bot->ai_face_yaw);
+		vec3 steer = { 0,0,0 };
+		bot_cmd_to_intent(&cmd, &intent);
+		glm_vec3_copy(intent.move_dir, steer);
+		moves_advance(&mw, bot, steer, dt);
 	}
 
-	/* stuck detection */
+	/* Facing. */
 	{
-		vec3 moved; glm_vec3_sub(bot->body.pos, bot->ai_last_pos, moved); moved[1]=0.0f;
-		if (glm_vec3_norm(moved) < 0.01f && bot->ai_target_dist > 2.0f) bot->ai_stuck_timer += dt; else bot->ai_stuck_timer = 0.0f;
-		glm_vec3_copy(bot->body.pos, bot->ai_last_pos);
-	}
-
-	if (bot->ai_strafe_timer <= 0.0f) {
-		float rnd = sinf((float)a->sim_time * (1.1f + skill) + (float)bi * 2.4f);
-		bot->ai_strafe_dir = (rnd > (bot->ai_personality * 0.1f)) ? 1.0f : -1.0f;
-		bot->ai_strafe_timer = AI_STRAFE_SWITCH_MIN + (AI_STRAFE_SWITCH_MAX - AI_STRAFE_SWITCH_MIN) * (0.45f + 0.55f * (1.0f - skill)) * (0.6f + 0.4f * fabsf(sinf((float)bi + (float)a->sim_time * 0.7f)));
-	}
-
-	self_pct = bot->damage_pct;
-	target_pct = target ? target->damage_pct : 0.0f;
-	ideal_min = AI_CLOSE_RANGE; ideal_max = AI_MID_RANGE;
-	if (bot->kind == CHAR_ACE) { ideal_min = 3.2f; ideal_max = 8.5f; }
-	else if (bot->kind == CHAR_VIPER) { ideal_min = 5.5f; ideal_max = 11.5f; }
-	ideal_min += bot->ai_personality * 0.4f;
-	ideal_max += bot->ai_personality * 0.6f;
-
-	/* periodic decision (slower / human) */
-	if (bot->ai_think_timer <= 0.0f || bot->ai_commit_timer <= 0.0f) {
-		float noise = sinf((float)a->sim_time * 2.3f + (float)bi * 4.1f);
-		bot->ai_think_timer = think_dt * (0.85f + 0.3f * (1.0f - skill));
-		bot->ai_commit_timer = AI_COMMIT_TIME + (1.0f - skill) * 0.25f;
-		bot->ai_want_primary = 0.0f; bot->ai_want_secondary = 0.0f; bot->ai_want_special = 0.0f; bot->ai_want_utility = 0.0f; bot->ai_want_jump = 0.0f;
-
-		(void)target_pct;
-		if (self_pct > AI_RETREAT_PCT && target->alive && d < ideal_max) bot->ai_mode = AI_MODE_RETREAT;
-		else if (d > ideal_max) bot->ai_mode = AI_MODE_APPROACH;
-		else if (d < ideal_min) bot->ai_mode = AI_MODE_RETREAT;
-		else bot->ai_mode = AI_MODE_STRAFE;
-
-		/* occasional human mistake: wrong mode */
-		if (fabsf(noise) > (0.92f - AI_DECISION_NOISE * (1.0f - skill))) {
-			if (bot->ai_mode == AI_MODE_APPROACH) bot->ai_mode = AI_MODE_STRAFE;
-			else if (bot->ai_mode == AI_MODE_STRAFE) bot->ai_mode = AI_MODE_APPROACH;
-		}
-		/* hesitation */
-		if (bot->ai_hesitate_timer <= 0.0f && (1.0f - skill) * AI_HESITATION_MAX > 0.05f) {
-			float h = (sinf((float)a->sim_time * 3.7f + (float)bi * 5.3f) * 0.5f + 0.5f);
-			if (h < (1.0f - skill) * AI_HESITATION_MAX * 0.25f) bot->ai_hesitate_timer = 0.12f + (1.0f - skill) * 0.25f;
-		}
-
-		/* ability intent */
-		if (target->alive) {
-			if (bot->kind == CHAR_ACE) {
-				bot->ai_want_secondary = (los && d < LASER_RANGE && bot->laser_energy > bot->laser_energy_max * (AI_ACE_LASER_MIN_ENERGY + (1.0f-skill)*0.15f)) ? 1.0f : 0.0f;
-				bot->ai_want_special = (d < 9.0f && bot->pulse_cooldown <= 0.0f && bot->body.grounded && los && bot->ai_confidence > 0.35f) ? 1.0f : 0.0f;
-				bot->ai_want_primary = (d < DUMMY_PUNCH_RANGE + 0.3f) ? 1.0f : 0.0f;
-			} else if (bot->kind == CHAR_VIPER) {
-				bot->ai_want_primary = (d < DUMMY_PUNCH_RANGE) ? 1.0f : 0.0f;
-				bot->ai_want_secondary = (d < 16.0f && bot->rock_charges > (AI_ROCK_RESERVE - 1) && (los || bot->ai_confidence > 0.45f)) ? 1.0f : 0.0f;
-				bot->ai_want_special = (bot->special_cooldown <= 0.0f && (d < 3.0f || bot->body.pos[1] < target->body.pos[1] - 1.0f || (self_pct > AI_RETREAT_PCT && d < 4.0f))) ? 1.0f : 0.0f;
-				bot->ai_want_utility = (!bot->body.grounded && bot->float_cooldown <= 0.0f && bot->float_timer > 0.2f && bot->body.pos[1] > target->body.pos[1] + 0.5f) ? 1.0f : 0.0f;
-			}
-		}
-
-		/* dodge / jump intent */
-		if (bot->body.grounded && bot->ai_jump_cd <= 0.0f) {
-			if (bot->ai_target_dy > 1.2f && d < 8.0f) bot->ai_want_jump = 1.0f;
-			else if (bot_blocked_ahead(a, bot, dir, 0.8f)) bot->ai_want_jump = 1.0f;
-			else if (bot->ai_stuck_timer > 0.25f) bot->ai_want_jump = 1.0f;
-			/* sometimes miss jump */
-			if (bot->ai_want_jump > 0.5f && sinf((float)a->sim_time * 5.1f + (float)bi) > 0.98f - skill*0.02f) bot->ai_want_jump = 0.0f;
-		}
-	}
-
-	/* movement */
-	side[0] = -dir[2]; side[1] = 0.0f; side[2] = dir[0];
-	glm_vec3_zero(bot->ai_move_dir);
-	if (bot->ai_hesitate_timer <= 0.0f) {
-		if (bot->ai_mode == AI_MODE_APPROACH || bot->ai_mode == AI_MODE_RUSH) {
-			glm_vec3_copy(dir, bot->ai_move_dir);
-			if (bot->ai_mode == AI_MODE_APPROACH) { bot->ai_move_dir[0] += side[0] * 0.25f * bot->ai_strafe_dir; bot->ai_move_dir[2] += side[2] * 0.25f * bot->ai_strafe_dir; }
-		} else if (bot->ai_mode == AI_MODE_RETREAT) {
-			bot->ai_move_dir[0] = -dir[0] + side[0] * 0.45f * bot->ai_strafe_dir;
-			bot->ai_move_dir[2] = -dir[2] + side[2] * 0.45f * bot->ai_strafe_dir;
-		} else if (bot->ai_mode == AI_MODE_STRAFE || bot->ai_mode == AI_MODE_PRESSURE) {
-			bot->ai_move_dir[0] = side[0] * bot->ai_strafe_dir + dir[0] * ((d > ideal_max-0.5f) ? 0.35f : (d < ideal_min+0.3f ? -0.35f : 0.0f));
-			bot->ai_move_dir[2] = side[2] * bot->ai_strafe_dir + dir[2] * ((d > ideal_max-0.5f) ? 0.35f : (d < ideal_min+0.3f ? -0.35f : 0.0f));
-		}
-	}
-	if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) glm_vec3_normalize(bot->ai_move_dir);
-
-	/* if target near edge, position to push them out (stay center-side) */
-	{
-		float edge_t_x = RING_OUT_X - fabsf(target->body.pos[0]);
-		float edge_t_z = RING_OUT_Z - fabsf(target->body.pos[2]);
-		float edge_t = edge_t_x < edge_t_z ? edge_t_x : edge_t_z;
-		if (target->alive && edge_t < 7.5f && d < 10.0f) {
-			vec3 to_center = { -bot->body.pos[0], 0.0f, -bot->body.pos[2] };
-			float cd = sqrtf(to_center[0]*to_center[0]+to_center[2]*to_center[2]);
-			if (cd > 0.0001f) { to_center[0] /= cd; to_center[2] /= cd; }
-			bot->ai_move_dir[0] = dir[0] * 0.75f + to_center[0] * 0.35f;
-			bot->ai_move_dir[2] = dir[2] * 0.75f + to_center[2] * 0.35f;
-			if (d < 1.8f) { bot->ai_move_dir[0] = dir[0] * 0.15f + to_center[0] * 0.85f; bot->ai_move_dir[2] = dir[2] * 0.15f + to_center[2] * 0.85f; }
-			if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) glm_vec3_normalize(bot->ai_move_dir);
-		}
-	}
-
-	/* hazard avoidance */
-	{
-		vec3 to_center = { -bot->body.pos[0], 0.0f, -bot->body.pos[2] };
-		float cd = sqrtf(to_center[0]*to_center[0] + to_center[2]*to_center[2]);
-		if (cd > 0.0001f) { to_center[0] /= cd; to_center[2] /= cd; } else { to_center[0]=0.0f; to_center[2]=1.0f; }
-		/* center bias: prefer middle, avoid sides */
-		{
-			float edge_x = RING_OUT_X - fabsf(bot->body.pos[0]);
-			float edge_z = RING_OUT_Z - fabsf(bot->body.pos[2]);
-			float edge_d = edge_x < edge_z ? edge_x : edge_z;
-			if (edge_d < 9.0f) {
-				float pull = (9.0f - edge_d) / 9.0f;
-				bot->ai_move_dir[0] += to_center[0] * pull * 2.2f;
-				bot->ai_move_dir[2] += to_center[2] * pull * 2.2f;
-			} else if (cd > 2.5f) {
-				bot->ai_move_dir[0] += to_center[0] * 0.18f;
-				bot->ai_move_dir[2] += to_center[2] * 0.18f;
-			}
-			if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) glm_vec3_normalize(bot->ai_move_dir);
-		}
-		if (glm_vec3_norm2(bot->ai_move_dir) > 0.0001f) {
-			vec3 ahead = { bot->ai_move_dir[0], 0.0f, bot->ai_move_dir[2] };
-			if (!bot_ground_ahead(a, bot, ahead, 1.0f) && bot->body.grounded) {
-				if (bot->has_flash && bot->flash_charges > 0 && bot->ai_dodge_cd <= 0.0f) {
-					if (bot_ground_ahead(a, bot, to_center, FLASH_DISTANCE * 0.8f))
-						bot_do_flash(a, bot, to_center);
-				}
-				bot->ai_move_dir[0] = to_center[0];
-				bot->ai_move_dir[2] = to_center[2];
-				bot->ai_want_jump = 0.0f;
-			}
-		}
-	}
-
-	spd = 2.6f + (float)bot->ai_level * 0.75f;
-	if (bot->kind == CHAR_VIPER) spd *= 1.02f;
-	if (bot->slow_timer > 0.0f) spd *= LASER_SLOW_FACTOR;
-	if (bot->ai_mode == AI_MODE_RETREAT) spd *= 1.02f;
-	if (bot->ai_mode == AI_MODE_RUSH) spd *= 1.08f;
-	/* movement inertia (human smoothness) */
-	{
-		float target_vx = bot->ai_move_dir[0] * spd;
-		float target_vz = bot->ai_move_dir[2] * spd;
-		float control = 1.0f;
-		float hspd = sqrtf(bot->body.vel[0]*bot->body.vel[0] + bot->body.vel[2]*bot->body.vel[2]);
-		if (bot->hit_flash > 0.01f) control *= 0.08f;
-		else if (!bot->body.grounded) control *= 0.35f;
-		if (hspd > 14.0f) control *= 0.15f;
-		inertia = 1.0f - expf(-(AI_MOVE_INERTIA - (1.0f-skill)*2.5f) * dt * control);
-		bot->body.vel[0] += (target_vx - bot->body.vel[0]) * inertia;
-		bot->body.vel[2] += (target_vz - bot->body.vel[2]) * inertia;
-	}
-
-	/* jumping */
-	if (bot->ai_want_jump && bot->body.grounded && bot->ai_jump_cd <= 0.0f) {
-		vec3 jdir = { bot->ai_move_dir[0], 0.0f, bot->ai_move_dir[2] };
-		bool safe_jump = true;
-		if (glm_vec3_norm2(jdir) > 0.0001f) {
-			glm_vec3_normalize(jdir);
-			if (!bot_ground_ahead(a, bot, jdir, 1.4f)) safe_jump = false;
-		}
-		/* also don't jump when already too close to edge */
-		{
-			float ex = RING_OUT_X - fabsf(bot->body.pos[0]);
-			float ez = RING_OUT_Z - fabsf(bot->body.pos[2]);
-			float ed = ex < ez ? ex : ez;
-			if (ed < 5.5f) safe_jump = false;
-		}
-		if (safe_jump) {
-			bot->body.vel[1] = JUMP_SPEED * bot->body.vertical_mult * (0.95f + 0.03f * skill);
-			bot->body.grounded = false;
-			bot->ai_jump_cd = AI_JUMP_COOLDOWN + (1.0f-skill)*0.12f;
+		float spd2 = sqrtf(bot->body.vel[0]*bot->body.vel[0] + bot->body.vel[2]*bot->body.vel[2]);
+		if (moves_is_busy(bot)) {
+			/* keep move facing */
+		} else if (bot->body.ledge_hanging || bot->body.ledge_climbing) {
+			bot->facing = atan2f(-bot->body.ledge_normal[0], -bot->body.ledge_normal[2]);
+		} else if (spd2 > 0.2f) {
+			bot->facing = atan2f(bot->body.vel[0], bot->body.vel[2]);
 		} else {
-			bot->ai_want_jump = 0.0f;
+			bot->facing = cmd.look_yaw + 3.14159265f;
 		}
 	}
 
-	/* tactical flash */
-	if (bot->has_flash && bot->flash_charges > 0 && bot->ai_dodge_cd <= 0.0f && target->alive) {
-		vec3 fdir = { dir[0], 0.0f, dir[2] };
-		bool do_flash = false;
-		if (bot->ai_mode == AI_MODE_RETREAT && d < 2.8f && bot->ai_confidence > 0.2f) { fdir[0] = -dir[0]; fdir[2] = -dir[2]; do_flash = true; }
-		else if (bot->ai_mode == AI_MODE_RUSH && d > 5.0f && d < 9.0f && los && skill > 0.35f) { do_flash = (sinf((float)a->sim_time + (float)bi) > 0.2f); }
-		else if (bot->ai_stuck_timer > 0.45f) { fdir[0] = side[0] * bot->ai_strafe_dir; fdir[2] = side[2] * bot->ai_strafe_dir; do_flash = true; }
-		if (do_flash && glm_vec3_norm2(fdir) > 0.0001f) {
-			glm_vec3_normalize(fdir);
-			if (bot_ground_ahead(a, bot, fdir, FLASH_DISTANCE * 0.8f)) bot_do_flash(a, bot, fdir);
-		}
-	}
-
-	actor_simple_physics(bot, &a->level, dt);
-
-	/* Viper float (AI) */
-	if (bot->kind == CHAR_VIPER) {
-		if (bot->body.grounded) {
-			bot->float_active = false;
-			if (bot->float_cooldown <= 0.0f) bot->float_timer = VIPER_FLOAT_MAX_TIME;
-		} else if (bot->ai_want_utility > 0.5f && bot->float_cooldown <= 0.0f && bot->float_timer > 0.2f) {
-			bot->float_active = true;
-		} else if (bot->float_active && (bot->float_timer <= 0.0f || bot->body.vel[1] > -0.5f)) {
-			if (bot->float_active) { bot->float_active = false; bot->float_cooldown = VIPER_FLOAT_COOLDOWN; }
-		}
-		if (bot->float_active && !bot->body.grounded && bot->body.vel[1] < VIPER_FLOAT_FALL_SPEED) bot->body.vel[1] = VIPER_FLOAT_FALL_SPEED;
-	}
-
-	/* combat */
-	if (!target->alive) return;
-
-	/* aim point (from last seen/real pos depending on confidence) */
-	{
-		vec3 aim_pos = { target->body.pos[0], target->body.pos[1] + target->body.height * 0.55f, target->body.pos[2] };
-		vec3 aim_vel = { target->body.vel[0], target->body.vel[1], target->body.vel[2] };
-		if (!los && bot->ai_confidence > 0.15f) {
-			aim_pos[0] = bot->ai_last_seen_pos[0]; aim_pos[1] = bot->ai_last_seen_pos[1] + target->body.height * 0.45f; aim_pos[2] = bot->ai_last_seen_pos[2];
-			aim_vel[0] = bot->ai_last_seen_vel[0] * 0.5f; aim_vel[1] = 0; aim_vel[2] = bot->ai_last_seen_vel[2] * 0.5f;
-		}
-		bot_pick_aim_point(a, bot, bi, aim_pos, aim_vel, d, aim, bot->kind == CHAR_VIPER && bot->ai_want_secondary > 0.5f, VIPER_ROCK_SPEED);
-	}
-
-	/* occasional human miss: skip firing window */
-	{
-		float miss = (1.0f - skill) * AI_MISS_CHANCE_MAX;
-		if (miss > 0.0f && (sinf((float)a->sim_time * 7.3f + (float)bi * 3.7f) * 0.5f + 0.5f) < miss * 0.08f) {
-			bot->ai_want_primary = 0.0f;
-			bot->ai_want_secondary *= 0.5f;
-		}
-	}
-
-	/* primary */
-	{
-		vec3 atk_dir = { dir[0], 0.0f, dir[2] };
-		if (glm_vec3_norm2(atk_dir) < 0.0001f) { atk_dir[0]=0; atk_dir[2]=1; }
-		if (bot->kind == CHAR_VIPER) {
-			if (bot->ai_want_primary > 0.5f && d < DUMMY_PUNCH_RANGE && bot->punch_cooldown <= 0.0f) actor_try_punch(bot, target, atk_dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS*0.8f, 0.0f, 0.0f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN);
-		} else {
-			if (bot->ai_want_primary > 0.5f && d < DUMMY_PUNCH_RANGE && bot->has_punch) actor_try_punch(bot, target, atk_dir, DUMMY_PUNCH_RANGE, DUMMY_PUNCH_RADIUS, 0.0f, 0.0f, bot->punch_damage, DUMMY_PUNCH_ANIM_TIME, DUMMY_PUNCH_COOLDOWN);
-		}
-	}
-
-	/* secondary / laser */
-	if (bot->kind == CHAR_ACE && bot->has_laser) {
-		vec3 muzzle, ldir, ltarget; float ldist, wall;
-		robot_world_pos(bot, muzzle); muzzle[1] += LASER_MUZZLE_OFFSET_Y;
-		ltarget[0] = aim[0]; ltarget[1] = target->body.pos[1] + target->body.height * 0.5f; ltarget[2] = aim[2];
-		if (!los && bot->ai_confidence < 0.25f) { ltarget[0] = bot->ai_last_seen_pos[0]; ltarget[2] = bot->ai_last_seen_pos[2]; }
-		glm_vec3_sub(ltarget, muzzle, ldir); ldist = glm_vec3_norm(ldir);
-		if (ldist > 0.001f) {
-			glm_vec3_scale(ldir, 1.0f / ldist, ldir);
-			wall = level_ray_distance(&a->level, muzzle, ldir, ldist, 0.0f);
-			if (bot->ai_want_secondary > 0.5f && wall >= ldist - 0.05f && bot->laser_energy > 0.2f && d < LASER_RANGE) {
-				bot->laser_beam_active = true;
-				bot->laser_beam_timer = LASER_BEAM_TIME;
-				glm_vec3_copy(muzzle, bot->laser_beam_start);
-				glm_vec3_copy(ltarget, bot->laser_beam_end);
-				bot->laser_energy -= bot->laser_drain_rate * dt * (0.5f + 0.5f * skill);
-				if (bot->laser_energy < 0.0f) bot->laser_energy = 0.0f;
-				{
-					vec3 lkb = { ldir[0], 0.0f, ldir[2] };
-					actor_apply_smash_hit(target, lkb, bot->laser_dps * dt * (0.30f + 0.70f * skill), 0.0f, 0.0f, 0.0f, 0.0f);
-					target->hit_flash = 0.06f;
-				}
-			} else {
-				bot->laser_energy += bot->laser_regen_rate * dt;
-				if (bot->laser_energy > bot->laser_energy_max) bot->laser_energy = bot->laser_energy_max;
-			}
-		}
-	} else if (bot->kind == CHAR_ACE) {
-		bot->laser_energy += bot->laser_regen_rate * dt;
-		if (bot->laser_energy > bot->laser_energy_max) bot->laser_energy = bot->laser_energy_max;
-	}
-
-	/* specials / ranged */
-	if (bot->kind == CHAR_ACE) {
-		if (bot->pulse_cooldown <= 0.0f && bot->ai_want_special > 0.5f && d < 10.0f) {
-			bool still = bot->body.grounded && fabsf(bot->body.vel[0]) <= PULSE_CAST_STILL_SPEED && fabsf(bot->body.vel[2]) <= PULSE_CAST_STILL_SPEED;
-			if (!bot->pulse_charging && still && los && bot->ai_confidence > 0.35f) { bot->pulse_charging = true; bot->pulse_charge = 0.0f; }
-			if (bot->pulse_charging) {
-				bot->body.vel[0]=0; bot->body.vel[2]=0;
-				if (!still || (!los && bot->ai_confidence < 0.2f)) { bot->pulse_charging=false; bot->pulse_charge=0; }
-				else { bot->pulse_charge += dt; if (bot->pulse_charge >= PULSE_CAST_TIME) { vec3 pdir; glm_vec3_sub(aim, origin, pdir); if (glm_vec3_norm2(pdir)>0.0001f) glm_vec3_normalize(pdir); else glm_vec3_copy(dir,pdir); spawn_projectile(a, bot, 1, PROJ_PULSE, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, pdir, PULSE_SPEED, PULSE_LIFE, bot->pulse_radius, bot->pulse_damage, PULSE_STUN_TIME, 0.0f, PULSE_KNOCKBACK, false); bot->pulse_cooldown = bot->pulse_cooldown_max; bot->pulse_charge=0; bot->pulse_charging=false; } }
-			}
-		} else if (bot->pulse_charging && (bot->pulse_cooldown > 0.0f || d > 11.0f)) { bot->pulse_charging=false; bot->pulse_charge=0; }
-		/* Ace shockwave: close AOE knockback to push targets off */
-		if (bot->shockwave_cd <= 0.0f && d < ACE_SHOCKWAVE_RADIUS + target->body.radius + 0.3f) {
-			float edge = RING_OUT_X - fabsf(target->body.pos[0]);
-			float edgez = RING_OUT_Z - fabsf(target->body.pos[2]);
-			float ed = edge < edgez ? edge : edgez;
-			if (ed < 7.0f || target->damage_pct > 60.0f || d < 1.9f || bot->ai_want_primary > 0.5f) {
-				bot->shockwave_cd = ACE_SHOCKWAVE_COOLDOWN;
-				bot->shockwave_active = (float)ACE_SHOCKWAVE_ACTIVE_FRAMES * (float)FIXED_DT;
-				do_ace_shockwave(a, bot);
-			}
-		}
-	} else if (bot->kind == CHAR_VIPER) {
-		if (bot->rock_charges > 0 && bot->ai_want_secondary > 0.5f && d < 16.0f && (los || bot->ai_confidence > 0.55f)) {
-			vec3 rdir; glm_vec3_sub(aim, origin, rdir);
-			if (glm_vec3_norm2(rdir) > 0.0001f) glm_vec3_normalize(rdir); else glm_vec3_copy(dir,rdir);
-			/* sometimes bad timing / hold fire */
-			if (!(skill < 0.5f && sinf((float)a->sim_time * 4.0f + (float)bi) > 0.7f)) {
-				bot->rock_charges--;
-				spawn_projectile(a, bot, 1, PROJ_ROCK, (vec3){bot->body.pos[0], bot->body.pos[1]+bot->body.height*0.7f, bot->body.pos[2]}, rdir, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false);
-			}
-		}
-		if (bot->special_cooldown <= 0.0f && bot->ai_want_special > 0.5f) {
-			bot->special_cooldown = VIPER_ROCKET_JUMP_COOLDOWN;
-			bot->body.vel[1] = VIPER_ROCKET_JUMP_VEL;
-			bot->body.grounded = false;
-		}
-	}
-
-	/* ring out */
-	if (actor_is_out(bot)) {
-		bot->alive = false;
-	}
+	if (actor_is_out(bot)) bot->alive = false;
 }
+static void app_actor_sfx(struct app *a, const struct actor *ac, int idx, vec3 hit_tint)
+{
+	if (!a || !ac || idx < 0 || idx >= MAX_ACTORS)
+		return;
+	if (ac->hit_flash > a->prev_hit_flash[idx] + 0.01f) {
+		vec3 pos = { ac->body.pos[0], ac->body.pos[1] + ac->body.height * 0.6f, ac->body.pos[2] };
+		audio_play(&a->audio, SFX_HIT);
+		spawn_hit_sparks(a, pos, hit_tint, HOP_HITSPARK_HIT_COUNT, 1.0f);
+		app_add_shake(a, HOP_SHAKE_HIT_BASE + ac->damage_pct * HOP_SHAKE_HIT_PER_DAMAGE);
+	}
+	if (a->prev_alive[idx] && !ac->alive) {
+		vec3 pos = { ac->body.pos[0], ac->body.pos[1] + ac->body.height * 0.5f, ac->body.pos[2] };
+		vec3 tint = { 1.0f, 0.4f, 0.25f };
+		audio_play(&a->audio, SFX_KO);
+		spawn_hit_sparks(a, pos, tint, HOP_HITSPARK_KO_COUNT, 1.4f);
+		app_add_shake(a, HOP_SHAKE_KO);
+		a->ko_zoom = HOP_KO_ZOOM_AMOUNT;
+	}
+	if (!a->prev_shielding[idx] && ac->combat.shielding)
+		audio_play_cooldown(&a->audio, SFX_SHIELD, 0.08f);
+	if (ac->combat.shield_flash > a->prev_shield_flash[idx] + 0.01f)
+		audio_play_cooldown(&a->audio, SFX_SHIELD, 0.05f);
+	if (a->prev_dodge_timer[idx] <= 0.0f && ac->combat.dodge_timer > 0.0f)
+		audio_play_cooldown(&a->audio, SFX_DODGE, 0.08f);
+	if (a->prev_grab_hold[idx] <= 0.0f && ac->combat.grab_hold > 0.0f)
+		audio_play_cooldown(&a->audio, SFX_GRAB, 0.08f);
+	if (ac->combat.grab_throw_anim > a->prev_grab_throw_anim[idx] + 0.01f)
+		audio_play_cooldown(&a->audio, SFX_THROW, 0.08f);
+	if (a->prev_respawn_invuln[idx] <= 0.0f && ac->combat.respawn_invuln > 0.0f)
+		audio_play_cooldown(&a->audio, SFX_RESPAWN, 0.1f);
 
+	a->prev_hit_flash[idx] = ac->hit_flash;
+	a->prev_alive[idx] = ac->alive;
+	a->prev_shielding[idx] = ac->combat.shielding;
+	a->prev_dodge_timer[idx] = ac->combat.dodge_timer;
+	a->prev_shield_flash[idx] = ac->combat.shield_flash;
+	a->prev_grab_hold[idx] = ac->combat.grab_hold;
+	a->prev_grab_throw_anim[idx] = ac->combat.grab_throw_anim;
+	a->prev_respawn_invuln[idx] = ac->combat.respawn_invuln;
+}
 static void app_update(struct app *a, float dt, bool jump)
 {
 	float speed;
-	float target_fov;
-	float fov_k;
+	bool can_act = false;
+	struct move_world mw;
+	struct actor *actors[MAX_ACTORS];
+	int acount = 0;
 
-	if (a->match.screen == SCREEN_MENU) {
-		/* menu handled in app_tick/app_run */
-		camera_follow(a, dt);
-		return;
+	if (a->match.screen == SCREEN_MENU) { camera_follow(a, dt); return; }
+	if (a->match.screen == SCREEN_ROUND_OVER || a->match.screen == SCREEN_MATCH_OVER) { camera_follow(a, dt); return; }
+
+	/* Player */
+	{
+		bool skip_move;
+		skip_move = combat_pre_update(&a->krisp.combat, &a->krisp.body, &a->input, a->camera.yaw, dt);
+		if (!skip_move)
+			player_update(&a->krisp.body, &a->level, &a->input, jump, a->camera.yaw, dt);
+		combat_post_update(&a->krisp.combat, &a->krisp.body, &a->level, dt);
 	}
 
-	if (a->match.screen == SCREEN_ROUND_OVER || a->match.screen == SCREEN_MATCH_OVER) {
-		camera_follow(a, dt);
-		return;
-	}
+	can_act = (combat_can_act(&a->krisp.combat) && !moves_is_busy(&a->krisp));
+	build_world(a, &a->krisp, &mw, actors, &acount);
 
-	/* Round running */
-	a->krisp.body.speed_mult = (a->krisp.slow_timer > 0.0f) ? LASER_SLOW_FACTOR : 1.0f;
-	if (a->krisp.stun_timer > 0.0f) {
-		a->krisp.stun_timer -= dt;
-		if (a->krisp.stun_timer < 0.0f) a->krisp.stun_timer = 0.0f;
-		{
-			struct input empty; memset(&empty, 0, sizeof(empty));
-			player_update(&a->krisp.body, &a->level, &empty, false, a->camera.yaw, dt);
-		}
-	} else {
-		player_update(&a->krisp.body, &a->level, &a->input, jump, a->camera.yaw, dt);
-	}
-
-	/* Flash (Krisp ability) */
-	if (a->krisp.stun_timer <= 0.0f) actor_update_flash(a, &a->krisp, dt);
-
-	/* Viper float (toggle Q in air) */
-	if (a->krisp.kind == CHAR_VIPER && a->krisp.stun_timer <= 0.0f) {
-		bool q = input_pressed(&a->input, KEY_Q);
-		if (a->krisp.body.grounded) {
-			a->krisp.float_active = false;
-			if (a->krisp.float_cooldown <= 0.0f) a->krisp.float_timer = VIPER_FLOAT_MAX_TIME;
-		} else if (q) {
-			if (a->krisp.float_active) {
-				a->krisp.float_active = false;
-				a->krisp.float_cooldown = VIPER_FLOAT_COOLDOWN;
-			} else if (a->krisp.float_cooldown <= 0.0f && a->krisp.float_timer > 0.0f) {
-				a->krisp.float_active = true;
+	/* Grab / throw (C + LMB). */
+	{
+		struct actor *self = &a->krisp;
+		vec3 gforward; moves_aim_dir(a->camera.yaw, a->camera.pitch, gforward); gforward[1] = 0.0f;
+		bool grab_attempted = false;
+		if (glm_vec3_norm2(gforward) < 1e-6f) { gforward[0] = -sinf(a->camera.yaw); gforward[2] = -cosf(a->camera.yaw); }
+		glm_vec3_normalize(gforward);
+		if (a->input.captured && self->alive && self->body.grounded) {
+			if (self->grab_target && self->combat.grab_hold > 0.0f) {
+				enum grab_throw_dir td = GRAB_THROW_NONE;
+				if (input_pressed(&a->input, KEY_W)) td = GRAB_THROW_UP;
+				else if (input_pressed(&a->input, KEY_S)) td = GRAB_THROW_DOWN;
+				else if (input_pressed(&a->input, KEY_A)) td = GRAB_THROW_BACK;
+				else if (input_pressed(&a->input, KEY_D)) td = GRAB_THROW_FORWARD;
+				else if (input_mouse_pressed(&a->input, MOUSE_LEFT)) td = GRAB_THROW_FORWARD;
+				if (td != GRAB_THROW_NONE) { actor_throw(self, td); grab_attempted = true; }
+			} else if (!self->grab_target && self->combat.grab_startup <= 0.0f &&
+				   self->combat.grab_recovery <= 0.0f && self->combat.grab_hold <= 0.0f &&
+				   input_down(&a->input, KEY_F) && input_mouse_pressed(&a->input, MOUSE_LEFT)) {
+				if (can_act || self->combat.shielding) {
+					struct actor *gt = find_player_grab_target(a, self, gforward);
+					actor_try_grab(self, gt, gforward);
+					grab_attempted = true;
+				}
 			}
 		}
-		if (a->krisp.float_active && !a->krisp.body.grounded) {
-			if (a->krisp.body.vel[1] < VIPER_FLOAT_FALL_SPEED) a->krisp.body.vel[1] = VIPER_FLOAT_FALL_SPEED;
-		}
-	}
-	/* Ace shockwave (Q): 2-frame knockback AOE */
-	if (a->krisp.kind == CHAR_ACE && a->krisp.stun_timer <= 0.0f && a->krisp.alive) {
-		if (input_pressed(&a->input, KEY_Q) && a->krisp.shockwave_cd <= 0.0f) {
-			a->krisp.shockwave_cd = ACE_SHOCKWAVE_COOLDOWN;
-			a->krisp.shockwave_active = (float)ACE_SHOCKWAVE_ACTIVE_FRAMES * (float)FIXED_DT;
-			do_ace_shockwave(a, &a->krisp);
-		}
+		actor_update_grab(self, dt);
+		if (grab_attempted || self->grab_target || self->combat.grab_startup > 0.0f || self->combat.grab_recovery > 0.0f || self->combat.grab_hold > 0.0f)
+			can_act = false;
 	}
 
-	if (a->flash_fx_timer > 0.0f) {
-		a->flash_fx_timer -= dt;
-		if (a->flash_fx_timer < 0.0f)
-			a->flash_fx_timer = 0.0f;
+	/* Action intents (LMB/RMB/E/Q). */
+	if (a->input.captured && a->krisp.alive && can_act) {
+		struct action_intent intent;
+		vec3 aim; moves_aim_dir(a->camera.yaw, a->camera.pitch, aim);
+		moves_intent_from_input(&a->input, a->camera.yaw, aim, &intent);
+		/* F+LMB is grab, not normal attack. */
+		if (input_down(&a->input, KEY_F)) intent.normal_pressed = false;
+		moves_handle_intent(&mw, &a->krisp, &intent, can_act);
+	}
+	{
+		vec3 steer = {0,0,0};
+		moves_move_dir_from_input(&a->input, a->camera.yaw, steer);
+		moves_advance(&mw, &a->krisp, steer, dt);
 	}
 
 	/* Ring out */
-	if (actor_is_out(&a->krisp)) {
-		a->krisp.alive = false;
-	}
+	if (actor_is_out(&a->krisp)) a->krisp.alive = false;
 
-	/* Camera/player lean */
+	/* Camera / facing / anim */
 	a->cam_lean += (((a->krisp.body.pos[1] - a->cam_target[1]) * 0.5f) - a->cam_lean) * (1.0f - expf(-8.0f * dt));
 	camera_follow(a, dt);
 	camera_update(&a->camera);
-	{
-		target_fov = glm_rad(CAMERA_FOV);
-		if (a->flash_fx_timer > 0.0f)
-			target_fov += glm_rad(FLASH_FOV_PULSE) * (a->flash_fx_timer / FLASH_FX_DURATION);
-		fov_k = 1.0f - expf(-FOV_LERP_SPEED * dt);
-		a->camera.fov += (target_fov - a->camera.fov) * fov_k;
-	}
+	update_hit_fx(a, dt);
+	glm_vec3_add(a->camera.pos, a->cam_shake_offset, a->camera.pos);
+	camera_update(&a->camera);
 
 	speed = sqrtf(a->krisp.body.vel[0] * a->krisp.body.vel[0] + a->krisp.body.vel[2] * a->krisp.body.vel[2]);
-	if (a->krisp.body.ledge_hanging || a->krisp.body.ledge_climbing) {
+	if (moves_is_busy(&a->krisp)) {
+		/* facing locked by move */
+	} else if (a->krisp.body.ledge_hanging || a->krisp.body.ledge_climbing) {
 		a->krisp.facing = atan2f(-a->krisp.body.ledge_normal[0], -a->krisp.body.ledge_normal[2]);
 	} else if (speed > 0.2f) {
 		a->krisp.facing = atan2f(a->krisp.body.vel[0], a->krisp.body.vel[2]);
 	}
-	/* Anim playback */
 	{
 		float anim_rate;
-		if (a->krisp.body.grounded && speed > 0.3f)
-			anim_rate = PLAYER_ANIM_RUN_SPEED * (speed / RUN_SPEED);
-		else
-			anim_rate = PLAYER_ANIM_IDLE_SPEED;
+		if (a->krisp.body.grounded && speed > 0.3f) anim_rate = PLAYER_ANIM_RUN_SPEED * (speed / RUN_SPEED);
+		else anim_rate = PLAYER_ANIM_IDLE_SPEED;
 		if (anim_rate < 0.05f) anim_rate = 0.05f;
 		if (anim_rate > PLAYER_ANIM_MAX_RATE) anim_rate = PLAYER_ANIM_MAX_RATE;
 		a->krisp.anim_time += dt * anim_rate;
 	}
 
-	/* Player actions (per character) */
-	actor_tick_timers(&a->krisp, dt);
-	/* apply speed boost */
-	if (a->krisp.speed_boost_timer > 0.0f) a->krisp.body.speed_mult = actor_profile(a->krisp.kind)->speed_mult * 1.35f;
-	else a->krisp.body.speed_mult = actor_profile(a->krisp.kind)->speed_mult;
+	actor_tick_common(&a->krisp, dt);
 
-	if (a->input.captured && a->krisp.alive && a->krisp.stun_timer <= 0.0f) {
-		vec3 forward = { -sinf(a->camera.yaw), 0.0f, -cosf(a->camera.yaw) };
-		vec3 origin = { a->krisp.body.pos[0], a->krisp.body.pos[1] + a->krisp.body.height*0.6f, a->krisp.body.pos[2] };
-		int bi;
-		glm_vec3_normalize(forward);
+	/* Projectiles / explosions */
+	{
+		struct actor *all[MAX_ACTORS];
+		int n = 0;
+		all[n++] = &a->krisp;
+		for (int i = 0; i < a->bot_count; i++) all[n++] = &a->bots[i];
+		projectiles_update(&a->projectiles, &a->level, all, n, dt, on_explosion_cb, a);
+	}
+	update_explosions(a, dt);
 
-		/* LMB */
-		if (input_mouse_pressed(&a->input, MOUSE_LEFT)) {
-			if (a->krisp.kind == CHAR_ACE) {
-				for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS, 0.0f, 0.0f, a->krisp.punch_damage, PUNCH_ANIM_TIME, PUNCH_COOLDOWN); }
-			} else if (a->krisp.kind == CHAR_VIPER) {
-				if (a->krisp.punch_cooldown <= 0.0f) {
-					for (bi = 0; bi < a->bot_count; bi++) { struct actor *bot=&a->bots[bi]; if (!bot->alive) continue; actor_try_punch(&a->krisp, bot, forward, PUNCH_RANGE, PUNCH_RADIUS*0.8f, 0.0f, 0.0f, VIPER_JAB_DAMAGE, PUNCH_ANIM_TIME*0.6f, VIPER_JAB_COOLDOWN); }
-				}
-			}
+	/* SFX / hit FX triggers */
+	{
+		int proj_count = 0;
+		int i;
+		for (i = 0; i < MAX_PROJECTILES; i++) if (a->projectiles.items[i].active) proj_count++;
+		if (proj_count > a->prev_proj_count) audio_play(&a->audio, SFX_SHOOT);
+		a->prev_proj_count = proj_count;
+
+		if (a->prev_grounded && !a->krisp.body.grounded && a->krisp.body.vel[1] > 1.0f) audio_play(&a->audio, SFX_JUMP);
+		if (!a->prev_grounded && a->krisp.body.grounded) audio_play(&a->audio, SFX_LAND);
+		a->prev_grounded = a->krisp.body.grounded;
+
+		{
+			vec3 t0 = { 1.0f, 0.65f, 0.35f };
+			app_actor_sfx(a, &a->krisp, 0, t0);
 		}
-
-		/* RMB */
-		if (a->krisp.kind == CHAR_ACE) {
-			struct actor *laser_target = NULL; float best_t = 1e9f;
-			for (bi = 0; bi < a->bot_count; bi++) { struct actor *b=&a->bots[bi]; float t=0; if(!b->alive) continue; if (ray_hit_actor(b, a->camera.pos, a->camera.forward, LASER_RANGE+12.0f, &t)) { if (t<best_t){best_t=t; laser_target=b;} } }
-			actor_update_laser(a, &a->krisp, laser_target, dt, input_mouse_down(&a->input, MOUSE_RIGHT));
-		} else if (a->krisp.kind == CHAR_VIPER) {
-			if (input_mouse_pressed(&a->input, MOUSE_RIGHT) && a->krisp.rock_charges > 0) {
-				a->krisp.rock_charges--;
-				spawn_projectile(a, &a->krisp, 0, PROJ_ROCK, a->camera.pos, a->camera.forward, VIPER_ROCK_SPEED, 2.5f, VIPER_ROCK_RADIUS, VIPER_ROCK_DAMAGE, 0.0f, 0.0f, VIPER_ROCK_KB, false);
-			}
-		}
-
-		/* E special */
-		if (input_pressed(&a->input, KEY_E) && a->krisp.special_cooldown <= 0.0f && a->krisp.pulse_cooldown <= 0.0f) {
-			if (a->krisp.kind == CHAR_ACE) {
-				/* start cast (must be grounded and still) */
-				float spd0 = sqrtf(a->krisp.body.vel[0]*a->krisp.body.vel[0] + a->krisp.body.vel[2]*a->krisp.body.vel[2]);
-				if (a->krisp.body.grounded && spd0 <= PULSE_CAST_STILL_SPEED) {
-					a->krisp.pulse_charging = true;
-					a->krisp.pulse_charge = 0.0f;
-					a->krisp.body.vel[0] = 0.0f;
-					a->krisp.body.vel[2] = 0.0f;
-				}
-			} else if (a->krisp.kind == CHAR_VIPER) {
-				a->krisp.special_cooldown = VIPER_ROCKET_JUMP_COOLDOWN;
-				a->krisp.body.vel[1] = VIPER_ROCKET_JUMP_VEL;
-				a->krisp.body.grounded = false;
-			}
+		for (i = 0; i < a->bot_count; i++) {
+			vec3 t1 = { 1.0f, 0.85f, 0.35f };
+			app_actor_sfx(a, &a->bots[i], 1 + i, t1);
 		}
 	}
 
-	/* Ace pulse cast / shared cooldowns */
-	if (a->krisp.pulse_cooldown > 0.0f) { a->krisp.pulse_cooldown -= dt; if (a->krisp.pulse_cooldown < 0.0f) a->krisp.pulse_cooldown = 0.0f; }
-	if (a->krisp.kind == CHAR_ACE && a->krisp.pulse_charging) {
-		float spd = sqrtf(a->krisp.body.vel[0]*a->krisp.body.vel[0] + a->krisp.body.vel[2]*a->krisp.body.vel[2]);
-		bool still = a->krisp.body.grounded && spd <= PULSE_CAST_STILL_SPEED;
-		if (!a->krisp.alive || !still) { a->krisp.pulse_charging = false; a->krisp.pulse_charge = 0.0f; }
-		else { a->krisp.pulse_charge += dt; if (a->krisp.pulse_charge >= PULSE_CAST_TIME) spawn_pulse(a, &a->krisp, 0); }
-	} else if (a->krisp.kind != CHAR_ACE) { a->krisp.pulse_charging = false; a->krisp.pulse_charge = 0.0f; }
-
-	update_pulses(a, dt);
-
-	/* Bot updates (smarter AI) */
+	/* Bots */
 	{
 		int bi;
-		int alive_bots = 0;
-		for (bi = 0; bi < a->bot_count; bi++) {
+		for (bi = 0; bi < a->bot_count; bi++)
 			bot_ai_update_one(a, &a->bots[bi], bi, dt);
-			if (a->bots[bi].alive) alive_bots++;
-		}
+		app_handle_kos(a);
+	}
+}
 
-		/* Round end conditions */
-		if (alive_bots == 0 && a->match.screen == SCREEN_PLAYING) {
-			app_finish_round(a, true);
-		} else if (!a->krisp.alive && a->match.screen == SCREEN_PLAYING) {
-			a->krisp.alive = false;
-			app_finish_round(a, false);
+/* ------------------------------------------------------------------ */
+/* LAN 1v1 shared simulation and session glue                         */
+/* ------------------------------------------------------------------ */
+
+static void lan_build_world(struct app *a, struct actor *self,
+			    struct actor *other, struct move_world *w)
+{
+	memset(w, 0, sizeof(*w));
+	w->level = &a->level;
+	w->actor_count = 0;
+	w->actors[w->actor_count++] = self;
+	if (other && other != self)
+		w->actors[w->actor_count++] = other;
+	w->projectiles = &a->projectiles;
+	w->on_explosion = on_explosion_cb;
+	w->fx_ud = a;
+}
+
+static struct actor *lan_find_grab_target(struct actor *attacker,
+					  struct actor *other, vec3 forward)
+{
+	vec3 hit_pos, tc, d;
+	float r, d2;
+
+	if (!attacker || !other || other == attacker)
+		return NULL;
+	if (!other->alive || other->combat.grabbed || other->combat.grab_immunity > 0.0f)
+		return NULL;
+	if (combat_is_intangible(&other->combat))
+		return NULL;
+	hit_pos[0] = attacker->body.pos[0] + forward[0] * GRAB_RANGE;
+	hit_pos[1] = attacker->body.pos[1] + attacker->body.height * 0.6f;
+	hit_pos[2] = attacker->body.pos[2] + forward[2] * GRAB_RANGE;
+	tc[0] = other->body.pos[0];
+	tc[1] = other->body.pos[1] + other->body.height * 0.6f;
+	tc[2] = other->body.pos[2];
+	glm_vec3_sub(tc, hit_pos, d);
+	d2 = glm_vec3_dot(d, d);
+	r = GRAB_RADIUS + other->body.radius + 0.35f;
+	if (d2 <= r * r)
+		return other;
+	return NULL;
+}
+
+/* Advance one fighter through the shared player/combat/move pipeline using a
+ * canonical input state. `jump` is the one-frame jump edge. */
+static void lan_step_fighter(struct app *a, struct actor *self, struct actor *other,
+			     const struct input *in, float cam_yaw, float cam_pitch,
+			     bool jump, float dt)
+{
+	struct move_world mw;
+	vec3 aim, steer;
+	bool can_act = false;
+	bool grab_attempted = false;
+
+	if (!self)
+		return;
+	actor_tick_common(self, dt);
+	if (!self->alive) {
+		if (self->grab_target || self->combat.grab_startup > 0.0f ||
+		    self->combat.grab_recovery > 0.0f || self->combat.grab_hold > 0.0f)
+			actor_cancel_grab(self);
+		return;
+	}
+
+	{
+		bool skip_move = combat_pre_update(&self->combat, &self->body, in,
+						   cam_yaw, dt);
+		if (!skip_move)
+			player_update(&self->body, &a->level, in, jump, cam_yaw, dt);
+		combat_post_update(&self->combat, &self->body, &a->level, dt);
+	}
+	can_act = combat_can_act(&self->combat) && !moves_is_busy(self);
+	lan_build_world(a, self, other, &mw);
+	moves_aim_dir(cam_yaw, cam_pitch, aim);
+
+	/* Grab / throw. */
+	{
+		vec3 gforward;
+
+		moves_aim_dir(cam_yaw, 0.0f, gforward);
+		if (glm_vec3_norm2(gforward) < 1e-6f) {
+			gforward[0] = -sinf(cam_yaw);
+			gforward[1] = 0.0f;
+			gforward[2] = -cosf(cam_yaw);
+		}
+		if (glm_vec3_norm2(gforward) > 1e-6f)
+			glm_vec3_normalize(gforward);
+		if (in->captured && self->alive && self->body.grounded) {
+			if (self->grab_target && self->combat.grab_hold > 0.0f) {
+				enum grab_throw_dir td = GRAB_THROW_NONE;
+
+				if (input_pressed(in, KEY_W)) td = GRAB_THROW_UP;
+				else if (input_pressed(in, KEY_S)) td = GRAB_THROW_DOWN;
+				else if (input_pressed(in, KEY_A)) td = GRAB_THROW_BACK;
+				else if (input_pressed(in, KEY_D)) td = GRAB_THROW_FORWARD;
+				else if (input_mouse_pressed(in, MOUSE_LEFT)) td = GRAB_THROW_FORWARD;
+				if (td != GRAB_THROW_NONE) {
+					actor_throw(self, td);
+					grab_attempted = true;
+				}
+			} else if (!self->grab_target &&
+				   self->combat.grab_startup <= 0.0f &&
+				   self->combat.grab_recovery <= 0.0f &&
+				   self->combat.grab_hold <= 0.0f &&
+				   input_down(in, KEY_F) &&
+				   input_mouse_pressed(in, MOUSE_LEFT)) {
+				if (can_act || self->combat.shielding) {
+					struct actor *gt = lan_find_grab_target(self, other, gforward);
+
+					actor_try_grab(self, gt, gforward);
+					grab_attempted = true;
+				}
+			}
+		}
+	}
+	actor_update_grab(self, dt);
+	if (grab_attempted || self->grab_target ||
+	    self->combat.grab_startup > 0.0f ||
+	    self->combat.grab_recovery > 0.0f ||
+	    self->combat.grab_hold > 0.0f)
+		can_act = false;
+
+	if (in->captured && self->alive && can_act) {
+		struct action_intent intent;
+
+		moves_intent_from_input(in, cam_yaw, aim, &intent);
+		if (input_down(in, KEY_F))
+			intent.normal_pressed = false;
+		moves_handle_intent(&mw, self, &intent, can_act);
+	}
+	moves_move_dir_from_input(in, cam_yaw, steer);
+	moves_advance(&mw, self, steer, dt);
+
+	/* Facing + model animation phase. */
+	{
+		float speed = sqrtf(self->body.vel[0] * self->body.vel[0] +
+				    self->body.vel[2] * self->body.vel[2]);
+
+		if (moves_is_busy(self)) {
+			/* facing locked by move */
+		} else if (self->body.ledge_hanging || self->body.ledge_climbing) {
+			self->facing = atan2f(-self->body.ledge_normal[0],
+					      -self->body.ledge_normal[2]);
+		} else if (speed > 0.2f) {
+			self->facing = atan2f(self->body.vel[0], self->body.vel[2]);
+		}
+		{
+			float anim_rate;
+
+			if (self->body.grounded && speed > 0.3f)
+				anim_rate = PLAYER_ANIM_RUN_SPEED * (speed / RUN_SPEED);
+			else
+				anim_rate = PLAYER_ANIM_IDLE_SPEED;
+			if (anim_rate < 0.05f)
+				anim_rate = 0.05f;
+			if (anim_rate > PLAYER_ANIM_MAX_RATE)
+				anim_rate = PLAYER_ANIM_MAX_RATE;
+			self->anim_time += dt * anim_rate;
+		}
+	}
+	if (actor_is_out(self))
+		self->alive = false;
+}
+
+
+static void lan_sfx_update(struct app *a)
+{
+	int proj_count = 0;
+
+	for (int i = 0; i < MAX_PROJECTILES; i++)
+		if (a->projectiles.items[i].active)
+			proj_count++;
+	if (proj_count > a->prev_proj_count)
+		audio_play(&a->audio, SFX_SHOOT);
+	a->prev_proj_count = proj_count;
+
+	if (a->prev_grounded && !a->krisp.body.grounded && a->krisp.body.vel[1] > 1.0f)
+		audio_play(&a->audio, SFX_JUMP);
+	if (!a->prev_grounded && a->krisp.body.grounded)
+		audio_play(&a->audio, SFX_LAND);
+	a->prev_grounded = a->krisp.body.grounded;
+
+	{
+		vec3 t0 = { 1.0f, 0.65f, 0.35f };
+		app_actor_sfx(a, &a->krisp, 0, t0);
+	}
+	if (a->bot_count > 0) {
+		vec3 t1 = { 1.0f, 0.85f, 0.35f };
+		app_actor_sfx(a, &a->bots[0], 1, t1);
+	}
+}
+
+static void app_lan_discovery_close(struct app *a)
+{
+	if (!a)
+		return;
+	net_socket_close(&a->lan_disc_sock);
+	a->lan_disc_sock.fd = -1;
+}
+
+static void app_lan_discovery_reset(struct app *a)
+{
+	if (!a)
+		return;
+	a->lan_host_count = 0;
+	a->lan_host_sel = 0;
+	a->lan_disc_timer = 0.0f;
+	memset(a->lan_hosts, 0, sizeof(a->lan_hosts));
+}
+
+static void app_lan_discovery_open(struct app *a)
+{
+	struct net_addr bcast;
+	uint8_t pkt[12];
+
+	if (!a)
+		return;
+	app_lan_discovery_reset(a);
+	app_lan_discovery_close(a);
+	if (!net_socket_open(&a->lan_disc_sock, 0))
+		return;
+	net_enable_broadcast(&a->lan_disc_sock);
+	/* Send an initial DISCOVER probe. */
+	memset(pkt, 0, sizeof(pkt));
+	pkt[0] = (uint8_t)(HOP_LAN_MAGIC & 0xffu);
+	pkt[1] = (uint8_t)((HOP_LAN_MAGIC >> 8) & 0xffu);
+	pkt[2] = (uint8_t)((HOP_LAN_MAGIC >> 16) & 0xffu);
+	pkt[3] = (uint8_t)((HOP_LAN_MAGIC >> 24) & 0xffu);
+	pkt[4] = (uint8_t)(HOP_LAN_VERSION & 0xffu);
+	pkt[5] = (uint8_t)((HOP_LAN_VERSION >> 8) & 0xffu);
+	pkt[6] = (uint8_t)LAN_MSG_DISCOVER;
+	if (net_addr_broadcast(&bcast, HOP_LAN_PORT))
+		net_send(&a->lan_disc_sock, &bcast, pkt, sizeof(pkt));
+	a->lan_disc_timer = (float)HOP_LAN_DISCOVERY_INTERVAL;
+}
+
+static void app_lan_discovery_push(struct app *a, const char *ip,
+				   const char *name, bool joinable)
+{
+	int idx = -1;
+
+	if (!a || !ip || !ip[0])
+		return;
+	for (int i = 0; i < a->lan_host_count; i++) {
+		if (a->lan_hosts[i].valid && strcmp(a->lan_hosts[i].ip, ip) == 0) {
+			idx = i;
+			break;
+		}
+	}
+	if (idx < 0) {
+		if (a->lan_host_count < HOP_LAN_DISCOVERY_MAX)
+			idx = a->lan_host_count++;
+		else
+			idx = 0; /* overwrite oldest slot */
+	}
+	snprintf(a->lan_hosts[idx].ip, sizeof(a->lan_hosts[idx].ip), "%s", ip);
+	snprintf(a->lan_hosts[idx].name, sizeof(a->lan_hosts[idx].name), "%s",
+		 (name && name[0]) ? name : "HOP Host");
+	a->lan_hosts[idx].joinable = joinable;
+	a->lan_hosts[idx].valid = true;
+	a->lan_hosts[idx].age = 0.0f;
+
+	/* Auto-fill first discovered host when IP field is empty. */
+	if (a->lan_host_count == 1 && a->lan_ip_len == 0) {
+		a->lan_host_sel = 0;
+		snprintf(a->lan_ip, sizeof(a->lan_ip), "%s", ip);
+		a->lan_ip_len = (int)strlen(a->lan_ip);
+	}
+}
+
+static void app_lan_discovery_poll(struct app *a, float dt)
+{
+	uint8_t buf[HOP_LAN_MAX_PACKET];
+
+	if (!a)
+		return;
+	for (int i = 0; i < a->lan_host_count; i++) {
+		if (!a->lan_hosts[i].valid)
+			continue;
+		a->lan_hosts[i].age += dt;
+		if (a->lan_hosts[i].age > HOP_LAN_DISCOVERY_TIMEOUT)
+			a->lan_hosts[i].valid = false;
+	}
+	/* Compact. */
+	{
+		int w = 0;
+		for (int i = 0; i < a->lan_host_count; i++) {
+			if (a->lan_hosts[i].valid) {
+				if (w != i)
+					a->lan_hosts[w] = a->lan_hosts[i];
+				w++;
+			}
+		}
+		a->lan_host_count = w;
+	}
+	if (a->lan_host_sel >= a->lan_host_count)
+		a->lan_host_sel = a->lan_host_count > 0 ? a->lan_host_count - 1 : 0;
+
+	if (!net_socket_valid(&a->lan_disc_sock))
+		return;
+
+	a->lan_disc_timer -= dt;
+	if (a->lan_disc_timer <= 0.0f) {
+		struct net_addr bcast;
+		uint8_t pkt[12];
+		memset(pkt, 0, sizeof(pkt));
+		pkt[0] = (uint8_t)(HOP_LAN_MAGIC & 0xffu);
+		pkt[1] = (uint8_t)((HOP_LAN_MAGIC >> 8) & 0xffu);
+		pkt[2] = (uint8_t)((HOP_LAN_MAGIC >> 16) & 0xffu);
+		pkt[3] = (uint8_t)((HOP_LAN_MAGIC >> 24) & 0xffu);
+		pkt[4] = (uint8_t)(HOP_LAN_VERSION & 0xffu);
+		pkt[5] = (uint8_t)((HOP_LAN_VERSION >> 8) & 0xffu);
+		pkt[6] = (uint8_t)LAN_MSG_DISCOVER;
+		if (net_addr_broadcast(&bcast, HOP_LAN_PORT))
+			net_send(&a->lan_disc_sock, &bcast, pkt, sizeof(pkt));
+		a->lan_disc_timer = (float)HOP_LAN_DISCOVERY_INTERVAL;
+	}
+
+	for (int guard = 0; guard < 32; guard++) {
+		struct net_addr from;
+		char ip[HOP_LAN_IP_TEXT_MAX];
+		char name[32];
+		int n;
+		bool joinable;
+
+		n = net_recv(&a->lan_disc_sock, &from, buf, sizeof(buf));
+		if (n <= 0)
+			break;
+		if (n < 12)
+			continue;
+		{
+			uint32_t magic = (uint32_t)buf[0] | ((uint32_t)buf[1] << 8) |
+				((uint32_t)buf[2] << 16) | ((uint32_t)buf[3] << 24);
+			if (magic != (uint32_t)HOP_LAN_MAGIC)
+				continue;
+		}
+		if (((uint16_t)buf[4] | ((uint16_t)buf[5] << 8)) != (uint16_t)HOP_LAN_VERSION)
+			continue;
+		if (buf[6] != (uint8_t)LAN_MSG_OFFER)
+			continue;
+		if (!net_addr_to_string(&from, ip, sizeof(ip)))
+			continue;
+		joinable = (n >= 12 + 6) ? (buf[12 + 5] != 0) : true;
+		memset(name, 0, sizeof(name));
+		if (n >= 12 + 24)
+			memcpy(name, buf + 12 + 8, 15);
+		else
+			snprintf(name, sizeof(name), "HOP Host");
+		name[15] = '\0';
+		if (name[0] == '\0')
+			snprintf(name, sizeof(name), "HOP Host");
+		app_lan_discovery_push(a, ip, name, joinable);
+	}
+}
+
+static void app_lan_send_snapshot(struct app *a)
+{
+	struct lan_snapshot snap;
+
+	lan_snapshot_capture(&snap, a->lan_tick, a->lan.input_ack,
+			     &a->krisp, &a->bots[0], &a->projectiles, &a->match);
+	snap.explosion_count = 0;
+	for (int i = 0; i < EXPLOSION_FX_SLOTS; i++) {
+		struct explosion_fx *e = &a->explosions[i];
+
+		if (!e->active)
+			continue;
+		if (snap.explosion_count >= EXPLOSION_FX_SLOTS)
+			break;
+		snap.explosions[snap.explosion_count].pos[0] = e->pos[0];
+		snap.explosions[snap.explosion_count].pos[1] = e->pos[1];
+		snap.explosions[snap.explosion_count].pos[2] = e->pos[2];
+		snap.explosions[snap.explosion_count].radius = e->radius;
+		snap.explosions[snap.explosion_count].timer = e->timer;
+		snap.explosion_count++;
+	}
+	lan_host_send_snapshot(&a->lan, &snap);
+}
+
+static void app_lan_reset_match(struct app *a, int map_id, int local_char,
+				int remote_char, int rounds_to_win)
+{
+	a->map_id = map_id;
+	a->player_char = local_char;
+	a->bot_char = remote_char;
+	a->bot_count = 1;
+	a->match.rounds_to_win = rounds_to_win;
+	app_load_map(a);
+	match_start(&a->match);
+	match_reset_round(a);
+	if (a->lan.role == LAN_ROLE_CLIENT) {
+		/* Host spawns as player 0 and the guest at bot slot 0. Mirror the
+		 * authoritative spawn so client prediction starts in sync. */
+		actor_spawn_bot(a, &a->krisp, (enum char_kind)local_char, 0);
+		a->krisp.ai_level = 0;
+		actor_spawn_player(a, &a->bots[0], (enum char_kind)remote_char);
+		bot_brain_reset(&a->bots[0].brain, 7, a->bot_ai_level);
+		a->prev_grounded = a->krisp.body.grounded;
+		a->prev_alive[0] = a->krisp.alive;
+		a->prev_hit_flash[0] = a->krisp.hit_flash;
+		a->prev_alive[1] = a->bots[0].alive;
+		a->prev_hit_flash[1] = a->bots[0].hit_flash;
+		a->cam_target[0] = a->krisp.body.pos[0];
+		a->cam_target[1] = a->krisp.body.pos[1] + CAM_TARGET_HEIGHT;
+		a->cam_target[2] = a->krisp.body.pos[2];
+		a->cam_lean = 0.0f;
+		a->cam_dist = CAM_DISTANCE;
+	}
+	a->lan_tick = 1;
+	a->lan_last_snapshot_tick = 0;
+	a->lan_had_snapshot = false;
+	a->lan_snap_timer = 0.0f;
+	a->lan_accum = 0.0f;
+	a->jump_pending = false;
+	glm_vec3_zero(a->lan_corr_pos);
+	a->lan_remote_render = false;
+}
+
+static void app_lan_host_begin(struct app *a)
+{
+	if (!a || a->lan.role != LAN_ROLE_HOST || a->lan.phase != LAN_PHASE_LOBBY)
+		return;
+	app_lan_reset_match(a, a->lan.map_id, a->lan.host_char,
+			    a->lan.client_char, a->lan.rounds_to_win);
+	lan_host_begin_match(&a->lan);
+	a->lan_screen = LAN_SCREEN_LOBBY;
+	a->menu_index = 0;
+	if (!a->headless)
+		window_capture(&a->window, true);
+}
+
+static void app_lan_client_begin(struct app *a)
+{
+	if (!a || a->lan.role != LAN_ROLE_CLIENT)
+		return;
+	app_lan_reset_match(a, a->lan.map_id, a->lan.client_char,
+			    a->lan.host_char, a->lan.rounds_to_win);
+	a->lan_screen = LAN_SCREEN_LOBBY;
+	a->menu_index = 0;
+	if (!a->headless)
+		window_capture(&a->window, true);
+}
+
+static void app_lan_enter_lobby_screen(struct app *a)
+{
+	a->match.screen = SCREEN_MENU;
+	a->menu_page = MENU_LAN;
+	a->lan_screen = LAN_SCREEN_LOBBY;
+	a->menu_index = 0;
+	a->lan_accum = 0.0f;
+	a->jump_pending = false;
+	a->lan_remote_render = false;
+	glm_vec3_zero(a->lan_corr_pos);
+	if (!a->headless)
+		window_capture(&a->window, false);
+}
+
+static void app_lan_host_enter_lobby(struct app *a)
+{
+	lan_host_return_to_lobby(&a->lan);
+	app_lan_enter_lobby_screen(a);
+}
+
+static void app_lan_host_fixed_step(struct app *a, float dt, bool jump_edge)
+{
+	struct lan_input_cmd gcmd;
+
+	if (a->lan.phase != LAN_PHASE_PLAYING)
+		return;
+	lan_host_next_input(&a->lan, &gcmd);
+
+	if (a->lan.pending_next_round) {
+		if (a->match.screen == SCREEN_ROUND_OVER)
+			app_start_round(a);
+		a->lan.pending_next_round = false;
+		lan_host_ack_action(&a->lan);
+	}
+	if (a->lan.pending_return_lobby) {
+		a->lan.pending_return_lobby = false;
+		if (a->match.screen == SCREEN_MATCH_OVER) {
+			lan_host_ack_action(&a->lan);
+			app_lan_host_enter_lobby(a);
+			return;
+		}
+		lan_host_ack_action(&a->lan);
+	}
+
+	if (a->match.screen == SCREEN_PLAYING) {
+		struct input gin;
+		struct actor *all[2];
+
+		a->lan_tick++;
+		lan_cmd_to_input(&gcmd, &gin);
+		lan_step_fighter(a, &a->krisp, &a->bots[0], &a->input,
+				 a->camera.yaw, a->camera.pitch, jump_edge, dt);
+		lan_step_fighter(a, &a->bots[0], &a->krisp, &gin,
+				 lan_cmd_yaw(&gcmd), lan_cmd_pitch(&gcmd),
+				 (gcmd.pressed & LAN_PRESS_JUMP) != 0, dt);
+		all[0] = &a->krisp;
+		all[1] = &a->bots[0];
+		projectiles_update(&a->projectiles, &a->level, all, 2, dt,
+				   on_explosion_cb, a);
+		update_explosions(a, dt);
+		if (a->match.screen == SCREEN_PLAYING &&
+		    (!a->krisp.alive || !a->bots[0].alive)) {
+			app_handle_kos(a);
+			if (a->match.screen != SCREEN_PLAYING)
+				a->lan_snap_timer = 0.0f;
+		}
+		lan_sfx_update(a);
+		a->cam_lean += (((a->krisp.body.pos[1] - a->cam_target[1]) * 0.5f) - a->cam_lean) *
+			       (1.0f - expf(-8.0f * dt));
+		camera_follow_ex(a, dt, NULL);
+		camera_update(&a->camera);
+		update_hit_fx(a, dt);
+		glm_vec3_add(a->camera.pos, a->cam_shake_offset, a->camera.pos);
+		camera_update(&a->camera);
+		app_lan_send_snapshot(a);
+	} else {
+		/* Round/match over: keep the guest fed with authoritative state
+		 * while draining its input stream so it stays in sync. */
+		a->lan_snap_timer -= dt;
+		if (a->lan_snap_timer <= 0.0f) {
+			a->lan_tick++;
+			app_lan_send_snapshot(a);
+			a->lan_snap_timer = 0.1f;
+		}
+		a->cam_lean += (((a->krisp.body.pos[1] - a->cam_target[1]) * 0.5f) - a->cam_lean) *
+				       (1.0f - expf(-8.0f * dt));
+		camera_follow_ex(a, dt, NULL);
+		camera_update(&a->camera);
+		update_hit_fx(a, dt);
+		glm_vec3_add(a->camera.pos, a->cam_shake_offset, a->camera.pos);
+		camera_update(&a->camera);
+	}
+}
+
+static void lan_sync_sfx_state(struct app *a)
+{
+	int proj_count = 0;
+
+	for (int i = 0; i < MAX_PROJECTILES; i++)
+		if (a->projectiles.items[i].active)
+			proj_count++;
+	a->prev_proj_count = proj_count;
+	a->prev_grounded = a->krisp.body.grounded;
+	a->prev_alive[0] = a->krisp.alive;
+	a->prev_hit_flash[0] = a->krisp.hit_flash;
+	a->prev_alive[1] = a->bots[0].alive;
+	a->prev_hit_flash[1] = a->bots[0].hit_flash;
+}
+
+static void app_lan_client_reconcile(struct app *a, const struct lan_snapshot *snap,
+				     float dt)
+{
+	vec3 prev, diff, corr;
+	uint32_t ack;
+	bool was_playing = a->match.screen == SCREEN_PLAYING;
+
+	glm_vec3_copy(a->krisp.body.pos, prev);
+	lan_snapshot_apply(snap, &a->bots[0], &a->krisp, &a->projectiles,
+			   &a->match, true);
+	for (int i = 0; i < EXPLOSION_FX_SLOTS; i++) {
+		if (i < snap->explosion_count) {
+			a->explosions[i].active = true;
+			a->explosions[i].pos[0] = snap->explosions[i].pos[0];
+			a->explosions[i].pos[1] = snap->explosions[i].pos[1];
+			a->explosions[i].pos[2] = snap->explosions[i].pos[2];
+			a->explosions[i].radius = snap->explosions[i].radius;
+			a->explosions[i].timer = snap->explosions[i].timer;
+		} else {
+			a->explosions[i].active = false;
+		}
+	}
+	if (was_playing && a->match.screen == SCREEN_PLAYING) {
+		ack = snap->ack_input;
+		if (ack < a->lan.input_seq) {
+			uint32_t seq;
+			uint32_t start = ack + 1u;
+
+			/* History ring is finite; if host ack is stale/missing, only
+			 * replay commands we still have instead of locking movement. */
+			if (a->lan.input_seq - start >= (uint32_t)HOP_LAN_INPUT_HISTORY)
+				start = a->lan.input_seq - (uint32_t)HOP_LAN_INPUT_HISTORY + 1u;
+			for (seq = start; seq <= a->lan.input_seq; seq++) {
+				const struct lan_input_cmd *cmd =
+					lan_client_pending_cmd(&a->lan, seq);
+				struct input in;
+
+				if (!cmd)
+					continue;
+				lan_cmd_to_input(cmd, &in);
+				lan_step_fighter(a, &a->krisp, &a->bots[0], &in,
+						 lan_cmd_yaw(cmd),
+						 lan_cmd_pitch(cmd),
+						 (cmd->pressed & LAN_PRESS_JUMP) != 0,
+						 dt);
+			}
+		}
+		if (a->lan.pending_action == LAN_ACTION_NEXT_ROUND)
+			lan_client_clear_action(&a->lan);
+	}
+	/* Avoid spurious SFX from authoritative corrections/replayed state. */
+	lan_sync_sfx_state(a);
+	/* Smooth visual correction toward the fresh authoritative pose. */
+	glm_vec3_sub(prev, a->krisp.body.pos, diff);
+	if (glm_vec3_norm(diff) > HOP_LAN_CORRECTION_SNAP) {
+		glm_vec3_zero(a->lan_corr_pos);
+	} else {
+		glm_vec3_add(a->lan_corr_pos, diff, corr);
+		glm_vec3_copy(corr, a->lan_corr_pos);
+	}
+}
+
+static void app_lan_client_fixed_step(struct app *a, float dt, bool jump_edge)
+{
+	const struct lan_snapshot *snap =
+		lan_client_latest_snapshot(&a->lan);
+	struct lan_input_cmd cmd;
+
+	/* If we missed START but are already in the play screen, keep nudging. */
+	if (a->lan.role == LAN_ROLE_CLIENT && a->lan.phase == LAN_PHASE_LOBBY &&
+	    a->match.screen != SCREEN_MENU) {
+		lan_client_set_ready(&a->lan, a->lan.client_ready, a->lan.client_char);
+	}
+
+	if (snap && (!a->lan_had_snapshot ||
+		     snap->tick > a->lan_last_snapshot_tick)) {
+		app_lan_client_reconcile(a, snap, dt);
+		a->lan_last_snapshot_tick = snap->tick;
+		a->lan_had_snapshot = true;
+	}
+	if (a->match.screen == SCREEN_PLAYING) {
+		lan_input_to_cmd(&a->input, a->camera.yaw, a->camera.pitch, 0,
+				 jump_edge, &cmd);
+	} else {
+		/* Keep the command stream flowing with neutral inputs between
+		 * rounds so stale presses never replay into the next round. */
+		lan_input_to_cmd(NULL, a->camera.yaw, a->camera.pitch, 0,
+				 false, &cmd);
+	}
+	lan_client_submit_input(&a->lan, &cmd);
+
+	if (a->match.screen == SCREEN_PLAYING) {
+		struct input in;
+
+		lan_cmd_to_input(&cmd, &in);
+		lan_step_fighter(a, &a->krisp, &a->bots[0], &in,
+				 a->camera.yaw, a->camera.pitch, jump_edge, dt);
+	}
+	lan_sfx_update(a);
+	{
+		float k = expf(-HOP_LAN_CORRECTION_SMOOTH * dt);
+
+		glm_vec3_scale(a->lan_corr_pos, k, a->lan_corr_pos);
+		if (glm_vec3_norm2(a->lan_corr_pos) < 1e-8f)
+			glm_vec3_zero(a->lan_corr_pos);
+	}
+	a->cam_lean += (((a->krisp.body.pos[1] - a->cam_target[1]) * 0.5f) - a->cam_lean) *
+		       (1.0f - expf(-8.0f * dt));
+	camera_follow_ex(a, dt, a->lan_corr_pos);
+	camera_update(&a->camera);
+	update_hit_fx(a, dt);
+	glm_vec3_add(a->camera.pos, a->cam_shake_offset, a->camera.pos);
+	camera_update(&a->camera);
+}
+
+static void app_lan_process_events(struct app *a)
+{
+	if (a->lan.event_start) {
+		a->lan.event_start = false;
+		if (a->lan.role == LAN_ROLE_CLIENT && a->lan.phase == LAN_PHASE_PLAYING)
+			app_lan_client_begin(a);
+	}
+	if (a->lan.event_return_lobby) {
+		a->lan.event_return_lobby = false;
+		if (a->lan.role == LAN_ROLE_CLIENT)
+			app_lan_enter_lobby_screen(a);
+	}
+	if (a->lan.event_disconnected || a->lan.event_rejected) {
+		bool was_in_lan = a->lan.role != LAN_ROLE_NONE ||
+				  a->menu_page == MENU_LAN;
+
+		a->lan.event_disconnected = false;
+		a->lan.event_rejected = false;
+		if (was_in_lan) {
+			/* Stop any further traffic from the dead session while keeping
+			 * the phase/status so the LAN menu shows the error colour. */
+			net_socket_close(&a->lan.sock);
+			app_lan_discovery_close(a);
+			a->match.screen = SCREEN_MENU;
+			a->menu_page = MENU_LAN;
+			a->lan_screen = LAN_SCREEN_MENU;
+			a->menu_index = 0;
+			a->lan_accum = 0.0f;
+			a->jump_pending = false;
+			a->lan_remote_render = false;
+			glm_vec3_zero(a->lan_corr_pos);
+			if (!a->headless)
+				window_capture(&a->window, false);
+		}
+	}
+	if (a->lan.event_connected) {
+		a->lan.event_connected = false;
+		audio_play(&a->audio, SFX_MENU_SELECT);
+	}
+}
+
+static void app_lan_menu_update(struct app *a)
+{
+	bool up = input_pressed(&a->input, KEY_W) ||
+		  input_pressed(&a->input, KEY_UP) ||
+		  input_pad_pressed(&a->input, PAD_BUTTON_DPAD_UP);
+	bool down = input_pressed(&a->input, KEY_S) ||
+		    input_pressed(&a->input, KEY_DOWN) ||
+		    input_pad_pressed(&a->input, PAD_BUTTON_DPAD_DOWN);
+	bool left = input_pressed(&a->input, KEY_A) ||
+		    input_pressed(&a->input, KEY_LEFT) ||
+		    input_pad_pressed(&a->input, PAD_BUTTON_DPAD_LEFT);
+	bool right = input_pressed(&a->input, KEY_D) ||
+		     input_pressed(&a->input, KEY_RIGHT) ||
+		     input_pad_pressed(&a->input, PAD_BUTTON_DPAD_RIGHT);
+	bool confirm = input_pressed(&a->input, KEY_ENTER) ||
+		       input_pressed(&a->input, KEY_SPACE) ||
+		       input_pad_pressed(&a->input, PAD_BUTTON_A);
+	bool back = input_pressed(&a->input, KEY_ESCAPE) ||
+		    input_pad_pressed(&a->input, PAD_BUTTON_B);
+	int prev = a->menu_index;
+
+	if (a->lan_screen == LAN_SCREEN_MENU) {
+		int count = 3;
+
+		input_text_clear(&a->input);
+		if (up) a->menu_index = (a->menu_index + count - 1) % count;
+		if (down) a->menu_index = (a->menu_index + 1) % count;
+		if (a->menu_index != prev)
+			audio_play(&a->audio, SFX_MENU_MOVE);
+		if (back || (confirm && a->menu_index == 2)) {
+			a->menu_page = MENU_HOME;
+			a->menu_index = 0;
+			audio_play(&a->audio, SFX_MENU_SELECT);
+			return;
+		}
+		if (confirm) {
+			if (a->menu_index == 0) {
+				if (lan_host_start(&a->lan, HOP_LAN_PORT)) {
+					a->lan_screen = LAN_SCREEN_LOBBY;
+					a->menu_index = 0;
+					audio_play(&a->audio, SFX_MENU_SELECT);
+				} else {
+					audio_play(&a->audio, SFX_MENU_MOVE);
+				}
+			} else if (a->menu_index == 1) {
+				if (a->lan_ip_len == 0) {
+					snprintf(a->lan_ip, sizeof(a->lan_ip), "%s",
+						 HOP_LAN_DEFAULT_IP);
+					a->lan_ip_len = (int)strlen(a->lan_ip);
+				}
+				a->lan_screen = LAN_SCREEN_JOIN;
+				a->menu_index = 0;
+				app_lan_discovery_open(a);
+				input_text_clear(&a->input);
+				audio_play(&a->audio, SFX_MENU_SELECT);
+			}
+		}
+		return;
+	}
+
+	if (a->lan_screen == LAN_SCREEN_JOIN) {
+		bool list_up = input_pressed(&a->input, KEY_UP) ||
+			       input_pad_pressed(&a->input, PAD_BUTTON_DPAD_UP);
+		bool list_down = input_pressed(&a->input, KEY_DOWN) ||
+				 input_pad_pressed(&a->input, PAD_BUTTON_DPAD_DOWN);
+
+		/* Auto-select discovered host IP when list moves. */
+		if (a->lan_host_count > 0) {
+			if (list_up) {
+				a->lan_host_sel = (a->lan_host_sel + a->lan_host_count - 1) % a->lan_host_count;
+				snprintf(a->lan_ip, sizeof(a->lan_ip), "%s", a->lan_hosts[a->lan_host_sel].ip);
+				a->lan_ip_len = (int)strlen(a->lan_ip);
+				audio_play(&a->audio, SFX_MENU_MOVE);
+			}
+			if (list_down) {
+				a->lan_host_sel = (a->lan_host_sel + 1) % a->lan_host_count;
+				snprintf(a->lan_ip, sizeof(a->lan_ip), "%s", a->lan_hosts[a->lan_host_sel].ip);
+				a->lan_ip_len = (int)strlen(a->lan_ip);
+				audio_play(&a->audio, SFX_MENU_MOVE);
+			}
+		}
+		if (a->input.text_len > 0) {
+			for (int i = 0; i < a->input.text_len; i++) {
+				char ch = a->input.text[i];
+
+				if (ch < 33 || ch > 126)
+					continue;
+				if (!((ch >= '0' && ch <= '9') ||
+				      (ch >= 'a' && ch <= 'z') ||
+				      (ch >= 'A' && ch <= 'Z') ||
+				      ch == '.' || ch == '-' || ch == ':' ||
+				      ch == '_'))
+					continue;
+				if (a->lan_ip_len < HOP_LAN_IP_TEXT_MAX - 1) {
+					a->lan_ip[a->lan_ip_len++] = ch;
+					a->lan_ip[a->lan_ip_len] = '\0';
+				}
+			}
+		}
+		input_text_clear(&a->input);
+		if (input_pressed(&a->input, KEY_BACKSPACE) ||
+		    input_pad_pressed(&a->input, PAD_BUTTON_BACK)) {
+			if (a->lan_ip_len > 0) {
+				a->lan_ip[--a->lan_ip_len] = '\0';
+				audio_play(&a->audio, SFX_MENU_MOVE);
+			}
+		}
+		if (back) {
+			app_lan_discovery_close(a);
+			a->lan_screen = LAN_SCREEN_MENU;
+			a->menu_index = 0;
+			audio_play(&a->audio, SFX_MENU_SELECT);
+			return;
+		}
+		if ((input_pressed(&a->input, KEY_ENTER) ||
+		     input_pad_pressed(&a->input, PAD_BUTTON_A)) &&
+		    a->lan_ip_len > 0) {
+			if (lan_client_start(&a->lan, a->lan_ip, HOP_LAN_PORT)) {
+				app_lan_discovery_close(a);
+				a->lan_screen = LAN_SCREEN_LOBBY;
+				a->menu_index = 0;
+				audio_play(&a->audio, SFX_MENU_SELECT);
+			} else {
+				audio_play(&a->audio, SFX_MENU_MOVE);
+			}
+		}
+		return;
+	}
+
+	/* Lobby / connecting screen. */
+	input_text_clear(&a->input);
+	if (a->lan.phase == LAN_PHASE_DISCONNECTED || a->lan.phase == LAN_PHASE_IDLE ||
+	    a->lan.role == LAN_ROLE_NONE) {
+		if (confirm || back) {
+			a->lan_screen = LAN_SCREEN_MENU;
+			a->menu_index = 0;
+		}
+		return;
+	}
+	if (a->lan.phase == LAN_PHASE_HOSTING || a->lan.phase == LAN_PHASE_CONNECTING) {
+		a->menu_index = 0;
+		if (back || confirm) {
+			lan_session_leave(&a->lan);
+			a->lan_screen = LAN_SCREEN_MENU;
+			a->menu_index = 0;
+			audio_play(&a->audio, SFX_MENU_SELECT);
+		}
+		return;
+	}
+	if (a->lan.phase != LAN_PHASE_LOBBY) {
+		if (back) {
+			lan_session_leave(&a->lan);
+			a->lan_screen = LAN_SCREEN_MENU;
+			a->menu_index = 0;
+		}
+		return;
+	}
+
+	if (a->lan.role == LAN_ROLE_HOST) {
+		int count = 6;
+
+		if (up) a->menu_index = (a->menu_index + count - 1) % count;
+		if (down) a->menu_index = (a->menu_index + 1) % count;
+		if (a->menu_index != prev)
+			audio_play(&a->audio, SFX_MENU_MOVE);
+		if (back) {
+			lan_session_leave(&a->lan);
+			a->lan_screen = LAN_SCREEN_MENU;
+			a->menu_index = 0;
+			audio_play(&a->audio, SFX_MENU_SELECT);
+			return;
+		}
+		if (a->menu_index == 0) {
+			if (left || right) {
+				a->lan.host_char = (a->lan.host_char +
+					(right ? 1 : CHAR_COUNT - 1)) % CHAR_COUNT;
+				lan_host_set_lobby(&a->lan, a->lan.map_id,
+						   a->lan.rounds_to_win,
+						   a->lan.host_char);
+				audio_play(&a->audio, SFX_MENU_MOVE);
+			}
+		} else if (a->menu_index == 1) {
+			if (left || right) {
+				int n = level_map_count();
+
+				a->lan.map_id = (a->lan.map_id +
+					(right ? 1 : n - 1)) % n;
+				lan_host_set_lobby(&a->lan, a->lan.map_id,
+						   a->lan.rounds_to_win,
+						   a->lan.host_char);
+				audio_play(&a->audio, SFX_MENU_MOVE);
+			}
+		} else if (a->menu_index == 2) {
+			if (left || right) {
+				int r = a->lan.rounds_to_win + (right ? 1 : -1);
+
+				if (r < 1) r = 9;
+				if (r > 9) r = 1;
+				lan_host_set_lobby(&a->lan, a->lan.map_id, r,
+						   a->lan.host_char);
+				audio_play(&a->audio, SFX_MENU_MOVE);
+			}
+		} else if (a->menu_index == 3) {
+			if (confirm || left || right) {
+				lan_host_set_ready(&a->lan, !a->lan.host_ready,
+						   a->lan.host_char);
+				audio_play(&a->audio, SFX_MENU_SELECT);
+			}
+		} else if (a->menu_index == 4) {
+			if (confirm && lan_host_can_start(&a->lan)) {
+				audio_play(&a->audio, SFX_MENU_SELECT);
+				app_lan_host_begin(a);
+			}
+		} else if (a->menu_index == 5) {
+			if (confirm) {
+				lan_session_leave(&a->lan);
+				a->lan_screen = LAN_SCREEN_MENU;
+				a->menu_index = 0;
+				audio_play(&a->audio, SFX_MENU_SELECT);
+			}
+		}
+	} else {
+		int count = 3;
+
+		if (up) a->menu_index = (a->menu_index + count - 1) % count;
+		if (down) a->menu_index = (a->menu_index + 1) % count;
+		if (a->menu_index != prev)
+			audio_play(&a->audio, SFX_MENU_MOVE);
+		if (back) {
+			lan_session_leave(&a->lan);
+			a->lan_screen = LAN_SCREEN_MENU;
+			a->menu_index = 0;
+			audio_play(&a->audio, SFX_MENU_SELECT);
+			return;
+		}
+		if (a->menu_index == 0) {
+			if (left || right) {
+				a->lan.client_char = (a->lan.client_char +
+					(right ? 1 : CHAR_COUNT - 1)) % CHAR_COUNT;
+				lan_client_set_ready(&a->lan, a->lan.client_ready,
+						     a->lan.client_char);
+				audio_play(&a->audio, SFX_MENU_MOVE);
+			}
+		} else if (a->menu_index == 1) {
+			if (confirm || left || right) {
+				lan_client_set_ready(&a->lan, !a->lan.client_ready,
+						     a->lan.client_char);
+				audio_play(&a->audio, SFX_MENU_SELECT);
+			}
+		} else if (a->menu_index == 2) {
+			if (confirm) {
+				lan_session_leave(&a->lan);
+				a->lan_screen = LAN_SCREEN_MENU;
+				a->menu_index = 0;
+				audio_play(&a->audio, SFX_MENU_SELECT);
+			}
 		}
 	}
 }
 
 static int menu_items_count(const struct app *a)
 {
-	if (a->menu_page == MENU_HOME) return 2; /* Play, Leave */
-	return 8; /* 0 player char,1 bot char,2 map,3 bots,4 ai,5 rounds,6 start,7 back */
+	if (a->menu_page == MENU_HOME) return 4;
+	if (a->menu_page == MENU_OPTIONS) return 3;
+	return 8;
 }
 
 static void app_menu_layout(const struct app *a, float *panel_x, float *panel_w, float *y0, float *item_h)
@@ -1631,30 +1719,39 @@ static void menu_draw_char_picker(struct app *a, float x, float y, float w, cons
 {
 	float ui = UI_SCALE;
 	float h = 150.0f * ui;
-	const char *name = char_name(char_id);
+	const struct character_def *def = character_get((enum char_kind)char_id);
+	const char *name = def->name;
 	float nw = debug_text_measure(&a->text, 30.0f * ui, name);
-	const struct actor_profile *p = actor_profile((enum char_kind)char_id);
 	debug_text_rect(&a->text, x, y, w, h, selected?0.22f:0.12f, selected?0.20f:0.12f, selected?0.14f:0.14f, 0.95f);
 	debug_text_add_color(&a->text, x + 14.0f*ui, y + 10.0f*ui, 20.0f*ui, 0.85f,0.85f,0.9f,0.95f, "%s", label);
 	debug_text_add_color(&a->text, x + 18.0f*ui, y + 62.0f*ui, 30.0f*ui, 1,0.9f,0.5f,1, "<");
 	debug_text_add_color(&a->text, x + w - 34.0f*ui, y + 62.0f*ui, 30.0f*ui, 1,0.9f,0.5f,1, ">");
-	debug_text_add_color(&a->text, x + (w-nw)*0.5f, y + 62.0f*ui, 30.0f*ui, p->tint[0], p->tint[1], p->tint[2], 1, "%s", name);
-	debug_text_add_color(&a->text, x + 14.0f*ui, y + 112.0f*ui, 16.0f*ui, 0.75f,0.8f,0.85f,0.95f, "A/D or arrows to change");
+	debug_text_add_color(&a->text, x + (w-nw)*0.5f, y + 52.0f*ui, 30.0f*ui, def->tint[0], def->tint[1], def->tint[2], 1, "%s", name);
+	debug_text_add_color(&a->text, x + 14.0f*ui, y + 96.0f*ui, 16.0f*ui, 0.75f,0.8f,0.85f,0.95f, "%s", def->tagline);
 }
 
 static void app_menu_apply(struct app *a)
 {
 	if (a->menu_page == MENU_HOME) {
+		if (a->menu_index == 0) { a->menu_page = MENU_OFFLINE_SETUP; a->menu_index = 0; }
+		else if (a->menu_index == 1) { a->menu_page = MENU_LAN; a->lan_screen = LAN_SCREEN_MENU; a->menu_index = 0; }
+		else if (a->menu_index == 2) { a->menu_page = MENU_OPTIONS; a->menu_index = 0; }
+		else a->quit_requested = true;
+		return;
+	}
+	if (a->menu_page == MENU_OPTIONS) {
 		if (a->menu_index == 0) {
-			a->menu_page = MENU_OFFLINE_SETUP;
-			a->menu_index = 0;
+			a->crt_effect = !a->crt_effect;
+		} else if (a->menu_index == 1) {
+			a->crt_curvature += CRT_CURVATURE_STEP;
+			if (a->crt_curvature > CRT_CURVATURE_MAX)
+				a->crt_curvature = CRT_CURVATURE_MIN;
 		} else {
-			a->quit_requested = true;
+			a->menu_page = MENU_HOME;
+			a->menu_index = 0;
 		}
 		return;
 	}
-
-	/* offline setup */
 	if (a->menu_index == 0) a->player_char = (a->player_char + 1) % CHAR_COUNT;
 	else if (a->menu_index == 1) a->bot_char = (a->bot_char + 1) % CHAR_COUNT;
 	else if (a->menu_index == 2) a->map_id = (a->map_id + 1) % level_map_count();
@@ -1664,25 +1761,40 @@ static void app_menu_apply(struct app *a)
 	else if (a->menu_index == 6) {
 		match_start_game(a);
 		if (!a->headless) window_capture(&a->window, true);
-	} else if (a->menu_index == 7) {
-		a->menu_page = MENU_HOME;
-		a->menu_index = 0;
-	}
+	} else if (a->menu_index == 7) { a->menu_page = MENU_HOME; a->menu_index = 0; }
 }
 
 static void app_menu_update(struct app *a)
 {
 	int count = menu_items_count(a);
-	if (input_pressed(&a->input, KEY_ESCAPE)) {
-		if (a->menu_page == MENU_HOME) { a->menu_index = 0; return; }
-		a->menu_page = MENU_HOME; a->menu_index = 0; return;
+	int prev = a->menu_index;
+
+	if (a->menu_page == MENU_LAN) {
+		app_lan_menu_update(a);
+		return;
 	}
-
-	if (input_pressed(&a->input, KEY_W) || input_pressed(&a->input, KEY_UP))
-		a->menu_index = (a->menu_index + count - 1) % count;
-	if (input_pressed(&a->input, KEY_S) || input_pressed(&a->input, KEY_DOWN))
-		a->menu_index = (a->menu_index + 1) % count;
-
+	if (input_pressed(&a->input, KEY_ESCAPE) || input_pad_pressed(&a->input, PAD_BUTTON_B)) { a->menu_page = MENU_HOME; a->menu_index = 0; audio_play(&a->audio, SFX_MENU_SELECT); return; }
+	if (input_pressed(&a->input, KEY_W) || input_pressed(&a->input, KEY_UP)) a->menu_index = (a->menu_index + count - 1) % count;
+	if (input_pressed(&a->input, KEY_S) || input_pressed(&a->input, KEY_DOWN)) a->menu_index = (a->menu_index + 1) % count;
+	if (a->menu_index != prev) audio_play(&a->audio, SFX_MENU_MOVE);
+	if (a->menu_page == MENU_OPTIONS) {
+		bool dec = input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT);
+		bool inc = input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT);
+		if (a->menu_index == 0 && (dec || inc)) {
+			a->crt_effect = !a->crt_effect;
+			audio_play(&a->audio, SFX_MENU_SELECT);
+		} else if (a->menu_index == 1 && (dec || inc)) {
+			if (inc)
+				a->crt_curvature += CRT_CURVATURE_STEP;
+			else
+				a->crt_curvature -= CRT_CURVATURE_STEP;
+			if (a->crt_curvature < CRT_CURVATURE_MIN)
+				a->crt_curvature = CRT_CURVATURE_MIN;
+			if (a->crt_curvature > CRT_CURVATURE_MAX)
+				a->crt_curvature = CRT_CURVATURE_MAX;
+			audio_play(&a->audio, SFX_MENU_MOVE);
+		}
+	}
 	if (a->menu_page == MENU_OFFLINE_SETUP) {
 		if (a->menu_index == 0) {
 			if (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)) a->player_char = (a->player_char + CHAR_COUNT - 1) % CHAR_COUNT;
@@ -1693,48 +1805,307 @@ static void app_menu_update(struct app *a)
 			if (input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT)) a->bot_char = (a->bot_char + 1) % CHAR_COUNT;
 		}
 		if (a->menu_index == 2) {
-			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) a->map_id = (a->map_id + level_map_count() - 1) % level_map_count();
-			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) a->map_id = (a->map_id + 1) % level_map_count();
+			if (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)) a->map_id = (a->map_id + level_map_count() - 1) % level_map_count();
+			if (input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT)) a->map_id = (a->map_id + 1) % level_map_count();
 		}
 		if (a->menu_index == 3) {
-			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->bot_count--; if (a->bot_count < 1) a->bot_count = MAX_BOTS; }
-			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
+			if (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)) { a->bot_count--; if (a->bot_count < 1) a->bot_count = MAX_BOTS; }
+			if (input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT)) { a->bot_count++; if (a->bot_count > MAX_BOTS) a->bot_count = 1; }
 		}
 		if (a->menu_index == 4) {
-			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->bot_ai_level--; if (a->bot_ai_level < 1) a->bot_ai_level = 5; }
-			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
+			if (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)) { a->bot_ai_level--; if (a->bot_ai_level < 1) a->bot_ai_level = 5; }
+			if (input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT)) { a->bot_ai_level++; if (a->bot_ai_level > 5) a->bot_ai_level = 1; }
 		}
 		if (a->menu_index == 5) {
-			if (input_pressed(&a->input, KEY_A) || input_pressed(&a->input, KEY_LEFT)) { a->match.rounds_to_win--; if (a->match.rounds_to_win < 1) a->match.rounds_to_win = 9; }
-			if (input_pressed(&a->input, KEY_D) || input_pressed(&a->input, KEY_RIGHT)) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
+			if (input_pressed(&a->input, KEY_A)||input_pressed(&a->input, KEY_LEFT)) { a->match.rounds_to_win--; if (a->match.rounds_to_win < 1) a->match.rounds_to_win = 9; }
+			if (input_pressed(&a->input, KEY_D)||input_pressed(&a->input, KEY_RIGHT)) { a->match.rounds_to_win++; if (a->match.rounds_to_win > 9) a->match.rounds_to_win = 1; }
 		}
 	}
+	if (input_pressed(&a->input, KEY_ENTER) || input_pressed(&a->input, KEY_SPACE)) { audio_play(&a->audio, SFX_MENU_SELECT); app_menu_apply(a); }
+}
 
-	if (input_pressed(&a->input, KEY_ENTER) || input_pressed(&a->input, KEY_SPACE))
-		app_menu_apply(a);
+static void draw_hop_logo(struct app *a, float cx, float logo_y, float logo_scale,
+			  float t, bool sparkles);
 
-	if (input_mouse_pressed(&a->input, MOUSE_LEFT)) {
-		float mx = (float)a->input.cursor_x;
-		float my = (float)a->input.cursor_y;
-		float cx = (float)a->renderer.width * 0.5f;
-		float ui = UI_SCALE;
-		float panel_x, panel_w, y0, item_h;
-		app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
-		if (a->menu_page == MENU_HOME) {
-			float bw=420.0f*ui, bx=cx-bw*0.5f, by=300.0f*ui;
-			int i;
-			for (i=0;i<2;i++) {
-				float y = by + (float)i*56.0f*ui;
-				if (mx>=bx && mx<=bx+bw && my>=y && my<=y+44.0f*ui) { a->menu_index=i; app_menu_apply(a); return; }
+static void draw_lan_menu(struct app *a, float cx, float ui, float panel_x,
+			  float panel_w, float y0, float item_h)
+{
+	const char *heading = "LAN 1v1";
+
+	(void)item_h;
+	float hy = 205.0f * ui;
+
+	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text, 36.0f * ui, heading) * 0.5f,
+			     hy, 36.0f * ui, 0.55f, 0.85f, 1.0f, 1.0f, "%s", heading);
+
+	if (a->lan_screen == LAN_SCREEN_MENU) {
+		const char *labels[3] = { "Host game", "Join game", "Back" };
+		float bw = 420.0f * ui, bx = cx - bw * 0.5f, by = 250.0f * ui;
+
+		for (int i = 0; i < 3; i++) {
+			float y = by + (float)i * 56.0f * ui;
+			bool sel = (a->menu_index == i);
+
+			debug_text_rect(&a->text, bx, y, bw, 44.0f * ui,
+					sel ? 0.22f : 0.12f, sel ? 0.30f : 0.14f,
+					sel ? 0.34f : 0.18f, 0.95f);
+			debug_text_add_color(&a->text, bx + 24.0f * ui, y + 10.0f * ui,
+					     24.0f * ui, 1, 0.95f, 0.7f, 1, "%s", labels[i]);
+		}
+		if (a->lan.status[0]) {
+			float sy = by + 3.0f * 56.0f * ui + 22.0f * ui;
+			bool err = a->lan.phase == LAN_PHASE_DISCONNECTED;
+
+			debug_text_add_color(&a->text, cx -
+					     debug_text_measure(&a->text, 20.0f * ui, a->lan.status) * 0.5f,
+					     sy, 20.0f * ui,
+					     err ? 1.0f : 0.78f,
+					     err ? 0.55f : 0.86f,
+					     err ? 0.35f : 0.95f, 0.95f,
+					     "%s", a->lan.status);
+		}
+		{
+			char ip[64];
+			char buf[128];
+			float sy = 474.0f * ui;
+
+			net_local_ipv4(ip, sizeof(ip));
+			snprintf(buf, sizeof(buf), "Local IP: %s   UDP port: %d", ip, HOP_LAN_PORT);
+			debug_text_add_color(&a->text, cx -
+					     debug_text_measure(&a->text, 18.0f * ui, buf) * 0.5f,
+					     sy, 18.0f * ui, 0.72f, 0.80f, 0.88f, 0.9f, "%s", buf);
+			debug_text_add_color(&a->text, cx -
+					     debug_text_measure(&a->text, 16.0f * ui,
+								"Strict 1v1 - one host, one joiner. No bots.") * 0.5f,
+					     sy + 26.0f * ui, 16.0f * ui, 0.62f, 0.68f, 0.76f, 0.9f,
+					     "Strict 1v1 - one host, one joiner. No bots.");
+		}
+		debug_text_add_color(&a->text, cx - debug_text_measure(&a->text, 16.0f * ui,
+					"W/S move  Enter select  Esc back") * 0.5f,
+				     544.0f * ui, 16.0f * ui,
+				     0.70f, 0.76f, 0.82f, 0.9f,
+				     "W/S move  Enter select  Esc back");
+		return;
+	}
+
+	if (a->lan_screen == LAN_SCREEN_JOIN) {
+		const char *label = "Host IP address";
+		float fy = 286.0f * ui;
+		char shown[HOP_LAN_IP_TEXT_MAX + 2];
+		float tw;
+
+		debug_text_add_color(&a->text, panel_x + 20.0f * ui, 245.0f * ui,
+				     22.0f * ui, 0.85f, 0.90f, 0.96f, 0.95f, "%s", label);
+		debug_text_rect(&a->text, panel_x, fy, panel_w, 58.0f * ui,
+				0.06f, 0.08f, 0.12f, 0.95f);
+		debug_text_rect(&a->text, panel_x, fy, panel_w, 2.0f * ui,
+				0.35f, 0.65f, 0.85f, 0.9f);
+		snprintf(shown, sizeof(shown), "%s", a->lan_ip_len > 0 ? a->lan_ip : "");
+		tw = debug_text_measure(&a->text, 30.0f * ui, shown);
+		debug_text_add_color(&a->text, panel_x + 18.0f * ui, fy + 12.0f * ui,
+				     30.0f * ui, 1.0f, 0.96f, 0.78f, 1.0f, "%s", shown);
+		if (fmodf(a->menu_time, 1.0f) < 0.55f) {
+			debug_text_rect(&a->text, panel_x + 20.0f * ui + tw,
+					fy + 12.0f * ui, 3.0f * ui, 34.0f * ui,
+					1.0f, 0.96f, 0.78f, 0.95f);
+		}
+		debug_text_add_color(&a->text, panel_x + 20.0f * ui, fy + 74.0f * ui,
+				     18.0f * ui, 0.78f, 0.84f, 0.90f, 0.95f,
+				     "Type IP or pick a discovered host. Enter connects  Backspace deletes",
+				     HOP_LAN_PORT);
+		/* Discovered hosts */
+		{
+			float ly = fy + 112.0f * ui;
+			debug_text_add_color(&a->text, panel_x + 20.0f * ui, ly,
+					     18.0f * ui, 0.62f, 0.88f, 1.0f, 0.95f,
+					     "Discovered hosts (auto-scan):");
+			if (a->lan_host_count == 0) {
+				debug_text_add_color(&a->text, panel_x + 28.0f * ui, ly + 28.0f * ui,
+						     17.0f * ui, 0.72f, 0.76f, 0.82f, 0.85f,
+						     "Searching on LAN... (you can still type an IP)");
 			}
-		} else {
-			if (mx>=panel_x+20.0f*ui && mx<=panel_x+300.0f*ui && my>=210.0f*ui && my<=360.0f*ui) { a->menu_index=0; app_menu_apply(a); return; }
-			if (mx>=panel_x+380.0f*ui && mx<=panel_x+660.0f*ui && my>=210.0f*ui && my<=360.0f*ui) { a->menu_index=1; app_menu_apply(a); return; }
-			for (int i=2;i<8;i++) {
-				float y = 385.0f*ui + (i-2)*40.0f*ui;
-				if (mx>=panel_x && mx<=panel_x+panel_w && my>=y-8.0f*ui && my<=y+28.0f*ui) { a->menu_index=i; app_menu_apply(a); return; }
+			for (int i = 0; i < a->lan_host_count && i < HOP_LAN_DISCOVERY_MAX; i++) {
+				const struct lan_host_entry *he = &a->lan_hosts[i];
+				char line[160];
+				float y = ly + 28.0f * ui + (float)i * 30.0f * ui;
+				bool sel = (i == a->lan_host_sel);
+
+				if (!he->valid)
+					continue;
+				snprintf(line, sizeof(line), "%s  %s  [%s]",
+					 sel ? ">" : " ", he->ip, he->joinable ? "open" : "busy");
+				debug_text_rect(&a->text, panel_x + 14.0f * ui, y - 4.0f * ui,
+						panel_w - 28.0f * ui, 26.0f * ui,
+						sel ? 0.18f : 0.10f, sel ? 0.24f : 0.12f,
+						sel ? 0.28f : 0.15f, sel ? 0.9f : 0.55f);
+				debug_text_add_color(&a->text, panel_x + 24.0f * ui, y,
+						     18.0f * ui,
+						     sel ? 1.0f : 0.82f,
+						     sel ? 0.95f : 0.86f,
+						     sel ? 0.72f : 0.90f, 0.95f,
+						     "%s", line);
 			}
 		}
+		debug_text_add_color(&a->text, panel_x + 20.0f * ui, fy + 250.0f * ui,
+				     16.0f * ui, 0.68f, 0.74f, 0.82f, 0.9f,
+				     "Up/Down picks discovered host   Enter connects   Esc back");
+		if (a->lan.status[0]) {
+			debug_text_add_color(&a->text, panel_x + 20.0f * ui, fy + 276.0f * ui,
+					     19.0f * ui, 1.0f, 0.62f, 0.42f, 0.95f,
+					     "%s", a->lan.status);
+		}
+		return;
+	}
+
+	/* Lobby / connecting screen. */
+	{
+		bool host = a->lan.role == LAN_ROLE_HOST;
+		float ry = 306.0f * ui;
+		float rstep = 40.0f * ui;
+		char line[160];
+
+		snprintf(line, sizeof(line), "Role: %s   Ping: %.0f ms",
+			 host ? "HOST" : "CLIENT", a->lan.ping_ms);
+		debug_text_add_color(&a->text, panel_x + 12.0f * ui, 254.0f * ui,
+				     19.0f * ui, 0.78f, 0.88f, 0.96f, 0.95f, "%s", line);
+		if (a->lan.status[0]) {
+			bool warn = a->lan.phase == LAN_PHASE_DISCONNECTED ||
+				    a->lan.phase == LAN_PHASE_HOSTING ||
+				    a->lan.phase == LAN_PHASE_CONNECTING;
+
+			debug_text_add_color(&a->text, panel_x + 12.0f * ui,
+					     274.0f * ui, 18.0f * ui,
+					     warn ? 0.95f : 0.68f,
+					     warn ? 0.78f : 0.90f,
+					     warn ? 0.40f : 0.92f, 0.95f,
+					     "%s", a->lan.status);
+		}
+		if (a->lan.phase == LAN_PHASE_HOSTING || a->lan.phase == LAN_PHASE_CONNECTING) {
+			const char *hint = a->lan.phase == LAN_PHASE_HOSTING ?
+				"Waiting for a challenger on this machine's LAN IP..." :
+				"Contacting host...";
+			char ip[64];
+
+			debug_text_rect(&a->text, panel_x, 310.0f * ui, panel_w, 96.0f * ui,
+					0.10f, 0.12f, 0.16f, 0.92f);
+			debug_text_add_color(&a->text, panel_x + 22.0f * ui, 326.0f * ui,
+					     22.0f * ui, 0.95f, 0.92f, 0.82f, 0.98f, "%s", hint);
+			if (a->lan.phase == LAN_PHASE_HOSTING) {
+				net_local_ipv4(ip, sizeof(ip));
+				snprintf(line, sizeof(line), "Share this address: %s:%d",
+					 ip, HOP_LAN_PORT);
+				debug_text_add_color(&a->text, panel_x + 22.0f * ui, 360.0f * ui,
+						     22.0f * ui, 0.62f, 0.90f, 1.0f, 1.0f, "%s", line);
+			}
+			debug_text_add_color(&a->text, panel_x + 22.0f * ui,
+					     430.0f * ui, 19.0f * ui,
+					     0.86f, 0.88f, 0.92f, 0.95f,
+					     "Press Enter or Esc to cancel");
+			return;
+		}
+		if (a->lan.phase == LAN_PHASE_DISCONNECTED || a->lan.phase == LAN_PHASE_IDLE) {
+			debug_text_add_color(&a->text, panel_x + 22.0f * ui,
+					     330.0f * ui, 20.0f * ui,
+					     0.95f, 0.72f, 0.45f, 0.95f,
+					     "Press Enter or Esc to return to LAN menu");
+			return;
+		}
+
+		if (host) {
+			const char *labels[6] = {
+				"Your fighter", "Map", "Rounds to win",
+				"Ready", "Start match", "Leave lobby"
+			};
+			char vals[6][96];
+
+			snprintf(vals[0], sizeof(vals[0]), "%s", character_name((enum char_kind)a->lan.host_char));
+			snprintf(vals[1], sizeof(vals[1]), "%s", level_map_name(a->lan.map_id));
+			snprintf(vals[2], sizeof(vals[2]), "%d", a->lan.rounds_to_win);
+			snprintf(vals[3], sizeof(vals[3]), "%s  (Guest: %s)",
+				 a->lan.host_ready ? "READY" : "NOT READY",
+				 a->lan.client_ready ? "READY" : "NOT READY");
+			snprintf(vals[4], sizeof(vals[4]), "%s",
+				 lan_host_can_start(&a->lan) ? "ENTER TO START" : "Waiting for both ready");
+			snprintf(vals[5], sizeof(vals[5]), "%s", "Enter or Esc leaves");
+			for (int i = 0; i < 6; i++) {
+				float y = ry + (float)i * rstep;
+				bool sel = (a->menu_index == i);
+
+				debug_text_rect(&a->text, panel_x, y, panel_w, 36.0f * ui,
+						sel ? 0.20f : 0.11f,
+						sel ? 0.28f : 0.13f,
+						sel ? 0.34f : 0.17f, 0.95f);
+				debug_text_add_color(&a->text, panel_x + 18.0f * ui, y + 7.0f * ui,
+						     21.0f * ui, 0.90f, 0.92f, 0.96f, 0.95f,
+						     "%s", labels[i]);
+				if (vals[i][0]) {
+					float vw = debug_text_measure(&a->text, 21.0f * ui, vals[i]);
+
+					debug_text_add_color(&a->text, panel_x + panel_w - 18.0f * ui - vw,
+							     y + 7.0f * ui, 21.0f * ui,
+							     (i == 3 && a->lan.host_ready) ? 0.55f : 0.95f,
+							     (i == 3 && a->lan.host_ready) ? 0.95f : 0.88f,
+							     (i == 3 && a->lan.host_ready) ? 0.62f : 0.65f,
+							     1.0f, "%s", vals[i]);
+				}
+			}
+			{
+				char info[128];
+
+				snprintf(info, sizeof(info), "Guest is playing: %s",
+					 character_name((enum char_kind)a->lan.client_char));
+				debug_text_add_color(&a->text, panel_x + 18.0f * ui,
+						     ry + 6.0f * rstep + 8.0f * ui,
+						     18.0f * ui, 0.70f, 0.80f, 0.90f, 0.9f,
+						     "%s", info);
+			}
+		} else {
+			const char *labels[3];
+			char vals[3][96];
+
+			labels[0] = "Your fighter";
+			snprintf(vals[0], sizeof(vals[0]), "%s",
+				 character_name((enum char_kind)a->lan.client_char));
+			labels[1] = "Ready";
+			snprintf(vals[1], sizeof(vals[1]), "%s  (Host: %s)",
+				 a->lan.client_ready ? "READY" : "NOT READY",
+				 a->lan.host_ready ? "READY" : "NOT READY");
+			labels[2] = "Leave lobby";
+			snprintf(vals[2], sizeof(vals[2]), "%s",
+				 a->lan.pending_action == LAN_ACTION_RETURN_LOBBY ? "Leaving..." : "");
+			for (int i = 0; i < 3; i++) {
+				float y = ry + (float)i * rstep;
+				bool sel = (a->menu_index == i);
+
+				debug_text_rect(&a->text, panel_x, y, panel_w, 36.0f * ui,
+						sel ? 0.20f : 0.11f,
+						sel ? 0.28f : 0.13f,
+						sel ? 0.34f : 0.17f, 0.95f);
+				debug_text_add_color(&a->text, panel_x + 18.0f * ui, y + 7.0f * ui,
+						     21.0f * ui, 0.90f, 0.92f, 0.96f, 0.95f,
+						     "%s", labels[i]);
+				if (vals[i][0]) {
+					float vw = debug_text_measure(&a->text, 21.0f * ui, vals[i]);
+
+					debug_text_add_color(&a->text, panel_x + panel_w - 18.0f * ui - vw,
+							     y + 7.0f * ui, 21.0f * ui,
+							     i == 1 && a->lan.client_ready ? 0.55f : 0.95f,
+							     i == 1 && a->lan.client_ready ? 0.95f : 0.88f,
+							     i == 1 && a->lan.client_ready ? 0.62f : 0.65f,
+							     1.0f, "%s", vals[i]);
+				}
+			}
+			snprintf(line, sizeof(line), "Host settings: %s - %d rounds",
+				 level_map_name(a->lan.map_id), a->lan.rounds_to_win);
+			debug_text_add_color(&a->text, panel_x + 18.0f * ui,
+					     ry + 3.0f * rstep + 8.0f * ui, 18.0f * ui,
+					     0.72f, 0.80f, 0.88f, 0.9f, "%s", line);
+		}
+		debug_text_add_color(&a->text, panel_x + 14.0f * ui,
+				     592.0f * ui, 16.0f * ui,
+				     0.70f, 0.76f, 0.82f, 0.9f,
+				     "W/S select  A/D or Left/Right adjust  Enter toggle/confirm  Esc leave");
+		(void)y0;
 	}
 }
 
@@ -1743,28 +2114,85 @@ static void draw_menu(struct app *a)
 	float cx = (float)a->renderer.width * 0.5f;
 	float ui = UI_SCALE;
 	float panel_x,panel_w,y0,item_h;
-	const char *title = "HOP";
-	const char *subtitle = "N64 style fighting";
+	const char *subtitle = "Melee-inspired 3D platform fighter";
+	float logo_anim, logo_dy;
 	app_menu_layout(a, &panel_x, &panel_w, &y0, &item_h);
-	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,72.0f*ui,title)*0.5f, 90.0f*ui, 72.0f*ui, 0.95f,0.85f,0.25f,1.0f, "%s", title);
-	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,24.0f*ui,subtitle)*0.5f, 165.0f*ui, 24.0f*ui, 0.85f,0.88f,0.92f,0.95f, "%s", subtitle);
-
+	intro_logo_motion(a->menu_time, &logo_anim, &logo_dy);
+	draw_hop_logo(a, cx, 44.0f * ui + logo_dy * 0.55f * ui,
+		      100.0f * ui * logo_anim, a->menu_time, true);
+	debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,24.0f*ui,subtitle)*0.5f,
+			     175.0f*ui, 24.0f*ui, 0.85f,0.88f,0.92f,0.95f, "%s", subtitle);
+	if (a->menu_page == MENU_LAN) {
+		draw_lan_menu(a, cx, ui, panel_x, panel_w, y0, item_h);
+		return;
+	}
 	if (a->menu_page == MENU_HOME) {
-		const char *labels[2] = { "Play with bots", "Leave" };
-		const char *sub = "Configure a local match vs bots";
+		const char *labels[4] = { "Play with bots", "LAN 1v1", "Options", "Leave" };
 		float bw=420.0f*ui, bx=cx-bw*0.5f, by=300.0f*ui;
-		int i;
-		debug_text_add_color(&a->text, cx - debug_text_measure(&a->text,22.0f*ui,sub)*0.5f, 235.0f*ui, 22.0f*ui, 0.8f,0.85f,0.9f,0.95f, "%s", sub);
-		for (i = 0; i < 2; i++) {
+		for (int i = 0; i < 4; i++) {
 			float y = by + (float)i * 56.0f*ui;
 			bool sel = (a->menu_index == i);
 			debug_text_rect(&a->text, bx, y, bw, 44.0f*ui, sel?0.28f:0.14f, sel?0.24f:0.12f, sel?0.12f:0.16f, 0.95f);
 			debug_text_add_color(&a->text, bx+24.0f*ui, y+10.0f*ui, 24.0f*ui, 1,0.95f,0.7f,1, "%s", labels[i]);
 		}
-		debug_text_add_color(&a->text, cx-170.0f*ui, 430.0f*ui, 18.0f*ui, 0.75f,0.75f,0.75f,0.9f, "Enter/Click select");
 		return;
 	}
-
+	if (a->menu_page == MENU_OPTIONS) {
+		float oy = 290.0f*ui;
+		float row_step = 66.0f*ui;
+		const char *heading = "OPTIONS";
+		debug_text_add_color(&a->text, cx - debug_text_measure(&a->text, 36.0f*ui, heading)*0.5f,
+				     205.0f*ui, 36.0f*ui, 0.95f, 0.85f, 0.25f, 1.0f, "%s", heading);
+		for (int i = 0; i < 3; i++) {
+			float y = oy + (float)i * row_step;
+			bool sel = (a->menu_index == i);
+			debug_text_rect(&a->text, panel_x, y, panel_w, 56.0f*ui,
+					sel?0.28f:0.14f, sel?0.24f:0.12f, sel?0.12f:0.16f, 0.95f);
+			if (i == 0) {
+				const char *val = a->crt_effect ? "ON" : "OFF";
+				float vw = debug_text_measure(&a->text, 24.0f*ui, val);
+				debug_text_add_color(&a->text, panel_x+24.0f*ui, y+14.0f*ui, 24.0f*ui,
+						     1, 0.95f, 0.7f, 1, "Old monitor effect");
+				debug_text_add_color(&a->text, panel_x+panel_w-24.0f*ui-vw, y+14.0f*ui, 24.0f*ui,
+						     a->crt_effect?0.55f:0.75f,
+						     a->crt_effect?0.95f:0.75f,
+						     a->crt_effect?0.65f:0.75f, 1, "%s", val);
+			} else if (i == 1) {
+				float span = CRT_CURVATURE_MAX - CRT_CURVATURE_MIN;
+				float t = span > 0.0001f ? (a->crt_curvature - CRT_CURVATURE_MIN) / span : 0.0f;
+				char pct[16];
+				float bar_x = panel_x + 24.0f*ui;
+				float bar_w = panel_w - 48.0f*ui;
+				float bar_y = y + 34.0f*ui;
+				float bar_h = 10.0f*ui;
+				if (t < 0.0f) t = 0.0f;
+				if (t > 1.0f) t = 1.0f;
+				snprintf(pct, sizeof(pct), "%.0f%%", t * 100.0f);
+				debug_text_add_color(&a->text, panel_x+24.0f*ui, y+6.0f*ui, 21.0f*ui,
+						     1, 0.95f, 0.7f, 1, "Screen curvature");
+				{
+					float vw = debug_text_measure(&a->text, 21.0f*ui, pct);
+					debug_text_add_color(&a->text, panel_x+panel_w-24.0f*ui-vw, y+6.0f*ui, 21.0f*ui,
+							     0.85f, 0.92f, 1.0f, 1, "%s", pct);
+				}
+				debug_text_rect(&a->text, bar_x, bar_y, bar_w, bar_h, 0.10f, 0.11f, 0.14f, 0.95f);
+				debug_text_rect(&a->text, bar_x, bar_y, bar_w * t, bar_h,
+						sel?0.95f:0.55f, sel?0.78f:0.68f, sel?0.25f:0.90f, 0.98f);
+				debug_text_rect(&a->text, bar_x + bar_w * t - 3.0f*ui, bar_y - 3.0f*ui,
+						6.0f*ui, bar_h + 6.0f*ui, 1.0f, 0.96f, 0.82f, 1.0f);
+			} else {
+				debug_text_add_color(&a->text, panel_x+24.0f*ui, y+14.0f*ui, 24.0f*ui,
+						     1, 0.95f, 0.7f, 1, "Back");
+			}
+		}
+		debug_text_add_color(&a->text, panel_x+14.0f*ui, oy+row_step*3.0f + 6.0f*ui, 17.0f*ui,
+				     0.78f, 0.82f, 0.86f, 0.95f,
+				     "Scanlines, curved tube, vignette, phosphor tint and analog grain.");
+		debug_text_add_color(&a->text, panel_x+14.0f*ui, oy+row_step*3.0f + 30.0f*ui, 16.0f*ui,
+				     0.70f, 0.74f, 0.78f, 0.9f,
+				     "Left/Right adjusts  Enter toggles/advances  Esc/B goes back");
+		return;
+	}
 	{
 		char vals[8][96];
 		menu_draw_char_picker(a, panel_x + 20.0f*ui, 210.0f*ui, 280.0f*ui, "You", a->player_char, a->menu_index==0);
@@ -1782,203 +2210,92 @@ static void draw_menu(struct app *a)
 			debug_text_rect(&a->text, panel_x, y-8.0f*ui, panel_w, 36.0f*ui, sel?0.24f:0.12f, sel?0.22f:0.12f, sel?0.14f:0.14f, 0.95f);
 			debug_text_add_color(&a->text, panel_x+24.0f*ui, y, 22.0f*ui, 1, sel?0.95f:0.82f, sel?0.65f:0.82f, 1, "%s", vals[i]);
 		}
-		debug_text_add_color(&a->text, cx-260.0f*ui, 625.0f*ui, 18.0f*ui, 0.75f,0.75f,0.75f,0.9f, "Arrows/A/D change   Enter click select   Esc back");
+	}
+}
+static void draw_space_background(const struct app *a)
+{
+	int i;
+
+	for (i = 0; i < 320; i++) {
+		float fi = (float)i;
+		float x = sinf(fi * 12.9898f) * 85.0f;
+		float y = -2.0f + fabsf(sinf(fi * 78.233f + 0.5f)) * 55.0f;
+		float z = cosf(fi * 37.719f) * 85.0f;
+		float ssz = 0.03f + 0.03f * (float)(i % 4);
+		float tw = 0.55f + 0.45f * (0.5f + 0.5f * sinf(a->menu_time * (0.6f + 0.10f * (float)(i % 7)) + fi * 0.9f));
+		vec3 pos = { x, y, z };
+		vec3 half = { ssz, ssz, ssz };
+		vec3 tint = { 0.82f * tw, 0.90f * tw, 1.0f * tw };
+
+		if (fabsf(x) < 14.0f && fabsf(z) < 14.0f && y < 20.0f)
+			continue;
+		if ((i % 17) == 0) { tint[0] = 1.0f * tw; tint[1] = 0.86f * tw; tint[2] = 0.55f * tw; }
+		else if ((i % 19) == 0) { tint[0] = 0.72f * tw; tint[1] = 0.82f * tw; tint[2] = 1.0f * tw; }
+		else if ((i % 23) == 0) { tint[0] = 1.0f * tw; tint[1] = 0.72f * tw; tint[2] = 0.78f * tw; }
+		if ((i % 29) == 0) { half[0] *= 1.8f; half[1] *= 1.8f; half[2] *= 1.8f; }
+		renderer_box(&a->renderer, pos, half, tint);
+	}
+	/* distant star clusters */
+	for (i = 0; i < 40; i++) {
+		float fi = (float)i;
+		float cx = sinf(fi * 4.1f) * 55.0f;
+		float cy = 18.0f + cosf(fi * 2.7f) * 18.0f;
+		float cz = cosf(fi * 4.1f) * 55.0f;
+		float jx = sinf(fi * 33.1f) * 2.2f;
+		float jy = cosf(fi * 21.7f) * 1.4f;
+		float jz = sinf(fi * 19.3f) * 2.2f;
+		vec3 pos = { cx + jx, cy + jy, cz + jz };
+		vec3 half = { 0.04f, 0.04f, 0.04f };
+		vec3 tint = { 0.95f, 0.95f, 1.0f };
+		if (fabsf(pos[0]) < 14.0f && fabsf(pos[2]) < 14.0f && pos[1] < 20.0f)
+			continue;
+		renderer_box(&a->renderer, pos, half, tint);
+	}
+	{
+		vec3 p = { -30.0f, 20.0f, -52.0f }; vec3 h = { 2.8f, 2.8f, 2.8f }; vec3 t = { 0.34f, 0.20f, 0.56f };
+		renderer_box(&a->renderer, p, h, t);
+	}
+	{
+		vec3 p = { 38.0f, 26.0f, -44.0f }; vec3 h = { 1.4f, 1.4f, 1.4f }; vec3 t = { 0.20f, 0.46f, 0.78f };
+		renderer_box(&a->renderer, p, h, t);
+	}
+	{
+		vec3 p = { 6.0f, 34.0f, -58.0f }; vec3 h = { 0.9f, 0.9f, 0.9f }; vec3 t = { 0.75f, 0.35f, 0.45f };
+		renderer_box(&a->renderer, p, h, t);
 	}
 }
 
 static void app_draw_level(const struct app *a)
 {
 	vec3 tint;
-
 	for (int i = 0; i < a->level.count; i++) {
 		const struct box *b = &a->level.boxes[i];
-		vec3 center;
-		vec3 half;
-		float sx, sy, sz;
-
+		vec3 center, half;
 		center[0] = (b->min[0] + b->max[0]) * 0.5f;
 		center[1] = (b->min[1] + b->max[1]) * 0.5f;
 		center[2] = (b->min[2] + b->max[2]) * 0.5f;
 		half[0] = (b->max[0] - b->min[0]) * 0.5f;
 		half[1] = (b->max[1] - b->min[1]) * 0.5f;
 		half[2] = (b->max[2] - b->min[2]) * 0.5f;
-		sx = half[0] * 2.0f;
-		sy = half[1] * 2.0f;
-		sz = half[2] * 2.0f;
-
-		if (a->map_id == 0) {
-			/* Forest palette */
-			if (sy <= 1.05f && sx >= 8.0f && sz >= 8.0f) {
-				/* ground */
-				tint[0] = 0.28f; tint[1] = 0.36f; tint[2] = 0.20f;
-			} else if (sx <= 0.9f && sz <= 0.9f && sy >= 2.0f) {
-				/* trunk */
-				tint[0] = 0.38f; tint[1] = 0.24f; tint[2] = 0.14f;
-			} else if (sx >= 2.0f && sz >= 2.0f && b->min[1] >= 1.8f) {
-				/* canopy */
-				tint[0] = 0.18f; tint[1] = 0.42f + 0.04f * (float)(i % 3); tint[2] = 0.16f;
-			} else if (b->max[1] <= 1.3f && sy <= 1.2f) {
-				/* stumps/logs/rocks */
-				tint[0] = 0.42f; tint[1] = 0.32f; tint[2] = 0.20f;
+		{
+			/* Battlefield Space palette */
+			if (b->min[1] >= 1.8f) {
+				tint[0] = 0.72f; tint[1] = 0.78f; tint[2] = 0.92f;
+			} else if (b->min[1] >= 0.5f) {
+				tint[0] = 0.56f; tint[1] = 0.64f; tint[2] = 0.84f;
+			} else if (b->max[1] >= -0.05f && b->min[1] <= 0.05f) {
+				tint[0] = 0.36f; tint[1] = 0.45f; tint[2] = 0.64f;
+			} else if (b->max[1] > -1.0f) {
+				tint[0] = 0.24f; tint[1] = 0.30f; tint[2] = 0.48f;
 			} else {
-				tint[0] = 0.34f; tint[1] = 0.28f; tint[2] = 0.18f;
+				tint[0] = 0.16f; tint[1] = 0.20f; tint[2] = 0.36f;
 			}
-		} else {
-			tint[0] = 0.90f;
-			tint[1] = 0.45f + 0.05f * (float)(i % 3);
-			tint[2] = 0.20f;
-			if (i == a->level.count - 1) {
-				tint[0] = 0.95f;
-				tint[1] = 0.80f;
-				tint[2] = 0.25f;
-			}
+			/* subtle neon edge tint by index */
+			tint[0] += 0.01f * (float)(i % 2);
+			tint[2] += 0.02f * (float)((i / 2) % 2);
 		}
 		renderer_box(&a->renderer, center, half, tint);
 	}
-}
-
-static void draw_laser_beam(struct app *a, const struct actor *owner)
-{
-	vec3 start, endv, dir;
-	float len;
-	float pulse;
-
-	if (!owner->laser_beam_active)
-		return;
-	glm_vec3_copy((float *)owner->laser_beam_start, start);
-	glm_vec3_copy((float *)owner->laser_beam_end, endv);
-	glm_vec3_sub(endv, start, dir);
-	len = glm_vec3_norm(dir);
-	if (len < 0.001f)
-		return;
-	pulse = 0.85f + 0.15f * sinf((float)a->sim_time * 22.0f);
-	{
-		renderer_fx_begin(&a->renderer, &a->camera);
-		/* Smooth blue beam (slows target, no damage) */
-		{
-			vec4 outer = { 0.20f, 0.55f, 1.0f, 0.10f * pulse };
-			vec4 inner = { 0.35f, 0.75f, 1.0f, 0.22f * pulse };
-			vec4 core  = { 0.75f, 0.92f, 1.0f, 0.85f };
-			renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 2.8f, outer);
-			renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 1.2f, inner);
-			renderer_fx_beam(&a->renderer, start, endv, LASER_BEAM_THICKNESS * 0.35f, core);
-		}
-
-		/* Muzzle/impact effects */
-		{
-			vec4 glow  = { 0.30f, 0.70f, 1.0f, 0.35f * pulse };
-			vec4 spark = { 0.75f, 0.92f, 1.0f, 0.75f * pulse };
-			int i;
-			renderer_fx_box(&a->renderer, start, (vec3){ 0.07f, 0.07f, 0.07f }, glow);
-			renderer_fx_box(&a->renderer, start, (vec3){ 0.025f, 0.025f, 0.025f }, spark);
-			renderer_fx_box(&a->renderer, endv, (vec3){ 0.10f, 0.10f, 0.10f }, glow);
-			renderer_fx_box(&a->renderer, endv, (vec3){ 0.035f, 0.035f, 0.035f }, spark);
-			for (i = 0; i < 4; i++) {
-				float a1 = (float)i * 1.5707963f + (float)a->sim_time * 10.0f;
-				vec3 sp = {
-					endv[0] + cosf(a1) * 0.08f,
-					endv[1] + sinf(a1 * 1.3f) * 0.06f,
-					endv[2] + sinf(a1) * 0.08f
-				};
-				vec4 sc = { 0.35f, 0.80f, 1.0f, 0.28f * pulse };
-				renderer_fx_box(&a->renderer, sp, (vec3){ 0.018f, 0.018f, 0.018f }, sc);
-			}
-		}
-	}
-	renderer_fx_end(&a->renderer);
-}
-
-static void draw_flash_fx(struct app *a)
-{
-	vec3 p;
-	float len;
-	float tnorm;
-	int i;
-
-	if (a->flash_fx_timer <= 0.0f)
-		return;
-	tnorm = a->flash_fx_timer / FLASH_FX_DURATION;
-	if (tnorm < 0.0f) tnorm = 0.0f;
-	if (tnorm > 1.0f) tnorm = 1.0f;
-
-	{
-		vec3 dir;
-		glm_vec3_sub(a->flash_fx_end, a->flash_fx_start, dir);
-		len = glm_vec3_norm(dir);
-		if (len < 0.001f)
-			return;
-	}
-
-	renderer_fx_begin(&a->renderer, &a->camera);
-	for (i = 0; i <= 16; i++) {
-		float t = (float)i / 16.0f;
-		vec4 c = { 0.35f, 0.95f, 1.0f, 0.18f * tnorm };
-		glm_vec3_lerp(a->flash_fx_start, a->flash_fx_end, t, p);
-		p[1] += a->krisp.body.height * 0.5f;
-		renderer_fx_box(&a->renderer, p, (vec3){ 0.18f, 0.18f, 0.18f }, c);
-	}
-	for (i = 0; i <= 16; i++) {
-		float t = (float)i / 16.0f;
-		vec4 c = { 0.75f, 1.0f, 1.0f, 0.35f * tnorm };
-		glm_vec3_lerp(a->flash_fx_start, a->flash_fx_end, t, p);
-		p[1] += a->krisp.body.height * 0.5f;
-		renderer_fx_box(&a->renderer, p, (vec3){ 0.07f, 0.07f, 0.07f }, c);
-	}
-	for (i = 1; i <= 3; i++) {
-		float t = (float)i / 4.0f;
-		float aalpha = (0.22f * tnorm) * (1.0f - t);
-		vec4 c = { 0.25f, 0.85f, 1.0f, aalpha };
-		vec4 c2 = { 0.7f, 1.0f, 1.0f, aalpha * 0.7f };
-		vec3 gp;
-		glm_vec3_lerp(a->flash_fx_start, a->flash_fx_end, t, gp);
-		renderer_fx_box(&a->renderer, (vec3){ gp[0], gp[1] + a->krisp.body.height * 0.45f, gp[2] }, (vec3){ 0.22f, 0.45f, 0.18f }, c);
-		renderer_fx_box(&a->renderer, (vec3){ gp[0], gp[1] + a->krisp.body.height * 0.92f, gp[2] }, (vec3){ 0.16f, 0.16f, 0.16f }, c2);
-	}
-	{
-		vec4 burst = { 0.45f, 1.0f, 1.0f, 0.30f * tnorm };
-		vec4 burst2 = { 0.8f, 1.0f, 1.0f, 0.45f * tnorm };
-		vec3 s = { a->flash_fx_start[0], a->flash_fx_start[1] + a->krisp.body.height * 0.5f, a->flash_fx_start[2] };
-		vec3 e = { a->flash_fx_end[0], a->flash_fx_end[1] + a->krisp.body.height * 0.5f, a->flash_fx_end[2] };
-		renderer_fx_box(&a->renderer, s, (vec3){ 0.35f, 0.55f, 0.35f }, burst);
-		renderer_fx_box(&a->renderer, s, (vec3){ 0.12f, 0.20f, 0.12f }, burst2);
-		renderer_fx_box(&a->renderer, e, (vec3){ 0.35f, 0.55f, 0.35f }, burst);
-		renderer_fx_box(&a->renderer, e, (vec3){ 0.12f, 0.20f, 0.12f }, burst2);
-	}
-	renderer_fx_end(&a->renderer);
-}
-
-static void draw_robot(struct app *a, const struct actor *owner)
-{
-	vec3 pos;
-	float pulse;
-
-	if (!owner->has_laser)
-		return;
-	robot_world_pos(owner, pos);
-	pulse = 0.85f + 0.15f * sinf((float)a->sim_time * 8.0f);
-
-	renderer_box(&a->renderer, pos,
-		     (vec3){ ROBOT_BODY_SCALE * 0.5f, ROBOT_BODY_SCALE * 0.35f, ROBOT_BODY_SCALE * 0.5f },
-		     (vec3){ 0.35f * pulse, 0.75f * pulse, 0.95f });
-	{
-		vec3 eye = { pos[0], pos[1], pos[2] + ROBOT_BODY_SCALE * 0.25f };
-		renderer_box(&a->renderer, eye,
-			     (vec3){ ROBOT_EYE_SCALE * 0.5f, ROBOT_EYE_SCALE * 0.5f, ROBOT_EYE_SCALE * 0.2f },
-			     (vec3){ 1.0f, 0.25f, 0.25f });
-	}
-	{
-		vec3 ant = { pos[0], pos[1] + ROBOT_BODY_SCALE * 0.45f, pos[2] };
-		renderer_box(&a->renderer, ant,
-			     (vec3){ 0.015f, 0.07f, 0.015f },
-			     (vec3){ 0.9f, 0.9f, 0.9f });
-	}
-}
-
-static int actor_punch_anim(const struct app *a, const struct actor *ac)
-{
-	if (ac->punch_combo_step == 1) return a->player_anim_punch2;
-	if (ac->punch_combo_step == 2) return a->player_anim_punch3;
-	return a->player_anim_punch1;
 }
 
 static void draw_actor_model(struct app *a, const struct actor *ac, vec3 tint)
@@ -1987,12 +2304,56 @@ static void draw_actor_model(struct app *a, const struct actor *ac, vec3 tint)
 		vec3 mpos;
 		int anim = a->player_anim_idle;
 		float anim_time = ac->anim_time;
+		float facing = ac->facing;
 		float speed = sqrtf(ac->body.vel[0] * ac->body.vel[0] + ac->body.vel[2] * ac->body.vel[2]);
+		float scale = a->player_model_scale * character_get(ac->kind)->scale;
 
-		if (ac->punch_anim_timer > 0.0f) {
+		if (ac->combat.grab_throw_anim > 0.0f) {
 			float dur;
-			anim = actor_punch_anim(a, ac);
-			anim_time = PUNCH_ANIM_TIME - ac->punch_anim_timer;
+			anim = a->player_anim_grab_throw;
+			anim_time = GRAB_THROW_ANIM_TIME - ac->combat.grab_throw_anim;
+			dur = model_anim_duration(&a->player_model, anim);
+			if (dur > 0.02f) {
+				float max_t = dur - 0.02f;
+				if (anim_time > max_t) anim_time = max_t;
+				if (anim_time < 0.0f) anim_time = 0.0f;
+			}
+		} else if (ac->combat.grab_startup > 0.0f) {
+			float dur;
+			anim = a->player_anim_grab_startup;
+			anim_time = GRAB_STARTUP - ac->combat.grab_startup;
+			dur = model_anim_duration(&a->player_model, anim);
+			if (dur > 0.02f) {
+				float max_t = dur - 0.02f;
+				if (anim_time > max_t) anim_time = max_t;
+				if (anim_time < 0.0f) anim_time = 0.0f;
+			}
+		} else if (ac->combat.grab_hold > 0.0f || ac->grab_target) {
+			float dur;
+			anim = a->player_anim_grab_hold;
+			anim_time = GRAB_HOLD_TIME - ac->combat.grab_hold;
+			dur = model_anim_duration(&a->player_model, anim);
+			if (dur > 0.02f) {
+				float max_t = dur - 0.02f;
+				if (anim_time > max_t) anim_time = max_t;
+				if (anim_time < 0.0f) anim_time = 0.0f;
+			}
+		} else if (ac->combat.grab_recovery > 0.0f) {
+			float dur;
+			anim = a->player_anim_grab_startup;
+			anim_time = ac->anim_time;
+			dur = model_anim_duration(&a->player_model, anim);
+			if (dur > 0.02f) {
+				float max_t = dur - 0.02f;
+				if (anim_time > max_t) anim_time = max_t;
+				if (anim_time < 0.0f) anim_time = 0.0f;
+			}
+		} else if (ac->moves.anim_timer > 0.0f && ac->moves.move) {
+			float dur;
+			int step = ac->moves.chain_index;
+			if (step < 0) step = 0;
+			anim = (step == 0) ? a->player_anim_punch1 : (step == 1 ? a->player_anim_punch2 : a->player_anim_punch3);
+			anim_time = ac->moves.elapsed;
 			dur = model_anim_duration(&a->player_model, anim);
 			if (dur > 0.02f) {
 				float max_t = dur - 0.02f;
@@ -2011,15 +2372,35 @@ static void draw_actor_model(struct app *a, const struct actor *ac, vec3 tint)
 			idle_look_anim(a, &anim, &anim_time);
 		}
 		if (anim < 0) anim = 0;
-
-		glm_vec3_copy((float *)ac->body.pos, mpos);
+		if (a->lan_remote_render && ac == &a->bots[0]) {
+			glm_vec3_copy(a->lan_remote_pos, mpos);
+			facing = a->lan_remote_facing;
+		} else {
+			glm_vec3_copy((float *)ac->body.pos, mpos);
+			if (ac == &a->krisp && a->lan.role == LAN_ROLE_CLIENT &&
+			    a->lan.phase == LAN_PHASE_PLAYING)
+				glm_vec3_add(mpos, a->lan_corr_pos, mpos);
+		}
 		mpos[1] += PLAYER_MODEL_Y_OFFSET;
 		model_draw_animated(&a->renderer, &a->player_model, mpos,
-				    ac->facing + PLAYER_MODEL_YAW_OFFSET, a->player_model_scale,
+				    facing + PLAYER_MODEL_YAW_OFFSET, scale,
 				    anim, anim_time, tint);
 	} else {
-		vec3 center = { ac->body.pos[0], ac->body.pos[1] + ac->body.height * 0.5f, ac->body.pos[2] };
+		vec3 center;
 		vec3 half = { ac->body.radius, ac->body.height * 0.5f, ac->body.radius };
+
+		if (a->lan_remote_render && ac == &a->bots[0]) {
+			center[0] = a->lan_remote_pos[0];
+			center[1] = a->lan_remote_pos[1] + ac->body.height * 0.5f;
+			center[2] = a->lan_remote_pos[2];
+		} else {
+			center[0] = ac->body.pos[0];
+			center[1] = ac->body.pos[1] + ac->body.height * 0.5f;
+			center[2] = ac->body.pos[2];
+			if (ac == &a->krisp && a->lan.role == LAN_ROLE_CLIENT &&
+			    a->lan.phase == LAN_PHASE_PLAYING)
+				glm_vec3_add(center, a->lan_corr_pos, center);
+		}
 		renderer_box(&a->renderer, center, half, tint);
 	}
 }
@@ -2027,75 +2408,126 @@ static void draw_actor_model(struct app *a, const struct actor *ac, vec3 tint)
 static void draw_actor(struct app *a, const struct actor *ac)
 {
 	vec3 tint;
-
-	if (!ac->alive)
+	if (!ac->alive) return;
+	if (ac->combat.respawn_invuln > 0.0f &&
+	    fmodf(ac->combat.respawn_invuln, HOP_RESPAWN_FLASH_PERIOD * 2.0f) > HOP_RESPAWN_FLASH_PERIOD)
 		return;
 	glm_vec3_copy((float *)ac->tint, tint);
-	if (ac->slow_timer > 0.0f) {
-		tint[0] = 0.45f; tint[1] = 0.75f; tint[2] = 1.0f;
-	}
-	if (ac->hit_flash > 0.0f) {
-		tint[0] = 1.0f; tint[1] = 0.25f; tint[2] = 0.25f;
-	}
+	if (ac->hit_flash > 0.0f) { tint[0]=1.0f; tint[1]=0.25f; tint[2]=0.25f; }
 	draw_actor_model(a, ac, tint);
 }
 
-static void draw_world(struct app *a)
+static void draw_combat_fx(struct app *a, const struct camera *cam)
 {
-	renderer_begin(&a->renderer, &a->camera);
+	int i;
+	for (i = -1; i < a->bot_count; i++) {
+		const struct actor *ac = (i < 0) ? &a->krisp : &a->bots[i];
+		vec3 center;
+		if (!ac->alive) continue;
+		if (!ac->combat.shielding && ac->combat.tech_intangible <= 0.0f && ac->combat.l_cancel_flash_timer <= 0.0f && ac->combat.dodge_intangible <= 0.0f)
+			continue;
+		renderer_fx_begin(&a->renderer, cam);
+		center[0] = ac->body.pos[0]; center[1] = ac->body.pos[1] + ac->body.height * 0.5f; center[2] = ac->body.pos[2];
+		if (ac->combat.shielding) {
+			float ratio = combat_shield_ratio(&ac->combat);
+			float size = SHIELD_SIZE_MIN + (1.0f - SHIELD_SIZE_MIN) * ratio;
+			float r = (ac->body.radius + 0.28f) * size;
+			vec3 half = { r, ac->body.height * (0.55f * size), r };
+			vec4 col = { 0.85f, 0.95f, 1.0f, 0.28f };
+			if (ac->combat.shield_flash > 0.0f) { col[0]=1.0f; col[1]=0.92f; col[2]=0.55f; col[3]=0.62f; }
+			else if (ratio < 0.35f) { col[0]=1.0f; col[1]=0.45f; col[2]=0.35f; col[3]=0.34f; }
+			renderer_fx_box(&a->renderer, center, half, col);
+		} else {
+			vec3 half = { ac->body.radius * 1.15f, ac->body.height * 0.55f, ac->body.radius * 1.15f };
+			vec4 col = { 1.0f, 1.0f, 1.0f, 0.26f };
+			if (ac->combat.l_cancel_flash_timer > 0.0f) { col[0]=0.45f; col[1]=1.0f; col[2]=0.6f; col[3]=0.42f; }
+			renderer_fx_box(&a->renderer, center, half, col);
+		}
+		renderer_fx_end(&a->renderer);
+	}
+}
+
+static void draw_projectiles(struct app *a, const struct camera *cam)
+{
+	int i;
+	renderer_fx_begin(&a->renderer, cam);
+	for (i = 0; i < MAX_PROJECTILES; i++) {
+		const struct projectile *p = &a->projectiles.items[i];
+		vec4 core, glow;
+		if (!p->active) continue;
+		if (p->kind == PROJECTILE_ORB) {
+			core[0]=0.35f; core[1]=0.9f; core[2]=1.0f; core[3]=0.9f;
+			glow[0]=0.2f; glow[1]=0.55f; glow[2]=0.9f; glow[3]=0.35f;
+		} else {
+			core[0]=1.0f; core[1]=0.55f; core[2]=0.9f; core[3]=0.9f;
+			glow[0]=0.8f; glow[1]=0.25f; glow[2]=0.65f; glow[3]=0.35f;
+		}
+		renderer_fx_box(&a->renderer, (float *)p->pos, (vec3){p->radius*1.2f,p->radius*1.2f,p->radius*1.2f}, glow);
+		renderer_fx_box(&a->renderer, (float *)p->pos, (vec3){p->radius*0.5f,p->radius*0.5f,p->radius*0.5f}, core);
+	}
+	for (i = 0; i < EXPLOSION_FX_SLOTS; i++) {
+		struct explosion_fx *e = &a->explosions[i];
+		float k, r;
+		vec4 c = {1.0f, 0.75f, 0.35f, 0.28f};
+		if (!e->active) continue;
+		k = 1.0f - (e->timer / EXPLOSION_FX_TIME);
+		if (k < 0.0f) k = 0.0f;
+		r = e->radius * (0.35f + 0.65f * k);
+		c[3] *= (1.0f - k);
+		renderer_fx_box(&a->renderer, e->pos, (vec3){r,r*0.35f,r}, c);
+	}
+	for (i = 0; i < 2; i++) {
+		struct explosion_fx *e = &a->respawn_fx[i];
+		float k, r;
+		vec4 c = {0.35f, 0.95f, 1.0f, 0.35f};
+		vec3 half;
+		if (!e->active) continue;
+		k = 1.0f - (e->timer / HOP_RESPAWN_FX_TIME);
+		if (k < 0.0f) k = 0.0f;
+		r = e->radius * (0.25f + 0.95f * k);
+		c[3] *= (1.0f - k);
+		half[0] = r; half[1] = 0.05f + r * 0.15f; half[2] = r;
+		renderer_fx_box(&a->renderer, e->pos, half, c);
+		half[0] = r * 0.35f; half[1] = r * 0.9f; half[2] = r * 0.35f;
+		c[3] *= 0.8f;
+		renderer_fx_box(&a->renderer, e->pos, half, c);
+	}
+	renderer_fx_end(&a->renderer);
+}
+static void draw_world_cam(struct app *a, const struct camera *cam)
+{
+	renderer_begin(&a->renderer, cam);
+	draw_space_background(a);
 	app_draw_level(a);
 
 	/* Shadow */
 	{
-		float best_y = -1000.0f;
-		bool found = false;
+		float best_y = -1000.0f; bool found = false;
 		for (int i = 0; i < a->level.count; i++) {
 			const struct box *b = &a->level.boxes[i];
 			if (a->krisp.body.pos[0] >= b->min[0] && a->krisp.body.pos[0] <= b->max[0] &&
 			    a->krisp.body.pos[2] >= b->min[2] && a->krisp.body.pos[2] <= b->max[2] &&
 			    b->max[1] <= a->krisp.body.pos[1] + 0.2f) {
-				if (!found || b->max[1] > best_y) {
-					best_y = b->max[1];
-					found = true;
-				}
+				if (!found || b->max[1] > best_y) { best_y = b->max[1]; found = true; }
 			}
 		}
 		if (found) {
 			float d = a->krisp.body.pos[1] - best_y;
-			float s = 1.0f - d * 0.08f;
-			if (s < 0.35f) s = 0.35f;
-			{
-				vec3 sc = { a->krisp.body.pos[0], best_y + 0.02f, a->krisp.body.pos[2] };
-				renderer_disc(&a->renderer, sc, a->krisp.body.radius * s, (vec3){0.15f, 0.15f, 0.15f});
-			}
+			float s = 1.0f - d * 0.08f; if (s < 0.35f) s = 0.35f;
+			{ vec3 sc = { a->krisp.body.pos[0], best_y + 0.02f, a->krisp.body.pos[2] }; renderer_disc(&a->renderer, sc, a->krisp.body.radius * s, (vec3){0.15f,0.15f,0.15f}); }
 		}
 	}
 
 	draw_actor(a, &a->krisp);
 	for (int i = 0; i < a->bot_count; i++) draw_actor(a, &a->bots[i]);
-	draw_robot(a, &a->krisp);
-	for (int i = 0; i < a->bot_count; i++) draw_robot(a, &a->bots[i]);
-	draw_laser_beam(a, &a->krisp);
-	for (int i = 0; i < a->bot_count; i++) draw_laser_beam(a, &a->bots[i]);
-	draw_flash_fx(a);
-	draw_pulses(a);
+	draw_combat_fx(a, cam);
+	draw_projectiles(a, cam);
+	draw_hit_fx(a, cam);
 }
 
-static void draw_actor_nameplate(struct app *a, const struct actor *ac)
+static void draw_world(struct app *a)
 {
-	float sx, sy;
-	bool ok;
-	float ui = UI_SCALE;
-	vec3 head = { ac->body.pos[0], ac->body.pos[1] + ac->body.height + 0.35f, ac->body.pos[2] };
-	world_to_screen_m(&a->camera, a->renderer.width, a->renderer.height, head, &sx, &sy, &ok);
-	if (!ok) return;
-	{
-		float name_w = debug_text_measure(&a->text, 24.0f * ui, ac->name);
-		float tx = sx - name_w * 0.5f;
-		float ty = sy - 12.0f * ui;
-		debug_text_rect(&a->text, tx - 4.0f*ui, ty - 2.0f*ui, name_w + 8.0f*ui, 24.0f*ui, 0.08f, 0.08f, 0.08f, 0.45f);
-		debug_text_add_color(&a->text, tx, ty, 24.0f*ui, 0.95f, 0.95f, 0.95f, 1.0f, "%s", ac->name);
-	}
+	draw_world_cam(a, &a->camera);
 }
 
 static void pct_color(float pct, float *r, float *g, float *b)
@@ -2113,39 +2545,61 @@ static void draw_hud(struct app *a)
 	float y = HUD_MARGIN * ui;
 	float pct = a->krisp.damage_pct;
 	float pr=1,pg=1,pb=1;
-	if (pct < 0.0f) pct = 0.0f;
+	const struct character_def *def = character_get(a->krisp.kind);
 	pct_color(pct, &pr, &pg, &pb);
-
-	/* HUD background panels for readability */
-	debug_text_rect(&a->text, x - 6.0f*ui, y - 6.0f*ui, 320.0f*ui, 132.0f*ui, 0.08f, 0.08f, 0.08f, 0.55f);
-
-	/* avatar */
+	debug_text_rect(&a->text, x - 6.0f*ui, y - 6.0f*ui, 340.0f*ui, 132.0f*ui, 0.08f, 0.08f, 0.08f, 0.55f);
 	debug_text_rect(&a->text, x, y, HUD_AVATAR_SIZE*ui, HUD_AVATAR_SIZE*ui, 0.08f, 0.10f, 0.14f, 0.85f);
-	debug_text_rect(&a->text, x + 4*ui, y + 4*ui, (HUD_AVATAR_SIZE - 8)*ui, (HUD_AVATAR_SIZE - 8)*ui, 0.18f, 0.35f, 0.45f, 0.9f);
+	debug_text_rect(&a->text, x + 4*ui, y + 4*ui, (HUD_AVATAR_SIZE - 8)*ui, (HUD_AVATAR_SIZE - 8)*ui, def->tint[0]*0.25f, def->tint[1]*0.25f, def->tint[2]*0.25f, 0.9f);
 	{
 		char initial[2] = { a->krisp.name && a->krisp.name[0] ? a->krisp.name[0] : '?', 0 };
 		debug_text_add_color(&a->text, x + 18.0f*ui, y + 18.0f*ui, 40.0f*ui, a->krisp.tint[0], a->krisp.tint[1], a->krisp.tint[2], 1.0f, "%s", initial);
 	}
 	debug_text_add_color(&a->text, x + 4.0f*ui, y + (HUD_AVATAR_SIZE + 6.0f)*ui, 20.0f*ui, 0.9f, 0.95f, 1.0f, 0.95f, "%s", a->krisp.name);
-
-	/* Damage percent */
 	{
 		float bx = x + (HUD_AVATAR_SIZE + 12.0f)*ui;
 		float by = y + 8.0f*ui;
 		debug_text_add_color(&a->text, bx, by - 4.0f*ui, 18.0f*ui, 0.95f, 0.85f, 0.85f, 0.95f, "DMG");
 		debug_text_add_color(&a->text, bx, by + 14.0f*ui, 44.0f*ui, pr, pg, pb, 1.0f, "%.0f%%", pct);
+		{
+			float sr = combat_shield_ratio(&a->krisp.combat);
+			float sx = bx, sy = by + 66.0f*ui, sw = 120.0f*ui;
+			debug_text_add_color(&a->text, sx, sy - 14.0f*ui, 15.0f*ui, 0.75f, 0.9f, 1.0f, 0.95f, "SHIELD");
+			debug_text_rect(&a->text, sx, sy, sw, 10.0f*ui, 0.14f, 0.14f, 0.18f, 0.9f);
+			debug_text_rect(&a->text, sx, sy, sw * sr, 10.0f*ui, sr < 0.35f ? 1.0f : 0.55f, sr < 0.35f ? 0.4f : 0.85f, sr < 0.35f ? 0.3f : 1.0f, 0.95f);
+		}
 	}
-
-	/* match score */
-	debug_text_rect(&a->text, (float)a->renderer.width * 0.5f - 110.0f*ui, 10.0f*ui, 240.0f*ui, 34.0f*ui, 0.08f, 0.08f, 0.08f, 0.55f);
-	debug_text_add_color(&a->text, (float)a->renderer.width * 0.5f - 90.0f*ui, 16.0f*ui, 22.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f,
+	debug_text_rect(&a->text, (float)a->renderer.width * 0.5f - 140.0f*ui, 10.0f*ui, 300.0f*ui, 56.0f*ui, 0.08f, 0.08f, 0.08f, 0.55f);
+	debug_text_add_color(&a->text, (float)a->renderer.width * 0.5f - 120.0f*ui, 16.0f*ui, 20.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f,
 			     "ROUNDS %d : %d  (to %d)", a->match.krisp_rounds, a->match.dummy_rounds, a->match.rounds_to_win);
+	debug_text_add_color(&a->text, (float)a->renderer.width * 0.5f - 120.0f*ui, 40.0f*ui, 18.0f*ui, 0.75f, 0.95f, 1.0f, 0.95f,
+			     "STOCKS %d : %d", a->match.player_stocks, a->match.opponent_stocks);
 
-	/* bot percent */
+	/* Opponent percents / LAN opponent status */
 	{
 		int bi; int alive = 0;
+		bool lan_match = a->bot_count > 0 &&
+				 a->match.screen != SCREEN_MENU &&
+				 a->lan.phase == LAN_PHASE_PLAYING;
 		for (bi = 0; bi < a->bot_count; bi++) if (a->bots[bi].alive) alive++;
-		debug_text_add_color(&a->text, HUD_MARGIN*ui, y + (HUD_AVATAR_SIZE + 30.0f)*ui, 18.0f*ui, 1.0f, 0.7f, 0.7f, 0.95f, "Bots alive: %d/%d (AI %d)", alive, a->bot_count, a->bot_ai_level);
+		if (lan_match) {
+			uint32_t ack = a->lan.input_ack;
+			if (a->lan.role == LAN_ROLE_CLIENT) {
+				const struct lan_snapshot *ls = lan_client_latest_snapshot(&a->lan);
+				ack = ls ? ls->ack_input : 0;
+			}
+			{
+				const char *quality = "good";
+				float qr = 0.55f, qg = 1.0f, qb = 0.65f;
+				if (a->lan.loss_hint > 0.5f || a->lan.ping_ms > HOP_LAN_LINK_OK_MS || a->lan.jitter_ms > 80.0f) {
+					quality = "poor"; qr = 1.0f; qg = 0.45f; qb = 0.35f;
+				} else if (a->lan.ping_ms > HOP_LAN_LINK_GOOD_MS || a->lan.jitter_ms > 35.0f) {
+					quality = "ok"; qr = 1.0f; qg = 0.86f; qb = 0.35f;
+				}
+				debug_text_add_color(&a->text, HUD_MARGIN*ui, y + (HUD_AVATAR_SIZE + 30.0f)*ui, 18.0f*ui, 0.7f, 0.9f, 1.0f, 0.95f, "Opponent: %s  Ping %.0fms  Jit %.0fms  ack:%u tx:%u", a->bots[0].name, a->lan.ping_ms, a->lan.jitter_ms, ack, a->lan.input_seq);
+				debug_text_add_color(&a->text, HUD_MARGIN*ui, y + (HUD_AVATAR_SIZE + 52.0f)*ui, 18.0f*ui, qr, qg, qb, 0.95f, "Link: %s%s", quality, a->lan.loss_hint > 0.5f ? " (packet loss)" : "");
+			}
+		} else
+			debug_text_add_color(&a->text, HUD_MARGIN*ui, y + (HUD_AVATAR_SIZE + 30.0f)*ui, 18.0f*ui, 1.0f, 0.7f, 0.7f, 0.95f, "Bots alive: %d/%d (AI %d)", alive, a->bot_count, a->bot_ai_level);
 		for (bi = 0; bi < a->bot_count; bi++) {
 			struct actor *bot = &a->bots[bi];
 			if (!bot->alive) continue;
@@ -2167,173 +2621,521 @@ static void draw_hud(struct app *a)
 		}
 	}
 
-	/* Krisp nameplate */
-	draw_actor_nameplate(a, &a->krisp);
-
-	/* ability bar (from Krisp's actor state) */
+	/* Move cooldown bar */
 	{
-		int slots = ABILITY_BAR_SLOTS;
-		float slot_w = 96.0f*ui;
-		float slot_h = 64.0f*ui;
-		float gap = 8.0f*ui;
+		static const char *labels[MOVE_SLOT_COUNT] = { "LMB", "RMB", "E", "Q" };
+		static const char *names[MOVE_SLOT_COUNT] = { "NORMAL", "STRONG", "SPECIAL", "RECOVERY" };
+		int slots = MOVE_SLOT_COUNT;
+		float slot_w = 96.0f*ui, slot_h = 64.0f*ui, gap = 8.0f*ui;
 		float total_w = slots * slot_w + (slots - 1) * gap;
 		float bar_x = ((float)a->renderer.width - total_w) * 0.5f;
 		float bar_y = (float)a->renderer.height - slot_h - 20.0f*ui;
-		int i;
-		for (i = 0; i < slots; i++) {
+		for (int i = 0; i < slots; i++) {
 			float sx = bar_x + i * (slot_w + gap);
 			float sy = bar_y;
-			float bg = 0.10f + (i % 2) * 0.02f;
-			debug_text_rect(&a->text, sx, sy, slot_w, slot_h, bg, bg, bg + 0.02f, 0.82f);
-			debug_text_rect(&a->text, sx, sy, slot_w, 2.0f*ui, 0.35f, 0.35f, 0.40f, 0.9f);
-
-			if (i == 0 && a->krisp.has_flash) {
-				float recharge = 0.0f;
-				if (a->krisp.flash_charges < a->krisp.flash_max_charges)
-					recharge = a->krisp.flash_recharge_timer / FLASH_RECHARGE_TIME;
-				if (recharge < 0.0f) recharge = 0.0f;
-				if (recharge > 1.0f) recharge = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.75f, 0.95f, 1.0f, 0.95f, "SHIFT");
-				{ const char *nm = (a->krisp.kind==CHAR_VIPER)?"BLINK":"FLASH";
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.8f, 0.9f, 1.0f, 0.95f, "%d/%d", a->krisp.flash_charges, FLASH_MAX_CHARGES);
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
-				if (a->krisp.flash_charges < FLASH_MAX_CHARGES)
-					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * recharge, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
-				else
-					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
-			} else if (i == 1) {
-				float e = (a->krisp.laser_energy_max > 0.0f) ? (a->krisp.laser_energy / a->krisp.laser_energy_max) : 0.0f;
-				if (e < 0.0f) e = 0.0f;
-				if (e > 1.0f) e = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 1.0f, 0.8f, 0.8f, 0.95f, "RMB");
-				{ const char *nm = (a->krisp.kind==CHAR_VIPER)?"ROCK":"LASER";
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
-				if (a->krisp.kind==CHAR_ACE)
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0fs", a->krisp.laser_energy);
-				else if (a->krisp.kind==CHAR_VIPER)
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%d/%d", a->krisp.rock_charges, a->krisp.rock_max_charges);
-				else
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, a->krisp.rmb_cooldown>0.0f?"%.1fs":"RDY", a->krisp.rmb_cooldown);
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
-				if (a->krisp.kind == CHAR_ACE) {
-					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * e, 6.0f*ui, 1.0f, 0.35f, 0.35f, 0.95f);
-				} else if (a->krisp.kind == CHAR_VIPER) {
-					float rr = (a->krisp.rock_max_charges > 0) ? (float)a->krisp.rock_charges / (float)a->krisp.rock_max_charges : 0.0f;
-					if (a->krisp.rock_charges < a->krisp.rock_max_charges && a->krisp.rock_recharge_time > 0.0f) {
-						float partial = a->krisp.rock_recharge_timer / a->krisp.rock_recharge_time;
-						if (partial < 0.0f) partial = 0.0f;
-						if (partial > 1.0f) partial = 1.0f;
-						rr += partial / (float)a->krisp.rock_max_charges;
-					}
-					if (rr > 1.0f) rr = 1.0f;
-					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * rr, 6.0f*ui, 1.0f, 0.55f, 0.2f, 0.95f);
-				} else {
-					float cd = a->krisp.rmb_cooldown;
-					float maxcd = 1.0f;
-					float rr = 1.0f - (maxcd>0? (cd/maxcd):0);
-					if(rr<0) rr=0;
-					if(rr>1) rr=1;
-					debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * rr, 6.0f*ui, 0.95f,0.55f,0.2f,0.95f);
-				}
-			} else if (i == 2 && a->krisp.has_pulse) {
-				float ch = a->krisp.pulse_charge / PULSE_CAST_TIME;
-				if (ch < 0.0f) ch = 0.0f;
-				if (ch > 1.0f) ch = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.6f, 0.85f, 1.0f, 0.95f, "E");
-				{ const char *nm = (a->krisp.kind==CHAR_VIPER)?"JUMP":"PULSE";
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", nm); }
-				{ float cd = (a->krisp.kind==CHAR_ACE)?a->krisp.pulse_cooldown:((a->krisp.special_cooldown>a->krisp.pulse_cooldown)?a->krisp.special_cooldown:a->krisp.pulse_cooldown);
-				if (cd > 0.0f)
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0f", ceilf(cd));
-				else
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, (a->krisp.kind==CHAR_ACE && a->krisp.pulse_charging) ? "CAST" : "RDY"); }
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ch, 6.0f*ui, 0.35f, 0.75f, 1.0f, 0.95f);
-			} else if (i == 3 && a->krisp.kind == CHAR_VIPER) {
-				float ratio = (VIPER_FLOAT_MAX_TIME > 0.0f) ? (a->krisp.float_timer / VIPER_FLOAT_MAX_TIME) : 0.0f;
-				if (ratio < 0.0f) ratio = 0.0f;
-				if (ratio > 1.0f) ratio = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.8f, 0.9f, 0.7f, 0.95f, "Q");
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "FLOAT");
-				if (a->krisp.float_active)
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.8f, 1.0f, 0.8f, 0.95f, "ON");
-				else if (a->krisp.float_cooldown > 0.0f)
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.0f", ceilf(a->krisp.float_cooldown));
-				else
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "RDY");
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ratio, 6.0f*ui, 0.45f, 0.9f, 0.45f, 0.95f);
-			} else if (i == 3 && a->krisp.kind == CHAR_ACE) {
-				float cd = a->krisp.shockwave_cd;
-				float ratio = 1.0f - (ACE_SHOCKWAVE_COOLDOWN > 0.0f ? (cd / ACE_SHOCKWAVE_COOLDOWN) : 0.0f);
-				if (ratio < 0.0f) ratio = 0.0f;
-				if (ratio > 1.0f) ratio = 1.0f;
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.8f, 0.9f, 1.0f, 0.95f, "Q");
-				debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 18.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "BURST");
-				if (cd > 0.0f)
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "%.1f", cd);
-				else
-					debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, "RDY");
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
-				debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ratio, 6.0f*ui, 0.35f, 0.8f, 1.0f, 0.95f);
-			} else {
-				debug_text_add_color(&a->text, sx + 30.0f*ui, sy + 24.0f*ui, 16.0f*ui, 0.45f, 0.45f, 0.45f, 0.7f, "-");
-			}
+			float cd = moves_slot_cooldown(&a->krisp, (enum move_slot)i);
+			const struct move_def *m = character_slot_move(def, (enum move_slot)i, 0);
+			float maxcd = m ? m->cooldown : 1.0f;
+			float ratio = (maxcd > 0.0f) ? (1.0f - (cd / maxcd)) : 1.0f;
+			if (ratio < 0.0f) ratio = 0.0f;
+			if (ratio > 1.0f) ratio = 1.0f;
+			debug_text_rect(&a->text, sx, sy, slot_w, slot_h, 0.10f, 0.10f, 0.12f, 0.82f);
+			debug_text_rect(&a->text, sx, sy, slot_w, 2.0f*ui, def->tint[0], def->tint[1], def->tint[2], 0.9f);
+			debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 6.0f*ui, 16.0f*ui, 0.85f, 0.9f, 1.0f, 0.95f, "%s", labels[i]);
+			debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 24.0f*ui, 15.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f, "%s", names[i]);
+			debug_text_add_color(&a->text, sx + 8.0f*ui, sy + 44.0f*ui, 14.0f*ui, 0.9f, 0.9f, 0.9f, 0.95f, cd > 0.0f ? "%.1f" : "RDY", cd);
+			debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui, 6.0f*ui, 0.15f, 0.15f, 0.18f, 0.9f);
+			debug_text_rect(&a->text, sx + 44.0f*ui, sy + 46.0f*ui, 42.0f*ui * ratio, 6.0f*ui, def->tint[0], def->tint[1], def->tint[2], 0.95f);
 		}
 	}
 
-	debug_text_rect(&a->text, HUD_MARGIN*ui - 6.0f*ui, (float)a->renderer.height - 112.0f*ui, 760.0f*ui, 24.0f*ui, 0.08f, 0.08f, 0.08f, 0.45f);
-	debug_text_add(&a->text, HUD_MARGIN*ui, (float)a->renderer.height - 108.0f*ui, 18.0f*ui,
-		       "WASD move  Space jump  Shift flash  LMB punch  RMB laser/attack  E special  Q burst/float  R restart  Esc menu");
-
-	/* Center aim point (punch/aim direction) */
+	debug_text_rect(&a->text, HUD_MARGIN*ui - 6.0f*ui, (float)a->renderer.height - 136.0f*ui, 1080.0f*ui, 42.0f*ui, 0.08f, 0.08f, 0.08f, 0.45f);
+	debug_text_add(&a->text, HUD_MARGIN*ui, (float)a->renderer.height - 132.0f*ui, 16.0f*ui,
+		       "WASD move  Space jump  F shield/roll/dodge  LMB attack  F+LMB grab  RMB strong  E special  Q recovery  R restart  Esc menu");
+	debug_text_add(&a->text, HUD_MARGIN*ui, (float)a->renderer.height - 110.0f*ui, 16.0f*ui,
+		       "Pad: Stick move/look  A jump  X attack  Y strong  B/LT/RT shield  X+B grab  RB special  LB recovery  Start pause  Back reset");
+	/* Aim point: turns amber when a melee/dash target is in range. */
 	if (a->match.screen == SCREEN_PLAYING) {
 		float cx = (float)a->renderer.width * 0.5f;
 		float cy = (float)a->renderer.height * 0.5f;
-		debug_text_rect(&a->text, cx - 2.0f*ui, cy - 2.0f*ui, 4.0f*ui, 4.0f*ui, 1.0f, 1.0f, 1.0f, 0.95f);
-		debug_text_rect(&a->text, cx - 10.0f*ui, cy - 0.5f*ui, 7.0f*ui, 1.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
-		debug_text_rect(&a->text, cx + 3.0f*ui,  cy - 0.5f*ui, 7.0f*ui, 1.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
-		debug_text_rect(&a->text, cx - 0.5f*ui,  cy - 10.0f*ui, 1.0f*ui, 7.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
-		debug_text_rect(&a->text, cx - 0.5f*ui,  cy + 3.0f*ui,  1.0f*ui, 7.0f*ui, 1.0f, 1.0f, 1.0f, 0.55f);
+		bool melee_ready = false;
+		if (a->krisp.alive) {
+			struct move_world rw;
+			struct actor *ractors[MAX_ACTORS];
+			int rcount;
+			vec3 aim;
+			build_world(a, &a->krisp, &rw, ractors, &rcount);
+			moves_aim_dir(a->camera.yaw, a->camera.pitch, aim);
+			melee_ready = moves_melee_target_in_range(&rw, &a->krisp, aim);
+		}
+		{
+			float cr = 1.0f;
+			float cg = melee_ready ? 0.78f : 1.0f;
+			float cb = melee_ready ? 0.22f : 1.0f;
+			float ta = melee_ready ? 0.95f : 0.55f;
+			debug_text_rect(&a->text, cx - 2.0f*ui, cy - 2.0f*ui, 4.0f*ui, 4.0f*ui, cr, cg, cb, 0.95f);
+			debug_text_rect(&a->text, cx - 10.0f*ui, cy - 0.5f*ui, 7.0f*ui, 1.0f*ui, cr, cg, cb, ta);
+			debug_text_rect(&a->text, cx + 3.0f*ui,  cy - 0.5f*ui, 7.0f*ui, 1.0f*ui, cr, cg, cb, ta);
+			debug_text_rect(&a->text, cx - 0.5f*ui,  cy - 10.0f*ui, 1.0f*ui, 7.0f*ui, cr, cg, cb, ta);
+			debug_text_rect(&a->text, cx - 0.5f*ui,  cy + 3.0f*ui,  1.0f*ui, 7.0f*ui, cr, cg, cb, ta);
+		}
 	}
-
-
 
 	if (a->match.screen == SCREEN_ROUND_OVER) {
 		const char *title = a->match.player_won_round ? "ROUND WON" : "ROUND LOST";
 		const char *sub = "Press R for next round";
+		char subbuf[96];
+		bool lan = a->lan.phase == LAN_PHASE_PLAYING && a->bot_count > 0;
 		float tw = debug_text_measure(&a->text, 36.0f*ui, title);
-		float sw = debug_text_measure(&a->text, 22.0f*ui, sub);
+		float sw;
 		float cx = (float)a->renderer.width * 0.5f;
 		float cy = (float)a->renderer.height * 0.42f;
+		if (lan && a->lan.role == LAN_ROLE_CLIENT) {
+			snprintf(subbuf, sizeof(subbuf), "%s", a->lan.pending_action == LAN_ACTION_NEXT_ROUND ?
+				 "Waiting for host..." : "Press R for next round");
+			sub = subbuf;
+		}
+		sw = debug_text_measure(&a->text, 22.0f*ui, sub);
 		debug_text_rect(&a->text, cx - 260.0f*ui, cy - 30.0f*ui, 520.0f*ui, 110.0f*ui, 0.0f, 0.0f, 0.0f, 0.65f);
 		debug_text_add_color(&a->text, cx - tw * 0.5f, cy, 36.0f*ui, a->match.player_won_round ? 0.3f : 1.0f, a->match.player_won_round ? 1.0f : 0.35f, 0.35f, 1.0f, "%s", title);
 		debug_text_add_color(&a->text, cx - sw * 0.5f, cy + 44.0f*ui, 22.0f*ui, 0.95f, 0.95f, 0.95f, 0.95f, "%s", sub);
 	} else if (a->match.screen == SCREEN_MATCH_OVER) {
 		const char *title = a->match.player_won_match ? "MATCH WON" : "MATCH LOST";
 		const char *sub = "Press R to return to menu";
+		char subbuf[128];
+		bool lan = a->lan.phase == LAN_PHASE_PLAYING && a->bot_count > 0;
 		float tw = debug_text_measure(&a->text, 36.0f*ui, title);
-		float sw = debug_text_measure(&a->text, 22.0f*ui, sub);
+		float sw;
 		float cx = (float)a->renderer.width * 0.5f;
 		float cy = (float)a->renderer.height * 0.42f;
-		debug_text_rect(&a->text, cx - 280.0f*ui, cy - 30.0f*ui, 560.0f*ui, 110.0f*ui, 0.0f, 0.0f, 0.0f, 0.7f);
+		if (lan) {
+			if (a->lan.role == LAN_ROLE_CLIENT)
+				snprintf(subbuf, sizeof(subbuf), "%s", a->lan.pending_action == LAN_ACTION_RETURN_LOBBY ?
+					 "Waiting for host to return to lobby..." : "Press R to return to lobby (rematch)");
+			else
+				snprintf(subbuf, sizeof(subbuf), "Press R to return to lobby (rematch)");
+			sub = subbuf;
+		}
+		sw = debug_text_measure(&a->text, 22.0f*ui, sub);
+		debug_text_rect(&a->text, cx - 300.0f*ui, cy - 30.0f*ui, 600.0f*ui, 110.0f*ui, 0.0f, 0.0f, 0.0f, 0.7f);
 		debug_text_add_color(&a->text, cx - tw * 0.5f, cy, 36.0f*ui, a->match.player_won_match ? 0.3f : 1.0f, a->match.player_won_match ? 1.0f : 0.35f, 0.35f, 1.0f, "%s", title);
 		debug_text_add_color(&a->text, cx - sw * 0.5f, cy + 44.0f*ui, 22.0f*ui, 0.95f, 0.95f, 0.95f, 0.95f, "%s", sub);
 	}
 }
 
-static void app_draw(struct app *a)
+
+/* ------------------------------------------------------------------ */
+/* Super Mario 64-style intro: letter -> camera tour -> title screen. */
+/* ------------------------------------------------------------------ */
+
+static bool input_any_pressed(const struct input *in)
 {
-	if (a->match.screen != SCREEN_MENU) {
-		draw_world(a);
-	} else {
-		renderer_begin(&a->renderer, &a->camera);
+	for (int i = 1; i < KEY_COUNT; i++)
+		if (input_pressed(in, (enum key)i)) return true;
+	for (int i = 0; i < MOUSE_COUNT; i++)
+		if (input_mouse_pressed(in, (enum mouse_button)i)) return true;
+	for (int i = 0; i < PAD_BUTTON_COUNT; i++)
+		if (input_pad_pressed(in, (enum pad_button)i)) return true;
+	return false;
+}
+
+static float intro_clamp(float v, float lo, float hi)
+{
+	if (v < lo) return lo;
+	if (v > hi) return hi;
+	return v;
+}
+
+static float intro_hash(float n)
+{
+	float v = sinf(n * 12.9898f + 4.1414f) * 43758.5453f;
+	return v - floorf(v);
+}
+
+static void intro_text(struct app *a, float x, float y, float scale,
+		       float r, float g, float b, float alpha, const char *text)
+{
+	if (!text || !text[0] || alpha <= 0.0f) return;
+	debug_text_add_color(&a->text, x, y, scale, r, g, b, alpha, "%s", text);
+}
+
+static void intro_star_icon(struct app *a, float cx, float cy, float size,
+			    float r, float g, float b, float alpha, float spin)
+{
+	float half, arm, ext;
+	if (alpha <= 0.0f) return;
+	half = size * 0.5f;
+	arm = size * (0.34f + 0.04f * sinf(spin));
+	ext = arm * 1.35f;
+	/* Four-fold symmetric pixel star: center square + four equal arms. */
+	debug_text_rect(&a->text, cx - half, cy - half, size, size, r, g, b, alpha);
+	debug_text_rect(&a->text, cx - arm * 0.5f, cy - half - ext, arm, ext, r, g, b, alpha);
+	debug_text_rect(&a->text, cx - arm * 0.5f, cy + half, arm, ext, r, g, b, alpha);
+	debug_text_rect(&a->text, cx - half - ext, cy - arm * 0.5f, ext, arm, r, g, b, alpha);
+	debug_text_rect(&a->text, cx + half, cy - arm * 0.5f, ext, arm, r, g, b, alpha);
+}
+
+static void intro_type_line(struct app *a, float x, float y, float scale,
+			    float r, float g, float b, const char *line,
+			    float t, float start, float cps)
+{
+	char buf[192];
+	int len, n;
+	if (!line || !line[0] || t <= start) return;
+	len = (int)strlen(line);
+	n = (int)((t - start) * cps);
+	if (n <= 0) return;
+	if (n > len) n = len;
+	if (n >= (int)sizeof(buf)) n = (int)sizeof(buf) - 1;
+	memcpy(buf, line, (size_t)n);
+	buf[n] = '\0';
+	intro_text(a, x, y, scale, r, g, b, 1.0f, buf);
+	if (n < len) {
+		float w = debug_text_measure(&a->text, scale, buf);
+		float ui = UI_SCALE;
+		debug_text_rect(&a->text, x + w + 2.0f * ui, y + 2.0f * ui,
+				3.0f * ui, scale * 0.78f, r, g, b, 0.85f);
+	}
+}
+
+static void intro_draw_starfield(struct app *a, float t)
+{
+	float w = (float)a->renderer.width;
+	float h = (float)a->renderer.height;
+	float ui = UI_SCALE;
+	int i;
+	debug_text_rect(&a->text, 0.0f, 0.0f, w, h, 0.012f, 0.018f, 0.045f, 1.0f);
+	/* Soft sky band near the bottom for depth. */
+	debug_text_rect(&a->text, 0.0f, h * 0.62f, w, h * 0.38f, 0.03f, 0.045f, 0.10f, 0.75f);
+	for (i = 0; i < INTRO_STARS; i++) {
+		float x = intro_hash((float)i * 3.1f + 0.7f) * w;
+		float y = intro_hash((float)i * 5.7f + 2.3f) * h * 0.82f;
+		float sz = (1.4f + intro_hash((float)i * 9.3f + 4.1f) * 2.2f) * ui;
+		float tw = 0.35f + 0.65f * (0.5f + 0.5f * sinf(t * (0.7f + intro_hash((float)i) * 2.2f) + (float)i));
+		float col = 0.76f + 0.24f * intro_hash((float)i * 7.7f + 1.1f);
+		if ((i % 9) == 0) {
+			intro_star_icon(a, x, y, sz * 2.8f, 0.85f, 0.92f, 1.0f, tw * 0.85f, t + (float)i);
+		} else {
+			debug_text_rect(&a->text, x, y, sz, sz, col, col, 1.0f, tw * 0.9f);
+		}
+	}
+}
+
+static void draw_intro_letter(struct app *a)
+{
+	float w = (float)a->renderer.width;
+	float h = (float)a->renderer.height;
+	float cx = w * 0.5f;
+	float ui = UI_SCALE;
+	float t = a->intro.time;
+	float card_w = 780.0f * ui;
+	float card_h = 500.0f * ui;
+	float x = cx - card_w * 0.5f;
+	float y = (h - card_h) * 0.5f + 10.0f * ui;
+	float line_y = y + 132.0f * ui;
+	static const char *lines[] = {
+		"Dear Challenger,",
+		"",
+		"The stars have tumbled out of the sky",
+		"and scattered across our little arena.",
+		"Pick a fighter, bring a friend,",
+		"and hop your way to victory!",
+		"",
+		"Wish you luck,",
+		"The Star Council"
+	};
+	float chars_before = 0.0f;
+	float cps = INTRO_TYPE_SPEED;
+	float sy = y + 60.0f * ui + sinf(t * 2.4f) * 4.0f * ui;
+
+	intro_draw_starfield(a, a->intro.total_time);
+
+	/* Card drop shadow + parchment + warm border. */
+	debug_text_rect(&a->text, x + 10.0f * ui, y + 12.0f * ui, card_w, card_h, 0.0f, 0.0f, 0.0f, 0.45f);
+	debug_text_rect(&a->text, x, y, card_w, card_h, 0.955f, 0.895f, 0.735f, 1.0f);
+	debug_text_rect(&a->text, x, y, card_w, 7.0f * ui, 0.70f, 0.52f, 0.27f, 1.0f);
+	debug_text_rect(&a->text, x, y + card_h - 7.0f * ui, card_w, 7.0f * ui, 0.70f, 0.52f, 0.27f, 1.0f);
+	debug_text_rect(&a->text, x, y, 7.0f * ui, card_h, 0.70f, 0.52f, 0.27f, 1.0f);
+	debug_text_rect(&a->text, x + card_w - 7.0f * ui, y, 7.0f * ui, card_h, 0.70f, 0.52f, 0.27f, 1.0f);
+	debug_text_rect(&a->text, x + 14.0f * ui, y + 14.0f * ui, card_w - 28.0f * ui, 2.0f * ui, 1.0f, 0.98f, 0.88f, 0.8f);
+
+	/* Wobbling star seal. */
+	intro_star_icon(a, cx, sy, 30.0f * ui + 2.0f * ui * sinf(t * 3.1f), 1.0f, 0.80f, 0.16f, 1.0f, t * 3.0f);
+	intro_star_icon(a, cx, sy, 15.0f * ui, 1.0f, 0.94f, 0.55f, 1.0f, t * 3.0f);
+
+	/* Multicolored typewriter letter. */
+	for (int i = 0; i < (int)(sizeof(lines) / sizeof(lines[0])); i++) {
+		const char *ln = lines[i];
+		float ly = line_y + (float)i * 35.0f * ui;
+		float lx = x + 74.0f * ui;
+		float r = 0.26f, g = 0.18f, b = 0.10f;
+		if (i == 0) { r = 0.74f; g = 0.16f; b = 0.10f; lx += 12.0f * ui; }
+		else if (i >= 7 && i <= 8) { r = 0.13f; g = 0.27f; b = 0.52f; lx = (i == 8) ? x + card_w - 290.0f * ui : x + card_w - 230.0f * ui; }
+		if (ln[0]) {
+			float start = 0.45f + chars_before / cps;
+			intro_type_line(a, lx, ly, 23.0f * ui, r, g, b, ln, t, start, cps);
+		}
+		chars_before += (float)strlen(ln) + 4.0f;
 	}
 
+	/* Blinking skip prompt appears once the letter is readable. */
+	if (t > 2.4f) {
+		const char *prompt = "Press any button to skip";
+		float ps = 17.0f * ui;
+		float pw = debug_text_measure(&a->text, ps, prompt);
+		float blink = 0.55f + 0.45f * sinf(t * 4.0f);
+		intro_text(a, cx - pw * 0.5f, y + card_h - 42.0f * ui, ps,
+			   0.34f, 0.25f, 0.14f, blink, prompt);
+	}
+}
+
+static void draw_intro_tour(struct app *a)
+{
+	float w = (float)a->renderer.width;
+	float h = (float)a->renderer.height;
+	float cx = w * 0.5f;
+	float ui = UI_SCALE;
+	float t = a->intro.time;
+	struct camera cam;
+	float aspect = w / (h > 1.0f ? h : 1.0f);
+	const char *map = level_map_name(a->map_id);
+	const char *cap1, *cap2;
+
+	intro_camera(&a->intro, a->intro_center, a->intro_radius, aspect, &cam);
+	draw_world_cam(a, &cam);
+	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
+
+	/* Cinematic fade in from the letter card. */
+	{
+		float k = intro_clamp(t / INTRO_FADE_TIME, 0.0f, 1.0f);
+		if (k < 1.0f)
+			debug_text_rect(&a->text, 0.0f, 0.0f, w, h, 0.0f, 0.0f, 0.0f, 1.0f - k);
+	}
+	/* Widescreen letterbox bars slide in. */
+	{
+		float bar = 72.0f * ui * intro_clamp(t / 0.6f, 0.0f, 1.0f);
+		debug_text_rect(&a->text, 0.0f, 0.0f, w, bar, 0.0f, 0.0f, 0.0f, 0.96f);
+		debug_text_rect(&a->text, 0.0f, h - bar, w, bar, 0.0f, 0.0f, 0.0f, 0.96f);
+		if (bar > 60.0f * ui) {
+			const char *hint = "PRESS ANY BUTTON TO CONTINUE";
+			float hs = 15.0f * ui;
+			float hw = debug_text_measure(&a->text, hs, hint);
+			float blink = 0.45f + 0.35f * (0.5f + 0.5f * sinf(t * 4.2f));
+			intro_text(a, cx - hw * 0.5f, h - bar * 0.5f - 9.0f * ui, hs,
+				   0.80f, 0.86f, 0.94f, blink, hint);
+			intro_text(a, 34.0f * ui, bar * 0.5f - 10.0f * ui, 19.0f * ui,
+				   0.95f, 0.82f, 0.28f, 0.9f, "HOP");
+			const char *chapter = "OPENING CINEMATIC";
+			float cw = debug_text_measure(&a->text, hs, chapter);
+			intro_text(a, w - cw - 34.0f * ui, bar * 0.5f - 9.0f * ui, hs,
+				   0.62f, 0.70f, 0.80f, 0.8f, chapter);
+		}
+	}
+
+	if (a->map_id == 0) {
+		cap1 = "A quiet forest clearing hides a towering stage.";
+		cap2 = "Climb the trees, claim the high ground, and don't fall!";
+	} else if (a->map_id == 1) {
+		cap1 = "A compact training ground built for aerial duels.";
+		cap2 = "Test your hops, combos and recovery.";
+	} else {
+		cap1 = "A floating stage forged for legends.";
+		cap2 = "Hold center stage. Rack up damage. Launch them skyward!";
+	}
+
+	/* Caption card lower third, fading in after the camera settles. */
+	{
+		float ca = intro_clamp((t - 0.8f) / 0.7f, 0.0f, 1.0f);
+		float cy = h * 0.70f;
+		if (ca > 0.0f) {
+			const char *kicker = "NOW ENTERING";
+			float ks = 16.0f * ui;
+			float kw = debug_text_measure(&a->text, ks, kicker);
+			float ms = 42.0f * ui;
+			float mw = debug_text_measure(&a->text, ms, map);
+			float cs = 21.0f * ui;
+			float c1w = debug_text_measure(&a->text, cs, cap1);
+			float c2w = debug_text_measure(&a->text, cs, cap2);
+			float bw = mw > c1w ? mw : c1w;
+			if (c2w > bw) bw = c2w;
+			bw += 90.0f * ui;
+			debug_text_rect(&a->text, cx - bw * 0.5f, cy - 16.0f * ui, bw, 162.0f * ui,
+					0.02f, 0.03f, 0.06f, 0.70f * ca);
+			debug_text_rect(&a->text, cx - bw * 0.5f, cy - 16.0f * ui, bw, 3.0f * ui,
+					0.95f, 0.80f, 0.28f, 0.90f * ca);
+			intro_text(a, cx - kw * 0.5f, cy + 2.0f * ui, ks,
+				   0.95f, 0.80f, 0.28f, 0.95f * ca, kicker);
+			intro_text(a, cx - mw * 0.5f, cy + 24.0f * ui, ms,
+				   1.0f, 0.97f, 0.90f, 1.0f * ca, map);
+			intro_text(a, cx - c1w * 0.5f, cy + 80.0f * ui, cs,
+				   0.86f, 0.91f, 0.97f, 0.95f * ca, cap1);
+			intro_text(a, cx - c2w * 0.5f, cy + 108.0f * ui, cs,
+				   0.72f, 0.80f, 0.90f, 0.90f * ca, cap2);
+		}
+	}
+
+	/* Fade out into the title screen. */
+	{
+		float left = INTRO_TOUR_TIME - t;
+		float k = intro_clamp(left / INTRO_FADE_TIME, 0.0f, 1.0f);
+		if (k < 1.0f)
+			debug_text_rect(&a->text, 0.0f, 0.0f, w, h, 0.0f, 0.0f, 0.0f, 1.0f - k);
+	}
+	debug_text_end(&a->text);
+}
+
+static void draw_hop_logo(struct app *a, float cx, float logo_y, float logo_scale,
+			  float t, bool sparkles)
+{
+	const char *logo = "HOP";
+	float ui = UI_SCALE;
+	float dir_scale = logo_scale / (138.0f * ui);
+	float logo_w = debug_text_measure(&a->text, logo_scale, logo);
+	float logo_x = cx - logo_w * 0.5f;
+	float outline = 3.5f * ui * dir_scale;
+	float depth = 6.0f * ui * dir_scale;
+
+	for (int oy = -1; oy <= 1; oy++) {
+		for (int ox = -1; ox <= 1; ox++) {
+			if (ox == 0 && oy == 0) continue;
+			intro_text(a, logo_x + (float)ox * outline, logo_y + (float)oy * outline,
+				   logo_scale, 0.24f, 0.05f, 0.03f, 0.95f, logo);
+		}
+	}
+	for (int d = 5; d >= 1; d--) {
+		float k = (float)d;
+		float r = 0.78f - 0.055f * k;
+		float g = 0.24f - 0.025f * k;
+		float b = 0.06f;
+		intro_text(a, logo_x + k * depth, logo_y + k * depth,
+			   logo_scale, r, g, b, 1.0f, logo);
+	}
+	intro_text(a, logo_x, logo_y, logo_scale, 1.0f, 0.83f, 0.20f, 1.0f, logo);
+
+	if (sparkles) {
+		float lcy = logo_y + logo_scale * 0.38f;
+		float rx = logo_w * 0.60f + 32.0f * ui * dir_scale;
+		float ry = logo_scale * 0.46f + 14.0f * ui * dir_scale;
+		for (int i = 0; i < 14; i++) {
+			float ang = t * (0.9f + 0.12f * (float)(i % 3)) + (float)i * 6.2831853f / 14.0f;
+			float sx = cx + cosf(ang) * rx;
+			float sy = lcy + sinf(ang) * ry;
+			float tw = 0.35f + 0.65f * (0.5f + 0.5f * sinf(t * 5.0f + (float)i * 1.7f));
+			float sz = (7.0f + 5.0f * (0.5f + 0.5f * sinf(t * 3.0f + (float)i))) * ui * dir_scale;
+			float back = 0.5f + 0.5f * sinf(ang);
+			intro_star_icon(a, sx, sy, sz * (back > 0.2f ? 1.0f : 0.75f),
+					1.0f, 0.90f + 0.08f * back, 0.45f + 0.45f * back,
+					0.55f + 0.42f * tw, t * 2.0f + (float)i);
+		}
+	}
+}
+
+static void draw_intro_title(struct app *a)
+{
+	float w = (float)a->renderer.width;
+	float h = (float)a->renderer.height;
+	float cx = w * 0.5f;
+	float ui = UI_SCALE;
+	float t = a->intro.time;
+	struct camera cam;
+	float aspect = w / (h > 1.0f ? h : 1.0f);
+	float logo_scale_anim, logo_dy;
+	float logo_scale, logo_y;
+
+	intro_camera(&a->intro, a->intro_center, a->intro_radius, aspect, &cam);
+	draw_world_cam(a, &cam);
+	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
+
+	/* Gently darken the world so the logo pops while the stage still reads. */
+	debug_text_rect(&a->text, 0.0f, 0.0f, w, h, 0.02f, 0.03f, 0.07f, 0.24f);
+	debug_text_rect(&a->text, 0.0f, 0.0f, w, 78.0f * ui, 0.0f, 0.0f, 0.0f, 0.35f);
+	debug_text_rect(&a->text, 0.0f, h - 78.0f * ui, w, 78.0f * ui, 0.0f, 0.0f, 0.0f, 0.35f);
+
+	/* Fade in from the tour. */
+	{
+		float k = intro_clamp(t / INTRO_FADE_TIME, 0.0f, 1.0f);
+		if (k < 1.0f)
+			debug_text_rect(&a->text, 0.0f, 0.0f, w, h, 0.0f, 0.0f, 0.0f, 1.0f - k);
+	}
+
+	/* Title logo: elastic drop, extruded 3D shadow layers, gold face. */
+	intro_logo_motion(t, &logo_scale_anim, &logo_dy);
+	logo_scale = 138.0f * ui * logo_scale_anim;
+	logo_y = 128.0f * ui + logo_dy * ui;
+	draw_hop_logo(a, cx, logo_y, logo_scale, t, true);
+
+	/* Subtitle ribbon. */
+	{
+		float sa = intro_clamp((t - 0.35f) / 0.45f, 0.0f, 1.0f);
+		const char *sub = "3D PLATFORM FIGHTER";
+		float ss = 27.0f * ui;
+		float sw = debug_text_measure(&a->text, ss, sub);
+		float sy = 320.0f * ui;
+		if (sa > 0.0f) {
+			debug_text_rect(&a->text, cx - sw * 0.5f - 26.0f * ui, sy - 3.0f * ui,
+					sw + 52.0f * ui, 38.0f * ui, 0.05f, 0.03f, 0.04f, 0.72f * sa);
+			debug_text_rect(&a->text, cx - sw * 0.5f - 26.0f * ui, sy - 3.0f * ui,
+			      2.0f * ui, 38.0f * ui, 0.95f, 0.80f, 0.28f, 0.9f * sa);
+			debug_text_rect(&a->text, cx + sw * 0.5f + 24.0f * ui, sy - 3.0f * ui,
+			      2.0f * ui, 38.0f * ui, 0.95f, 0.80f, 0.28f, 0.9f * sa);
+			intro_text(a, cx - sw * 0.5f, sy, ss,
+				   1.0f, 0.93f, 0.68f, sa, sub);
+		}
+	}
+
+	/* Press-any-button prompt. */
+	if (t > 0.95f) {
+		const char *prompt = "PRESS ANY BUTTON";
+		float ps = 28.0f * ui;
+		float pw = debug_text_measure(&a->text, ps, prompt);
+		float blink = 0.58f + 0.42f * sinf(t * 4.2f);
+		float py = h - 152.0f * ui;
+		debug_text_rect(&a->text, cx - pw * 0.5f - 24.0f * ui, py - 8.0f * ui,
+				pw + 48.0f * ui, 44.0f * ui, 0.02f, 0.03f, 0.06f, 0.62f);
+		intro_text(a, cx - pw * 0.5f, py, ps, 1.0f, 0.96f, 0.82f, blink, prompt);
+		const char *hint = "ENTER / SPACE / GAMEPAD A";
+		float hs = 15.0f * ui;
+		float hw = debug_text_measure(&a->text, hs, hint);
+		intro_text(a, cx - hw * 0.5f, py + 46.0f * ui, hs,
+			   0.68f, 0.76f, 0.86f, 0.85f, hint);
+	}
+
+	/* Footer production line. */
+	{
+		const char *foot = "A HOP PRODUCTION  -  STARRING THE HOP ROSTER";
+		float fs = 14.0f * ui;
+		float fw = debug_text_measure(&a->text, fs, foot);
+		intro_text(a, cx - fw * 0.5f, h - 34.0f * ui, fs,
+			   0.62f, 0.68f, 0.76f, 0.75f, foot);
+	}
+	debug_text_end(&a->text);
+}
+
+static void draw_intro(struct app *a)
+{
+	if (a->intro.phase == INTRO_LETTER) {
+		renderer_begin(&a->renderer, &a->camera);
+		debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
+		draw_intro_letter(a);
+		debug_text_end(&a->text);
+	} else if (a->intro.phase == INTRO_TOUR) {
+		draw_intro_tour(a);
+	} else {
+		draw_intro_title(a);
+	}
+}
+
+static void app_draw(struct app *a)
+{
+	if (a->intro_active) {
+		draw_intro(a);
+		renderer_present(&a->renderer, a->crt_effect, a->crt_curvature, (float)a->sim_time);
+		return;
+	}
+	if (a->match.screen != SCREEN_MENU) draw_world(a);
+	else renderer_begin(&a->renderer, &a->camera);
 	debug_text_begin(&a->text, a->renderer.width, a->renderer.height);
 	if (a->match.screen == SCREEN_MENU) {
-		/* Dark background for menu */
 		debug_text_rect(&a->text, 0.0f, 0.0f, (float)a->renderer.width, (float)a->renderer.height, 0.06f, 0.07f, 0.09f, 1.0f);
 		draw_menu(a);
 	} else {
@@ -2342,50 +3144,70 @@ static void app_draw(struct app *a)
 	{
 		float ui = UI_SCALE;
 		debug_text_rect(&a->text, (float)a->renderer.width - 116.0f*ui, HUD_MARGIN*ui - 2.0f*ui, 96.0f*ui, 22.0f*ui, 0.08f, 0.08f, 0.08f, 0.45f);
-		debug_text_add_color(&a->text, (float)a->renderer.width - 110.0f*ui, HUD_MARGIN*ui, 18.0f*ui,
-				     0.8f, 0.85f, 0.9f, 0.7f, "%.0f fps", a->fps);
+		debug_text_add_color(&a->text, (float)a->renderer.width - 110.0f*ui, HUD_MARGIN*ui, 18.0f*ui, 0.8f, 0.85f, 0.9f, 0.7f, "%.0f fps", a->fps);
 	}
 	debug_text_end(&a->text);
+	renderer_present(&a->renderer, a->crt_effect, a->crt_curvature, (float)a->sim_time);
 }
-
 int app_init(struct app *a, bool headless)
 {
 	memset(a, 0, sizeof(*a));
 	a->headless = headless;
-
-	a->level.count = 0;
 	a->bot_count = BOT_DEFAULT_COUNT;
 	a->bot_ai_level = BOT_DEFAULT_AI_LEVEL;
-	a->player_char = CHAR_ACE;
-	a->bot_char = CHAR_ACE;
-	actor_spawn_player(&a->krisp, (enum char_kind)a->player_char);
+	a->player_char = CHAR_ROOK;
+	a->bot_char = CHAR_ROOK;
+	a->map_id = 0;
+	a->cam_dist = CAM_DISTANCE;
+	app_load_map(a);
+	intro_init(&a->intro);
+	intro_scene_bounds(&a->level, a->intro_center, &a->intro_radius);
+	a->intro_active = false;
+	actor_spawn_player(a, &a->krisp, (enum char_kind)a->player_char);
 	for (int i = 0; i < MAX_BOTS; i++) {
-		actor_spawn_bot(&a->bots[i], (enum char_kind)a->bot_char, i);
+		actor_spawn_bot(a, &a->bots[i], (enum char_kind)a->bot_char, i);
 		a->bots[i].ai_level = a->bot_ai_level;
 		a->bots[i].alive = (i < a->bot_count);
-		(void)0;
+	}
+	/* Let the intro cast fall onto the stage before the first frame so the
+	 * background scene never shows fighters hovering at their spawn height. */
+	if (!headless) {
+		struct input idle;
+		memset(&idle, 0, sizeof(idle));
+		for (int i = -1; i < a->bot_count; i++) {
+			struct actor *ac = (i < 0) ? &a->krisp : &a->bots[i];
+			for (int step = 0; step < 240; step++) {
+				player_update(&ac->body, &a->level, &idle, false, 0.0f, (float)FIXED_DT);
+				if (ac->body.grounded && fabsf(ac->body.vel[1]) < 1e-4f) break;
+			}
+			ac->body.vel[1] = 0.0f;
+		}
 	}
 	match_init(&a->match);
 	a->menu_page = MENU_HOME;
 	a->menu_index = 0;
-	a->map_id = 0;
-	a->quit_requested = false;
-	a->cam_dist = CAM_DISTANCE;
+	a->crt_effect = true;
+	a->crt_curvature = CRT_CURVATURE_DEFAULT;
+	lan_session_init(&a->lan);
+	a->lan_screen = LAN_SCREEN_MENU;
+	snprintf(a->lan_ip, sizeof(a->lan_ip), "%s", HOP_LAN_DEFAULT_IP);
+	a->lan_ip_len = (int)strlen(a->lan_ip);
+	a->lan_disc_sock.fd = -1;
+	app_lan_discovery_reset(a);
+	projectiles_reset(&a->projectiles);
+	audio_init(&a->audio, !headless);
 
-	camera_init(&a->camera, (vec3){ SPAWN_X, SPAWN_Y + CAM_TARGET_HEIGHT, SPAWN_Z + CAM_DISTANCE },
-		    16.0f / 9.0f);
+	camera_init(&a->camera, (vec3){ SPAWN_X, SPAWN_Y + CAM_TARGET_HEIGHT, SPAWN_Z + CAM_DISTANCE }, 16.0f / 9.0f);
 	a->camera.pitch = -0.18f;
 	a->camera.pitch_min = THIRD_PITCH_MIN;
 	a->camera.pitch_max = THIRD_PITCH_MAX;
 	camera_update(&a->camera);
-
 	a->cam_target[0] = a->krisp.body.pos[0];
 	a->cam_target[1] = a->krisp.body.pos[1] + CAM_TARGET_HEIGHT;
 	a->cam_target[2] = a->krisp.body.pos[2];
 
 	if (headless) {
 		log_info("headless mode");
-		/* Auto-start a default match for headless verification. */
 		a->match.rounds_to_win = 1;
 		match_start_game(a);
 		return 0;
@@ -2396,32 +3218,23 @@ int app_init(struct app *a, bool headless)
 	a->camera.aspect = (float)a->window.fb_width / (float)a->window.fb_height;
 	if (!renderer_init(&a->renderer, a->window.fb_width, a->window.fb_height))
 		return -1;
-	if (!debug_text_init(&a->text)) {
-		window_shutdown(&a->window);
-		return -1;
-	}
+	if (!debug_text_init(&a->text)) { window_shutdown(&a->window); return -1; }
 	a->player_model_loaded = model_load(&a->player_model, PLAYER_MODEL);
 	if (!a->player_model_loaded) {
 		log_warn("player model not loaded: %s", PLAYER_MODEL);
 	} else {
 		model_set_orientation(&a->player_model, PLAYER_MODEL_ROT_X, PLAYER_MODEL_ROT_Y, PLAYER_MODEL_ROT_Z);
 		a->player_anim_idle = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_NAME);
-		if (a->player_anim_idle < 0)
-			a->player_anim_idle = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_FALLBACK);
+		if (a->player_anim_idle < 0) a->player_anim_idle = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_FALLBACK);
 		a->player_anim_idle_left = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_LEFT_NAME);
 		a->player_anim_idle_right = model_find_anim(&a->player_model, PLAYER_ANIM_IDLE_RIGHT_NAME);
-		if (a->player_anim_idle_left < 0)
-			a->player_anim_idle_left = a->player_anim_idle;
-		if (a->player_anim_idle_right < 0)
-			a->player_anim_idle_right = a->player_anim_idle;
+		if (a->player_anim_idle_left < 0) a->player_anim_idle_left = a->player_anim_idle;
+		if (a->player_anim_idle_right < 0) a->player_anim_idle_right = a->player_anim_idle;
 		a->player_anim_run = model_find_anim(&a->player_model, PLAYER_ANIM_RUN_NAME);
-		if (a->player_anim_run < 0)
-			a->player_anim_run = model_find_anim(&a->player_model, PLAYER_ANIM_WALK_NAME);
-		if (a->player_anim_run < 0)
-			a->player_anim_run = a->player_anim_idle;
+		if (a->player_anim_run < 0) a->player_anim_run = model_find_anim(&a->player_model, PLAYER_ANIM_WALK_NAME);
+		if (a->player_anim_run < 0) a->player_anim_run = a->player_anim_idle;
 		a->player_anim_jump = model_find_anim(&a->player_model, PLAYER_ANIM_JUMP_NAME);
-		if (a->player_anim_jump < 0)
-			a->player_anim_jump = a->player_anim_idle;
+		if (a->player_anim_jump < 0) a->player_anim_jump = a->player_anim_idle;
 		a->player_anim_ledge_grab = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_GRAB_NAME);
 		a->player_anim_ledge_idle = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_IDLE_NAME);
 		a->player_anim_ledge_climb = model_find_anim(&a->player_model, PLAYER_ANIM_LEDGE_CLIMB_NAME);
@@ -2431,43 +3244,206 @@ int app_init(struct app *a, bool headless)
 		if (a->player_anim_punch2 < 0) a->player_anim_punch2 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH2_FALLBACK);
 		a->player_anim_punch3 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH3_NAME);
 		if (a->player_anim_punch3 < 0) a->player_anim_punch3 = model_find_anim(&a->player_model, PLAYER_ANIM_PUNCH3_FALLBACK);
+		a->player_anim_grab_startup = model_find_anim(&a->player_model, PLAYER_ANIM_GRAB_STARTUP_NAME);
+		if (a->player_anim_grab_startup < 0) a->player_anim_grab_startup = model_find_anim(&a->player_model, PLAYER_ANIM_GRAB_STARTUP_FALLBACK);
+		a->player_anim_grab_hold = model_find_anim(&a->player_model, PLAYER_ANIM_GRAB_HOLD_NAME);
+		if (a->player_anim_grab_hold < 0) a->player_anim_grab_hold = model_find_anim(&a->player_model, PLAYER_ANIM_GRAB_HOLD_FALLBACK);
+		a->player_anim_grab_throw = model_find_anim(&a->player_model, PLAYER_ANIM_GRAB_THROW_NAME);
+		if (a->player_anim_grab_throw < 0) a->player_anim_grab_throw = model_find_anim(&a->player_model, PLAYER_ANIM_GRAB_THROW_FALLBACK);
 		if (a->player_anim_ledge_idle < 0) a->player_anim_ledge_idle = a->player_anim_idle;
 		if (a->player_anim_ledge_grab < 0) a->player_anim_ledge_grab = a->player_anim_ledge_idle;
 		if (a->player_anim_ledge_climb < 0) a->player_anim_ledge_climb = a->player_anim_run;
 		if (a->player_anim_punch1 < 0) a->player_anim_punch1 = a->player_anim_idle;
 		if (a->player_anim_punch2 < 0) a->player_anim_punch2 = a->player_anim_punch1;
 		if (a->player_anim_punch3 < 0) a->player_anim_punch3 = a->player_anim_punch2;
-
-		if (a->player_anim_idle >= 0)
-			model_use_pose(&a->player_model, a->player_anim_idle);
-		if (a->player_model.height > 0.0001f)
-			a->player_model_scale = PLAYER_HEIGHT / a->player_model.height;
-		else
-			a->player_model_scale = PLAYER_MODEL_SCALE;
-		log_info("player model scale: %.3f (height %.4f) anims idle=%d run=%d jump=%d punch=%d/%d/%d",
-			 a->player_model_scale, a->player_model.height,
-			 a->player_anim_idle, a->player_anim_run, a->player_anim_jump,
-			 a->player_anim_punch1, a->player_anim_punch2, a->player_anim_punch3);
+		if (a->player_anim_grab_startup < 0) a->player_anim_grab_startup = a->player_anim_punch1;
+		if (a->player_anim_grab_hold < 0) a->player_anim_grab_hold = a->player_anim_grab_startup;
+		if (a->player_anim_grab_throw < 0) a->player_anim_grab_throw = a->player_anim_punch2;
+		if (a->player_anim_idle >= 0) model_use_pose(&a->player_model, a->player_anim_idle);
+		a->player_model_scale = (a->player_model.height > 0.0001f) ? (PLAYER_HEIGHT / a->player_model.height) : PLAYER_MODEL_SCALE;
+		log_info("player model scale: %.3f (height %.4f)", a->player_model_scale, a->player_model.height);
 	}
 
-	a->menu_index = 0;
 	a->match.screen = SCREEN_MENU;
+	intro_init(&a->intro);
+	a->intro_active = true;
 	return 0;
+}
+
+static void app_lan_play_tick(struct app *a, float dt)
+{
+	bool client = a->lan.role == LAN_ROLE_CLIENT;
+
+	if (input_pressed(&a->input, KEY_TAB) && !a->headless)
+		window_capture(&a->window, !a->input.captured);
+	if (a->input.captured && a->match.screen == SCREEN_PLAYING) {
+		a->camera.yaw -= a->input.mouse_dx * MOUSE_SENS;
+		a->camera.pitch -= a->input.mouse_dy * MOUSE_SENS;
+		camera_update(&a->camera);
+	}
+	if (input_pressed(&a->input, KEY_ESCAPE)) {
+		lan_session_leave(&a->lan);
+		a->match.screen = SCREEN_MENU;
+		a->menu_page = MENU_LAN;
+		a->lan_screen = LAN_SCREEN_MENU;
+		a->menu_index = 0;
+		a->menu_time = 0.0f;
+		a->lan_accum = 0.0f;
+		a->jump_pending = false;
+		a->lan_remote_render = false;
+		if (!a->headless)
+			window_capture(&a->window, false);
+	} else if (input_pressed(&a->input, KEY_R)) {
+		if (client) {
+			if (a->match.screen == SCREEN_ROUND_OVER)
+				lan_client_request_action(&a->lan, LAN_ACTION_NEXT_ROUND);
+			else if (a->match.screen == SCREEN_MATCH_OVER)
+				lan_client_request_action(&a->lan, LAN_ACTION_RETURN_LOBBY);
+		} else {
+			if (a->match.screen == SCREEN_ROUND_OVER) {
+				app_start_round(a);
+				a->jump_pending = false;
+			} else if (a->match.screen == SCREEN_MATCH_OVER) {
+				app_lan_host_enter_lobby(a);
+			}
+		}
+	}
+
+	if (a->match.screen != SCREEN_MENU && a->lan.phase == LAN_PHASE_PLAYING) {
+		bool jump_edge;
+		int steps = 0;
+
+		if (input_pressed(&a->input, KEY_SPACE) &&
+		    a->match.screen == SCREEN_PLAYING)
+			a->jump_pending = true;
+		a->lan_accum += dt;
+		if (a->lan_accum > (float)FIXED_DT * 8.0f)
+			a->lan_accum = (float)FIXED_DT;
+		jump_edge = a->jump_pending;
+		while (a->lan_accum >= (float)FIXED_DT && steps < 6 &&
+		       a->lan.phase == LAN_PHASE_PLAYING &&
+		       a->match.screen != SCREEN_MENU) {
+			if (client)
+				app_lan_client_fixed_step(a, (float)FIXED_DT, jump_edge);
+			else
+				app_lan_host_fixed_step(a, (float)FIXED_DT, jump_edge);
+			jump_edge = false;
+			a->lan_accum -= (float)FIXED_DT;
+			steps++;
+			input_end_frame(&a->input);
+		}
+		if (steps > 0)
+			a->jump_pending = false;
+		if (steps == 0 && a->match.screen != SCREEN_MENU) {
+			if (client) {
+				float k = expf(-HOP_LAN_CORRECTION_SMOOTH * dt);
+
+				glm_vec3_scale(a->lan_corr_pos, k, a->lan_corr_pos);
+				camera_follow_ex(a, dt, a->lan_corr_pos);
+			} else {
+				camera_follow_ex(a, dt, NULL);
+			}
+			camera_update(&a->camera);
+			update_hit_fx(a, dt);
+			glm_vec3_add(a->camera.pos, a->cam_shake_offset, a->camera.pos);
+			camera_update(&a->camera);
+		}
+	}
+
+	if (client && a->match.screen != SCREEN_MENU &&
+	    a->lan.phase == LAN_PHASE_PLAYING) {
+		vec3 pos;
+		float facing;
+
+		if (lan_client_sample_actor(&a->lan, 0,
+					    HOP_LAN_INTERP_TIME / (float)FIXED_DT,
+					    pos, &facing)) {
+			if (a->lan_remote_render) {
+				float k = 1.0f - expf(-HOP_LAN_REMOTE_SMOOTH * dt);
+				vec3 d;
+
+				glm_vec3_sub(pos, a->lan_remote_pos, d);
+				if (glm_vec3_norm(d) > HOP_LAN_CORRECTION_SNAP) {
+					glm_vec3_copy(pos, a->lan_remote_pos);
+					a->lan_remote_facing = facing;
+				} else {
+					glm_vec3_scale(d, k, d);
+					glm_vec3_add(a->lan_remote_pos, d, a->lan_remote_pos);
+					{
+						float df = facing - a->lan_remote_facing;
+						while (df > 3.14159265f) df -= 6.28318530718f;
+						while (df < -3.14159265f) df += 6.28318530718f;
+						a->lan_remote_facing += df * k;
+					}
+				}
+			} else {
+				glm_vec3_copy(pos, a->lan_remote_pos);
+				a->lan_remote_facing = facing;
+			}
+			a->lan_remote_render = true;
+		} else {
+			a->lan_remote_render = false;
+		}
+	} else {
+		a->lan_remote_render = false;
+	}
+
+	a->sim_time += dt;
+	app_draw(a);
+	if (!a->headless)
+		window_swap(&a->window);
+	input_end_frame(&a->input);
 }
 
 static void app_tick(struct app *a, float dt)
 {
-	window_poll(&a->window);
-
+	window_poll(&a->window, dt);
 	if (a->window.fb_width != a->renderer.width || a->window.fb_height != a->renderer.height) {
 		renderer_resize(&a->renderer, a->window.fb_width, a->window.fb_height);
 		a->camera.aspect = (float)a->window.fb_width / (float)a->window.fb_height;
 	}
 
+	if (a->intro_active) {
+		if (a->input.captured) window_capture(&a->window, false);
+		intro_tick(&a->intro, dt);
+		if (input_any_pressed(&a->input)) {
+			audio_play(&a->audio, SFX_MENU_SELECT);
+			if (intro_skip(&a->intro)) {
+				a->intro_active = false;
+				a->match.screen = SCREEN_MENU;
+				a->menu_page = MENU_HOME;
+				a->menu_index = 0;
+				a->menu_time = 0.0f;
+			}
+		}
+		a->sim_time += dt;
+		app_draw(a);
+		if (!a->headless)
+			window_swap(&a->window);
+		input_end_frame(&a->input);
+		return;
+	}
+
+	lan_session_poll(&a->lan, dt);
+	app_lan_process_events(a);
+	if (a->match.screen != SCREEN_MENU && a->lan.phase == LAN_PHASE_PLAYING) {
+		app_lan_play_tick(a, dt);
+		return;
+	}
+
 	if (a->match.screen == SCREEN_MENU) {
-		if (a->input.captured)
-			window_capture(&a->window, false);
+		if (a->input.captured) window_capture(&a->window, false);
+		a->menu_time += dt;
+		if (a->menu_page == MENU_LAN && a->lan_screen == LAN_SCREEN_JOIN)
+			app_lan_discovery_poll(a, dt);
 		app_menu_update(a);
+		lan_session_poll(&a->lan, 0.0f);
+		app_lan_process_events(a);
+		if (a->match.screen != SCREEN_MENU && a->lan.phase == LAN_PHASE_PLAYING) {
+			app_lan_discovery_close(a);
+			app_lan_play_tick(a, dt);
+			return;
+		}
 		app_update(a, dt, false);
 		a->sim_time += dt;
 		app_draw(a);
@@ -2476,53 +3452,59 @@ static void app_tick(struct app *a, float dt)
 		return;
 	}
 
-	/* Match screens */
-	if (input_pressed(&a->input, KEY_TAB))
-		window_capture(&a->window, !a->input.captured);
-
+	if (input_pressed(&a->input, KEY_TAB)) window_capture(&a->window, !a->input.captured);
 	if (a->input.captured && a->match.screen == SCREEN_PLAYING) {
 		a->camera.yaw -= a->input.mouse_dx * MOUSE_SENS;
 		a->camera.pitch -= a->input.mouse_dy * MOUSE_SENS;
 		camera_update(&a->camera);
 	}
-
 	if (input_pressed(&a->input, KEY_ESCAPE)) {
-		a->match.screen = SCREEN_MENU;
-		a->menu_page = MENU_HOME;
-		a->menu_index = 0;
+		a->match.screen = SCREEN_MENU; a->menu_page = MENU_HOME; a->menu_index = 0;
+		a->menu_time = 0.0f;
 		window_capture(&a->window, false);
 	}
-
-	/* Context-sensitive R (no old respawn) */
 	if (input_pressed(&a->input, KEY_R)) {
-		if (a->match.screen == SCREEN_ROUND_OVER) {
-			app_start_round(a);
-		} else if (a->match.screen == SCREEN_MATCH_OVER) {
-			int i;
+		if (a->match.screen == SCREEN_ROUND_OVER) app_start_round(a);
+		else if (a->match.screen == SCREEN_MATCH_OVER) {
 			match_init(&a->match);
-			actor_spawn_player(&a->krisp, (enum char_kind)a->player_char);
-			for (i = 0; i < MAX_BOTS; i++) { actor_spawn_bot(&a->bots[i], (enum char_kind)a->bot_char, i); a->bots[i].ai_level = a->bot_ai_level; a->bots[i].alive = (i < a->bot_count); }
-			a->match.screen = SCREEN_MENU;
-			a->menu_index = 0;
-			window_capture(&a->window, false);
+			actor_spawn_player(a, &a->krisp, (enum char_kind)a->player_char);
+			for (int i = 0; i < MAX_BOTS; i++) { actor_spawn_bot(a, &a->bots[i], (enum char_kind)a->bot_char, i); a->bots[i].ai_level = a->bot_ai_level; a->bots[i].alive = (i < a->bot_count); }
+			a->match.screen = SCREEN_MENU; a->menu_page = MENU_HOME; a->menu_index = 0;
+			a->menu_time = 0.0f; window_capture(&a->window, false);
 		} else if (a->match.screen == SCREEN_PLAYING) {
-			/* Restart current round (context-sensitive) */
 			match_reset_round(a);
 		}
 	}
-
-	if (input_pressed(&a->input, KEY_SPACE))
-		a->jump_pending = true;
+	if (input_pressed(&a->input, KEY_SPACE)) a->jump_pending = true;
 	{
-		bool jump = a->jump_pending;
-		a->jump_pending = false;
-		app_update(a, dt, jump);
+		bool jump = a->jump_pending; a->jump_pending = false; app_update(a, dt, jump);
 	}
-
 	a->sim_time += dt;
 	app_draw(a);
 	window_swap(&a->window);
 	input_end_frame(&a->input);
+}
+
+static void app_audio_sync(struct app *a)
+{
+	enum music_id want = MUSIC_MENU;
+	if (!a || !a->audio.enabled)
+		return;
+	if (a->match.screen == SCREEN_PLAYING || a->match.screen == SCREEN_ROUND_OVER || a->match.screen == SCREEN_MATCH_OVER)
+		want = MUSIC_FIGHT;
+	else
+		want = MUSIC_MENU;
+	audio_music_set(&a->audio, want);
+
+	if (a->prev_screen != a->match.screen) {
+		if (a->match.screen == SCREEN_ROUND_OVER)
+			audio_play(&a->audio, a->match.player_won_round ? SFX_ROUND_WIN : SFX_ROUND_LOSE);
+		else if (a->match.screen == SCREEN_MATCH_OVER)
+			audio_play(&a->audio, a->match.player_won_match ? SFX_ROUND_WIN : SFX_ROUND_LOSE);
+		else if (a->match.screen == SCREEN_PLAYING && a->prev_screen != SCREEN_PLAYING)
+			audio_play_cooldown(&a->audio, SFX_MENU_SELECT, 0.1f);
+		a->prev_screen = a->match.screen;
+	}
 }
 
 static void app_run_window(struct app *a, long max_frames)
@@ -2531,70 +3513,45 @@ static void app_run_window(struct app *a, long max_frames)
 	double frame_start = last;
 	double fps_accum = 0.0;
 	int fps_frames = 0;
-
 	while (window_open(&a->window) && !a->quit_requested) {
 		double now = time_now();
 		float dt = (float)(now - last);
 		int steps = 0;
-
 		last = now;
-		if (dt > (float)MAX_FRAME_DT)
-			dt = (float)MAX_FRAME_DT;
-
-		fps_accum += now - frame_start;
-		frame_start = now;
-		fps_frames++;
-		if (fps_accum >= 0.25) {
-			a->fps = (float)((double)fps_frames / fps_accum);
-			fps_accum = 0.0;
-			fps_frames = 0;
-		}
-
+		if (dt > (float)MAX_FRAME_DT) dt = (float)MAX_FRAME_DT;
+		fps_accum += now - frame_start; frame_start = now; fps_frames++;
+		if (fps_accum >= 0.25) { a->fps = (float)((double)fps_frames / fps_accum); fps_accum = 0.0; fps_frames = 0; }
+		app_audio_sync(a);
+		audio_update(&a->audio, dt);
 		a->accum += dt;
 		while (a->accum >= FIXED_DT && steps < MAX_STEPS) {
 			app_tick(a, (float)FIXED_DT);
-			a->accum -= FIXED_DT;
-			a->frame++;
-			steps++;
-			if (max_frames > 0 && a->frame >= max_frames)
-				return;
+			a->accum -= FIXED_DT; a->frame++; steps++;
+			if (max_frames > 0 && a->frame >= max_frames) return;
 		}
-
-		if (steps == 0) {
-			app_tick(a, dt);
-			a->frame++;
-			if (max_frames > 0 && a->frame >= max_frames)
-				return;
-		}
+		if (steps == 0) { app_tick(a, dt); a->frame++; if (max_frames > 0 && a->frame >= max_frames) return; }
 	}
 }
 
 static void app_run_headless(struct app *a, long max_frames)
 {
 	long limit = max_frames > 0 ? max_frames : 600;
-
-	for (long i = 0; i < limit; i++) {
-		app_update(a, (float)FIXED_DT, false);
-		a->sim_time += FIXED_DT;
-		a->frame = i + 1;
-	}
+	for (long i = 0; i < limit; i++) { app_update(a, (float)FIXED_DT, false); a->sim_time += FIXED_DT; a->frame = i + 1; }
 	log_info("headless: %ld frames, %.3f s simulated", limit, a->sim_time);
 }
 
 void app_run(struct app *a, long max_frames)
 {
-	if (a->headless)
-		app_run_headless(a, max_frames);
-	else
-		app_run_window(a, max_frames);
+	if (a->headless) app_run_headless(a, max_frames);
+	else app_run_window(a, max_frames);
 }
 
 void app_shutdown(struct app *a)
 {
+	app_lan_discovery_close(a);
+	lan_session_shutdown(&a->lan);
+	audio_shutdown(&a->audio);
 	model_free(&a->player_model);
 	debug_text_shutdown(&a->text);
-	if (!a->headless) {
-		renderer_shutdown(&a->renderer);
-		window_shutdown(&a->window);
-	}
+	if (!a->headless) { renderer_shutdown(&a->renderer); window_shutdown(&a->window); }
 }

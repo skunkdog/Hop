@@ -9,9 +9,19 @@ TEST_SRC := tests/test.c \
 	src/core/input.c \
 	src/core/log.c \
 	src/core/rng.c \
+	src/game/actor.c \
+	src/game/bot.c \
+	src/game/character.c \
+	src/game/combat.c \
+	src/game/intro.c \
 	src/game/level.c \
+	src/game/lan.c \
+	src/game/lan_session.c \
 	src/game/match.c \
+	src/game/moves.c \
 	src/game/player.c \
+	src/game/projectile.c \
+	src/platform/net.c \
 	src/gfx/camera.c
 TEST_BIN := build/tests
 

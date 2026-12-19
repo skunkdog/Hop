@@ -12,6 +12,7 @@ enum key {
 	KEY_SPACE, KEY_ESCAPE, KEY_TAB, KEY_ENTER,
 	KEY_LEFT_SHIFT, KEY_LEFT_CONTROL, KEY_LEFT_ALT,
 	KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT,
+	KEY_BACKSPACE,
 	KEY_COUNT
 };
 
@@ -23,6 +24,40 @@ enum mouse_button {
 };
 
 #define INPUT_SCANCODE_MAX 512
+
+enum pad_button {
+	PAD_BUTTON_A,
+	PAD_BUTTON_B,
+	PAD_BUTTON_X,
+	PAD_BUTTON_Y,
+	PAD_BUTTON_LB,
+	PAD_BUTTON_RB,
+	PAD_BUTTON_BACK,
+	PAD_BUTTON_START,
+	PAD_BUTTON_DPAD_UP,
+	PAD_BUTTON_DPAD_RIGHT,
+	PAD_BUTTON_DPAD_DOWN,
+	PAD_BUTTON_DPAD_LEFT,
+	PAD_BUTTON_COUNT
+};
+
+enum pad_axis {
+	PAD_AXIS_LEFT_X,
+	PAD_AXIS_LEFT_Y,
+	PAD_AXIS_RIGHT_X,
+	PAD_AXIS_RIGHT_Y,
+	PAD_AXIS_LT,
+	PAD_AXIS_RT,
+	PAD_AXIS_COUNT
+};
+
+/* Raw controller state. Triggers use GLFW's -1 (rest) .. +1 (pressed) range. */
+struct pad_state {
+	bool connected;
+	bool buttons[PAD_BUTTON_COUNT];
+	bool prev_buttons[PAD_BUTTON_COUNT];
+	float axes[PAD_AXIS_COUNT];
+};
 
 struct input {
 	bool keys[KEY_COUNT];
@@ -38,12 +73,21 @@ struct input {
 	/* Physical scancode -> logical key mapping so key release is matched
 	 * even if the OS keyboard layout changes between press and release. */
 	unsigned char scancode_key[INPUT_SCANCODE_MAX];
+	struct pad_state pad;
+	/* Text typed since the UI last consumed it (for LAN address entry). */
+	char text[32];
+	int text_len;
 };
 
 void input_end_frame(struct input *in);
+void input_apply_gamepad(struct input *in, const struct pad_state *pad, float dt);
 bool input_down(const struct input *in, enum key key);
 bool input_pressed(const struct input *in, enum key key);
 bool input_mouse_down(const struct input *in, enum mouse_button button);
 bool input_mouse_pressed(const struct input *in, enum mouse_button button);
+bool input_pad_down(const struct input *in, enum pad_button button);
+bool input_pad_pressed(const struct input *in, enum pad_button button);
+void input_text_push(struct input *in, unsigned int codepoint);
+void input_text_clear(struct input *in);
 
 #endif

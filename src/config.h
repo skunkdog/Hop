@@ -16,6 +16,11 @@
 #define CAMERA_FOV_MAX_RAD 2.094f
 #define FOV_LERP_SPEED 8.0f
 #define MOUSE_SENS   0.0025f
+/* Controller: digital movement parity with keyboard, analog camera look. */
+#define PAD_STICK_DEADZONE    0.25f
+#define PAD_TRIGGER_THRESHOLD 0.35f
+#define PAD_LOOK_SPEED        900.0f /* virtual mouse pixels per second */
+#define PAD_LOOK_Y_SCALE      0.72f
 #define PITCH_LIMIT  1.55f
 #define THIRD_PITCH_MIN (-1.10f)
 #define THIRD_PITCH_MAX 0.20f
@@ -26,23 +31,10 @@
 #define TERMINAL_VEL  (-40.0f)
 #define JUMP_SPEED    8.5f
 #define JUMP_CUT_MULT 0.5f
-#define RUN_SPEED     9.0f
+#define RUN_SPEED     6.5f
 
-#define FLASH_DISTANCE 4.0f
-#define FLASH_MAX_CHARGES 2
-#define FLASH_RECHARGE_TIME 5.0f
-#define FLASH_FX_DURATION 0.25f
-#define FLASH_FOV_PULSE 8.0f
-
-/* Melee punch (LMB) */
-#define PUNCH_RANGE 1.1f
-#define PUNCH_RADIUS 0.7f
-#define PUNCH_KNOCKBACK 7.0f
-#define PUNCH_UPWARD 1.5f
-#define PUNCH_COOLDOWN 0.35f
-#define PUNCH_ANIM_TIME 0.35f
-#define GROUND_ACCEL  16.0f
-#define AIR_ACCEL     3.5f
+#define GROUND_ACCEL  11.5f
+#define AIR_ACCEL     2.5f
 #define COYOTE_TIME   0.05f
 #define JUMP_BUFFER   0.1f
 #define JUMP_SUSTAIN_TIME 0.15f
@@ -66,6 +58,18 @@
 #define SPAWN_Z 6.0f
 #define RESPAWN_Y -20.0f
 
+/* Battlefield 3D map spawns: player on the right slab, bots on the left. */
+#define BATTLEFIELD_PLAYER_SPAWN_X 5.6f
+#define BATTLEFIELD_PLAYER_SPAWN_Y 2.2f
+#define BATTLEFIELD_PLAYER_SPAWN_Z 0.0f
+#define BATTLEFIELD_PLAYER_FACING (-1.57079632679f)
+#define BATTLEFIELD_BOT_SPAWN_X (-6.3f)
+#define BATTLEFIELD_BOT_SPAWN_Y 2.2f
+#define BATTLEFIELD_BOT_SPAWN_Z 0.9f
+#define BATTLEFIELD_BOT_FACING 1.57079632679f
+#define BATTLEFIELD_BOT_SPACING_X 1.4f
+#define BATTLEFIELD_BOT_SPACING_Z 0.6f
+
 #define SHADER_DIR "assets/shaders"
 #define PLAYER_MODEL "assets/models/player.glb"
 #define PLAYER_MODEL_SCALE 1.0f
@@ -75,6 +79,36 @@
 #define PLAYER_MODEL_ROT_X 0.0f
 #define PLAYER_MODEL_ROT_Y 0.0f
 #define PLAYER_MODEL_ROT_Z 0.0f
+
+/* Super Mario 64-style opening: letter card -> camera tour -> title logo. */
+#define INTRO_LETTER_TIME      6.5f
+#define INTRO_TOUR_TIME        9.0f
+#define INTRO_TYPE_SPEED       44.0f
+#define INTRO_FADE_TIME        0.55f
+#define INTRO_STARS            64
+#define INTRO_CAM_START_ANGLE  0.65f
+#define INTRO_CAM_SPEED        0.34f
+#define INTRO_CAM_RADIUS_MULT  1.08f
+#define INTRO_CAM_MIN_RADIUS   9.0f
+#define INTRO_CAM_FOV          1.10f
+#define INTRO_LOGO_TIME        0.9f
+
+/* Old monitor / CRT post effect (Options menu toggles it). */
+#define CRT_SCENE_SAMPLES       4
+#define CRT_SCANLINE_COUNT      260.0f
+#define CRT_SCANLINE_STRENGTH   0.26f
+#define CRT_CURVATURE_MIN       0.0f
+#define CRT_CURVATURE_MAX       0.12f
+#define CRT_CURVATURE_STEP      0.01f
+#define CRT_CURVATURE_DEFAULT   0.055f
+#define CRT_VIGNETTE_STRENGTH   0.28f
+#define CRT_ABERRATION          0.0009f
+#define CRT_NOISE_STRENGTH      0.018f
+#define CRT_FLICKER_STRENGTH    0.012f
+#define CRT_FLICKER_SPEED       37.0f
+#define CRT_TINT_R              1.02f
+#define CRT_TINT_G              1.00f
+#define CRT_TINT_B              0.94f
 
 /* Clip name preferences (substring, case-insensitive). Missing clips fall back. */
 #define PLAYER_ANIM_IDLE_NAME "Idle head center"
@@ -95,15 +129,12 @@
 #define PLAYER_ANIM_PUNCH2_FALLBACK "Second punch"
 #define PLAYER_ANIM_PUNCH3_NAME "Ground kick"
 #define PLAYER_ANIM_PUNCH3_FALLBACK "Second punch fast"
-#define PUNCH_COMBO_WINDOW 0.60f
-
-#define DUMMY_PUNCH_RANGE 1.2f
-#define DUMMY_PUNCH_RADIUS 0.8f
-#define DUMMY_PUNCH_DAMAGE 10.0f
-#define DUMMY_PUNCH_KNOCKBACK 8.0f
-#define DUMMY_PUNCH_UPWARD 2.0f
-#define DUMMY_PUNCH_COOLDOWN 0.90f
-#define DUMMY_PUNCH_ANIM_TIME 0.35f
+#define PLAYER_ANIM_GRAB_STARTUP_NAME "Grab"
+#define PLAYER_ANIM_GRAB_STARTUP_FALLBACK "First punch fast"
+#define PLAYER_ANIM_GRAB_HOLD_NAME "Grab hold"
+#define PLAYER_ANIM_GRAB_HOLD_FALLBACK "Grab"
+#define PLAYER_ANIM_GRAB_THROW_NAME "Throw"
+#define PLAYER_ANIM_GRAB_THROW_FALLBACK "Second punch fast"
 
 #define PLAYER_ANIM_IDLE_SPEED 1.0f
 #define PLAYER_ANIM_RUN_SPEED  2.4f
@@ -125,19 +156,19 @@
 #define LEDGE_CLIMB_FORWARD 0.45f
 #define LEDGE_GRAB_COOLDOWN 0.20f
 
-/* Abilities */
-#define ABILITY_BAR_SLOTS 6
+/* HUD */
+#define MOVE_BAR_SLOTS 4
 #define UI_SCALE 1.15f
 
 /* Headless runs without --frames stop after this many steps instead of
  * spinning forever with no window to close. */
 #define HEADLESS_DEFAULT_FRAMES 600
 
-/* Character defaults / shared */
+/* Match defaults / shared bounds */
 #define SMASH_PCT_START 0.0f
 #define SMASH_PCT_MAX 999.0f
 #define KB_BASE 12.0f
-#define KB_PCT_SCALE 0.13f
+#define KB_PCT_SCALE 0.30f
 #define KB_UP_BASE 2.0f
 #define KB_UP_SCALE 0.012f
 #define KB_MAX_SPEED 65.0f
@@ -145,214 +176,443 @@
 #define RING_OUT_X 24.0f
 #define RING_OUT_Z 24.0f
 
-/* Ace (soldier/all-rounder) */
-#define ACE_NAME "Ace"
-#define ACE_WEIGHT 1.00f
-#define ACE_SPEED 1.0f
-#define ACE_FLASH_MAX 2
-#define ACE_FLASH_RECHARGE 5.0f
-#define ACE_LASER_ENERGY 18.0f
-#define ACE_LASER_DRAIN 6.0f
-#define ACE_LASER_REGEN 9.0f
-#define ACE_LASER_DPS 10.0f
-#define ACE_PUNCH_DAMAGE 10.0f
-#define ACE_PUNCH_KB 7.0f
-#define ACE_PULSE_DAMAGE 30.0f
-#define ACE_PULSE_COOLDOWN 10.0f
-#define ACE_PULSE_RADIUS 0.45f
+/* Melee-style combat: hitlag, hitstun, DI, tech, shield, dodge, staling */
+#define COMBAT_KB_TO_SPEED 0.20f
+#define COMBAT_HITSTUN_SCALE 0.42f
+#define COMBAT_HITSTUN_MAX 2.8f
+#define COMBAT_HITLAG_BASE 0.035f
+#define COMBAT_HITLAG_PER_DMG 0.007f
+#define COMBAT_HITLAG_MAX 0.24f
+#define COMBAT_KBG_BASE 55.0f
+#define COMBAT_KBG_PER_DAMAGE 2.0f
+#define COMBAT_KBG_MAX 140.0f
+#define COMBAT_LAUNCH_HORIZ_REF 6.0f
+#define COMBAT_DI_STRENGTH 0.55f
+#define COMBAT_GROUND_FRICTION 9.0f
+#define COMBAT_SHIELD_FRICTION 14.0f
+#define COMBAT_STALE_SLOTS 9
+#define COMBAT_STALE_DMG_STEP 0.06f
+#define COMBAT_STALE_DMG_MIN 0.55f
+#define COMBAT_STALE_KB_STEP 0.045f
+#define COMBAT_STALE_KB_MIN 0.65f
 
-/* Tank (heavy/bruiser) */
-#define TANK_NAME "Tank"
-#define TANK_WEIGHT 1.30f
-#define TANK_SPEED 0.85f
-#define TANK_FLASH_MAX 3
-#define TANK_FLASH_RECHARGE 5.0f
-#define TANK_LASER_ENERGY 16.0f
-#define TANK_LASER_DRAIN 7.5f
-#define TANK_LASER_REGEN 7.0f
-#define TANK_LASER_DPS 16.0f
-#define TANK_PUNCH_DAMAGE 14.0f
-#define TANK_PUNCH_KB 9.5f
-#define TANK_PULSE_DAMAGE 30.0f
-#define TANK_PULSE_COOLDOWN 12.0f
-#define TANK_PULSE_RADIUS 0.45f
+/* Shield */
+#define SHIELD_MAX_HEALTH 36.0f
+#define SHIELD_DRAIN_RATE 8.0f
+#define SHIELD_REGEN_RATE 5.0f
+#define SHIELD_REGEN_DELAY 1.0f
+#define SHIELD_DAMAGE_MULT 1.60f
+#define SHIELD_STUN_BASE 0.08f
+#define SHIELD_STUN_PER_DMG 0.022f
+#define SHIELD_STUN_MAX 0.60f
+#define SHIELD_PUSHBACK_BASE 1.2f
+#define SHIELD_PUSHBACK_PER_DMG 0.16f
+#define SHIELD_POWERSHIELD_WINDOW 0.07f
+#define SHIELD_POWERSHIELD_STUN 0.05f
+#define SHIELD_BREAK_STUN 2.4f
+#define SHIELD_BREAK_POP 7.5f
+#define SHIELD_SIZE_MIN 0.45f
+#define SHIELD_ARC_DEG 75.0f
+#define SHIELD_DROP_LAG 0.08f
 
-/* Viper (assassin/speedster) */
-#define VIPER_NAME "Viper"
-#define VIPER_WEIGHT 0.80f
-#define VIPER_SPEED 0.60f
-#define VIPER_VERTICAL_MULT 1.35f
-#define VIPER_FLASH_MAX 4
-#define VIPER_FLASH_RECHARGE 3.5f
-#define VIPER_LASER_ENERGY 18.0f
-#define VIPER_LASER_DRAIN 6.0f
-#define VIPER_LASER_REGEN 9.0f
-#define VIPER_LASER_DPS 24.0f
-#define VIPER_PUNCH_DAMAGE 8.0f
-#define VIPER_PUNCH_KB 6.0f
-#define VIPER_PULSE_DAMAGE 24.0f
-#define VIPER_PULSE_COOLDOWN 10.0f
-#define VIPER_PULSE_RADIUS 0.40f
+/* Dodges / wavedash */
+#define DODGE_ROLL_TIME 0.40f
+#define DODGE_ROLL_SPEED 14.0f
+#define DODGE_ROLL_INTANGIBLE 0.22f
+#define DODGE_ROLL_COOLDOWN 0.75f
+#define DODGE_SPOT_TIME 0.34f
+#define DODGE_SPOT_INTANGIBLE 0.18f
+#define DODGE_SPOT_COOLDOWN 0.55f
+#define DODGE_AIR_TIME 0.40f
+#define DODGE_AIR_INTANGIBLE 0.22f
+#define DODGE_AIR_SPEED 10.0f
+#define DODGE_AIR_COOLDOWN 0.60f
+#define DODGE_LANDING_LAG 0.12f
+#define WAVEDASH_SPEED 12.5f
+#define WAVEDASH_TIME 0.20f
+#define WAVEDASH_MIN_SPEED 3.0f
 
-/* Robot companion (hovering near Krisp's head) */
-#define ROBOT_OFFSET_X 0.55f
-#define ROBOT_OFFSET_Y 1.75f
-#define ROBOT_OFFSET_Z 0.15f
-#define ROBOT_BOB_AMP 0.06f
-#define ROBOT_BOB_SPEED 3.5f
-#define ROBOT_BODY_SCALE 0.18f
-#define ROBOT_EYE_SCALE 0.06f
+/* L-cancel / tech */
+#define L_CANCEL_WINDOW 0.18f
+#define L_CANCEL_LANDING_LAG 0.06f
+#define AIR_ATTACK_LANDING_LAG 0.22f
+#define TECH_WINDOW 0.14f
+#define TECH_INTANGIBLE_TIME 0.20f
+#define TECH_WALL_PUSH 5.0f
+#define TECH_LOCKOUT 0.30f
+#define LEDGE_INVINCIBLE_TIME 0.38f
 
-/* Laser weapon (toggle E, aim with crosshair, slows target) */
-#define LASER_RANGE 10.0f
-#define LASER_MAX_ENERGY 5.0f
-#define LASER_DRAIN_RATE 1.0f
-#define LASER_REGEN_RATE 1.0f
-#define LASER_BEAM_TIME 0.12f
-#define LASER_BEAM_THICKNESS 0.03f
-#define LASER_SLOW_TIME 0.35f
-#define LASER_SLOW_FACTOR 0.45f
-#define LASER_DAMAGE_PER_SEC 10.0f
-#define LASER_MIN_TARGET_DIST 0.35f
+/* Grab / throw (C + LMB) */
+#define GRAB_RANGE 1.15f
+#define GRAB_RADIUS 0.65f
+#define GRAB_STARTUP 0.10f
+#define GRAB_WHIFF_RECOVERY 0.28f
+#define GRAB_COOLDOWN 0.50f
+#define GRAB_HOLD_TIME 0.70f
+#define GRAB_IMMUNITY 0.35f
+#define GRAB_THROW_DAMAGE 8.0f
+#define GRAB_THROW_KB 5.0f
+#define GRAB_THROW_UPWARD 1.4f
+#define GRAB_THROW_UP_UPWARD 12.0f
+#define GRAB_THROW_DOWN_UPWARD 0.25f
+#define GRAB_MOVE_ID 6
+#define GRAB_THROW_ANIM_TIME 0.28f
 
-/* Pulse (hold E to charge, releases big slow blue sun shot) */
-#define PULSE_CAST_TIME 1.0f
-#define PULSE_CAST_STILL_SPEED 0.8f
-#define PULSE_COOLDOWN 10.0f
-#define PULSE_SPEED 7.0f
-#define PULSE_RADIUS 1.2f
-#define PULSE_DAMAGE 30.0f
-#define PULSE_KNOCKBACK 10.0f
-#define PULSE_UPWARD 2.5f
-#define PULSE_LIFE 3.5f
-#define PULSE_MAX 16
-#define PULSE_STUN_TIME 2.0f
+/* Stocks / respawn (Smash-style within each round) */
+#define HOP_STOCKS_DEFAULT 3
+#define HOP_STOCKS_MAX 9
+#define HOP_RESPAWN_INVULN 2.0f
+#define HOP_RESPAWN_FLASH_PERIOD 0.10f
 
-/* Ace shockwave (Q): close AOE knockback, hitbox active 2 frames) */
-#define ACE_SHOCKWAVE_RADIUS 2.2f
-#define ACE_SHOCKWAVE_DAMAGE 10.0f
-#define ACE_SHOCKWAVE_KB 50.0f
-#define ACE_SHOCKWAVE_UPWARD 4.0f
-#define ACE_SHOCKWAVE_COOLDOWN 10.0f
-#define ACE_SHOCKWAVE_ACTIVE_FRAMES 1
-#define ACE_SHOCKWAVE_SELF_LOCK 3.0f
+/* Combat feel FX (visual only) */
+#define HOP_HITSPARK_MAX 96
+#define HOP_HITSPARK_LIFE 0.28f
+#define HOP_HITSPARK_SPEED 5.5f
+#define HOP_HITSPARK_GRAVITY 10.0f
+#define HOP_HITSPARK_SIZE 0.08f
+#define HOP_HITSPARK_HIT_COUNT 8
+#define HOP_HITSPARK_KO_COUNT 18
+#define HOP_SHAKE_HIT_BASE 0.035f
+#define HOP_SHAKE_HIT_PER_DAMAGE 0.0015f
+#define HOP_SHAKE_KO 0.22f
+#define HOP_SHAKE_MAX 0.35f
+#define HOP_SHAKE_DECAY 14.0f
+#define HOP_KO_ZOOM_AMOUNT 1.8f
+#define HOP_KO_ZOOM_DECAY 8.0f
+#define HOP_RESPAWN_FX_TIME 0.45f
+#define HOP_RESPAWN_FX_RADIUS 1.2f
+#define GRAB_HIT_FLASH_TIME 0.15f
+
+/* Original roster stats */
+#define ROOK_WEIGHT 1.00f
+#define ROOK_SPEED 1.00f
+#define ROOK_GRAVITY 1.00f
+#define ROOK_JUMP 1.00f
+#define ROOK_SCALE 1.00f
+#define ROOK_PREFERRED_RANGE 3.8f
+
+#define VESPER_WEIGHT 0.78f
+#define VESPER_SPEED 1.22f
+#define VESPER_GRAVITY 1.22f
+#define VESPER_JUMP 1.00f
+#define VESPER_SCALE 1.00f
+#define VESPER_PREFERRED_RANGE 2.2f
+
+#define KESTREL_WEIGHT 0.95f
+#define KESTREL_SPEED 0.95f
+#define KESTREL_GRAVITY 1.00f
+#define KESTREL_JUMP 1.00f
+#define KESTREL_SCALE 1.00f
+#define KESTREL_PREFERRED_RANGE 3.0f
+
+#define BOULDER_WEIGHT 1.38f
+#define BOULDER_SPEED 0.72f
+#define BOULDER_GRAVITY 1.00f
+#define BOULDER_JUMP 0.88f
+#define BOULDER_SCALE 1.12f
+#define BOULDER_PREFERRED_RANGE 2.6f
+
+/* Rook moves: 3-hit jab, strong palm, bouncing orb, rising spin */
+#define ROOK_JAB1_STARTUP 0.05f
+#define ROOK_JAB1_ACTIVE 0.07f
+#define ROOK_JAB1_RECOVERY 0.12f
+#define ROOK_JAB1_DAMAGE 4.0f
+#define ROOK_JAB1_KB 5.0f
+#define ROOK_JAB1_UPWARD 1.2f
+#define ROOK_JAB1_RANGE 1.05f
+#define ROOK_JAB1_RADIUS 0.65f
+#define ROOK_JAB1_ID 10
+#define ROOK_JAB2_STARTUP 0.05f
+#define ROOK_JAB2_ACTIVE 0.07f
+#define ROOK_JAB2_RECOVERY 0.13f
+#define ROOK_JAB2_DAMAGE 4.0f
+#define ROOK_JAB2_KB 5.5f
+#define ROOK_JAB2_UPWARD 1.3f
+#define ROOK_JAB2_RANGE 1.10f
+#define ROOK_JAB2_RADIUS 0.65f
+#define ROOK_JAB2_ID 11
+#define ROOK_JAB3_STARTUP 0.08f
+#define ROOK_JAB3_ACTIVE 0.09f
+#define ROOK_JAB3_RECOVERY 0.20f
+#define ROOK_JAB3_DAMAGE 7.0f
+#define ROOK_JAB3_KB 9.0f
+#define ROOK_JAB3_UPWARD 2.0f
+#define ROOK_JAB3_RANGE 1.25f
+#define ROOK_JAB3_RADIUS 0.72f
+#define ROOK_JAB3_ID 12
+#define ROOK_NORMAL_COOLDOWN 0.10f
+#define ROOK_NORMAL_COMBO_WINDOW 0.50f
+#define ROOK_STRONG_STARTUP 0.10f
+#define ROOK_STRONG_ACTIVE 0.10f
+#define ROOK_STRONG_RECOVERY 0.24f
+#define ROOK_STRONG_DAMAGE 13.0f
+#define ROOK_STRONG_KB 12.0f
+#define ROOK_STRONG_UPWARD 3.2f
+#define ROOK_STRONG_RANGE 1.30f
+#define ROOK_STRONG_RADIUS 0.80f
+#define ROOK_STRONG_COOLDOWN 0.45f
+#define ROOK_STRONG_ID 13
+#define ROOK_SPECIAL_STARTUP 0.14f
+#define ROOK_SPECIAL_ACTIVE 0.04f
+#define ROOK_SPECIAL_RECOVERY 0.22f
+#define ROOK_SPECIAL_DAMAGE 8.0f
+#define ROOK_SPECIAL_KB 7.0f
+#define ROOK_SPECIAL_UPWARD 2.0f
+#define ROOK_SPECIAL_COOLDOWN 1.10f
+#define ROOK_SPECIAL_ID 14
+#define ROOK_ORB_SPEED 13.0f
+#define ROOK_ORB_RADIUS 0.28f
+#define ROOK_ORB_LIFE 2.6f
+#define ROOK_ORB_BOUNCES 3
+#define ROOK_ORB_GRAVITY 12.0f
+#define ROOK_ORB_BOUNCE_DAMP 0.90f
+#define ROOK_RECOVERY_STARTUP 0.04f
+#define ROOK_RECOVERY_ACTIVE 0.26f
+#define ROOK_RECOVERY_RECOVERY 0.18f
+#define ROOK_RECOVERY_DAMAGE 6.0f
+#define ROOK_RECOVERY_KB 7.0f
+#define ROOK_RECOVERY_UPWARD 3.5f
+#define ROOK_RECOVERY_RADIUS 1.70f
+#define ROOK_RECOVERY_COOLDOWN 1.60f
+#define ROOK_RECOVERY_RISE 11.5f
+#define ROOK_RECOVERY_LIFT 0.26f
+#define ROOK_RECOVERY_DRIFT 5.0f
+#define ROOK_RECOVERY_DRIFT_TIME 0.32f
+#define ROOK_RECOVERY_ID 15
+
+/* Vesper moves: fast jab, dash kick, quick bolt, steerable up-dash */
+#define VESPER_JAB1_STARTUP 0.035f
+#define VESPER_JAB1_ACTIVE 0.05f
+#define VESPER_JAB1_RECOVERY 0.09f
+#define VESPER_JAB1_DAMAGE 3.0f
+#define VESPER_JAB1_KB 4.0f
+#define VESPER_JAB1_UPWARD 1.0f
+#define VESPER_JAB1_RANGE 0.95f
+#define VESPER_JAB1_RADIUS 0.55f
+#define VESPER_JAB1_ID 20
+#define VESPER_NORMAL_COOLDOWN 0.08f
+#define VESPER_STRONG_STARTUP 0.07f
+#define VESPER_STRONG_ACTIVE 0.14f
+#define VESPER_STRONG_RECOVERY 0.20f
+#define VESPER_STRONG_DAMAGE 10.0f
+#define VESPER_STRONG_KB 11.0f
+#define VESPER_STRONG_UPWARD 2.8f
+#define VESPER_STRONG_RANGE 1.00f
+#define VESPER_STRONG_RADIUS 0.65f
+#define VESPER_STRONG_COOLDOWN 0.55f
+#define VESPER_STRONG_DASH_SPEED 15.0f
+#define VESPER_STRONG_DASH_TIME 0.19f
+#define VESPER_STRONG_ID 21
+#define VESPER_SPECIAL_STARTUP 0.09f
+#define VESPER_SPECIAL_ACTIVE 0.03f
+#define VESPER_SPECIAL_RECOVERY 0.16f
+#define VESPER_SPECIAL_DAMAGE 6.0f
+#define VESPER_SPECIAL_KB 6.5f
+#define VESPER_SPECIAL_UPWARD 1.8f
+#define VESPER_SPECIAL_COOLDOWN 0.55f
+#define VESPER_SPECIAL_ID 22
+#define VESPER_BOLT_SPEED 23.0f
+#define VESPER_BOLT_RADIUS 0.16f
+#define VESPER_BOLT_LIFE 1.5f
+#define VESPER_RECOVERY_STARTUP 0.03f
+#define VESPER_RECOVERY_ACTIVE 0.22f
+#define VESPER_RECOVERY_RECOVERY 0.14f
+#define VESPER_RECOVERY_DAMAGE 7.0f
+#define VESPER_RECOVERY_KB 8.0f
+#define VESPER_RECOVERY_UPWARD 3.0f
+#define VESPER_RECOVERY_RADIUS 1.30f
+#define VESPER_RECOVERY_COOLDOWN 1.50f
+#define VESPER_RECOVERY_RISE 13.0f
+#define VESPER_RECOVERY_LIFT 0.20f
+#define VESPER_RECOVERY_DRIFT 10.0f
+#define VESPER_RECOVERY_DRIFT_TIME 0.26f
+#define VESPER_RECOVERY_ID 23
+
+/* Kestrel moves: 3-hit arc with tip sweetspot, lunge thrust, counter, rising slash */
+#define KESTREL_ARC1_STARTUP 0.08f
+#define KESTREL_ARC1_ACTIVE 0.10f
+#define KESTREL_ARC1_RECOVERY 0.16f
+#define KESTREL_ARC1_DAMAGE 5.0f
+#define KESTREL_ARC1_KB 5.0f
+#define KESTREL_ARC1_UPWARD 1.3f
+#define KESTREL_ARC1_RANGE 1.85f
+#define KESTREL_ARC1_RADIUS 0.55f
+#define KESTREL_ARC1_SWEET_RANGE 1.75f
+#define KESTREL_ARC1_SWEET_DAMAGE 7.0f
+#define KESTREL_ARC1_SWEET_KB 7.5f
+#define KESTREL_ARC1_SWEET_UPWARD 2.0f
+#define KESTREL_ARC1_ID 30
+#define KESTREL_ARC2_STARTUP 0.08f
+#define KESTREL_ARC2_ACTIVE 0.10f
+#define KESTREL_ARC2_RECOVERY 0.17f
+#define KESTREL_ARC2_DAMAGE 5.5f
+#define KESTREL_ARC2_KB 5.5f
+#define KESTREL_ARC2_UPWARD 1.4f
+#define KESTREL_ARC2_RANGE 1.85f
+#define KESTREL_ARC2_RADIUS 0.55f
+#define KESTREL_ARC2_SWEET_RANGE 1.75f
+#define KESTREL_ARC2_SWEET_DAMAGE 8.0f
+#define KESTREL_ARC2_SWEET_KB 8.0f
+#define KESTREL_ARC2_SWEET_UPWARD 2.1f
+#define KESTREL_ARC2_ID 31
+#define KESTREL_ARC3_STARTUP 0.11f
+#define KESTREL_ARC3_ACTIVE 0.12f
+#define KESTREL_ARC3_RECOVERY 0.24f
+#define KESTREL_ARC3_DAMAGE 8.0f
+#define KESTREL_ARC3_KB 9.0f
+#define KESTREL_ARC3_UPWARD 2.2f
+#define KESTREL_ARC3_RANGE 1.95f
+#define KESTREL_ARC3_RADIUS 0.58f
+#define KESTREL_ARC3_SWEET_RANGE 1.80f
+#define KESTREL_ARC3_SWEET_DAMAGE 11.0f
+#define KESTREL_ARC3_SWEET_KB 12.0f
+#define KESTREL_ARC3_SWEET_UPWARD 3.2f
+#define KESTREL_ARC3_ID 32
+#define KESTREL_NORMAL_COOLDOWN 0.10f
+#define KESTREL_NORMAL_COMBO_WINDOW 0.55f
+#define KESTREL_STRONG_STARTUP 0.11f
+#define KESTREL_STRONG_ACTIVE 0.14f
+#define KESTREL_STRONG_RECOVERY 0.25f
+#define KESTREL_STRONG_DAMAGE 12.0f
+#define KESTREL_STRONG_KB 12.5f
+#define KESTREL_STRONG_UPWARD 2.8f
+#define KESTREL_STRONG_RANGE 2.10f
+#define KESTREL_STRONG_RADIUS 0.50f
+#define KESTREL_STRONG_SWEET_RANGE 2.00f
+#define KESTREL_STRONG_SWEET_DAMAGE 15.0f
+#define KESTREL_STRONG_SWEET_KB 15.0f
+#define KESTREL_STRONG_SWEET_UPWARD 3.2f
+#define KESTREL_STRONG_COOLDOWN 0.65f
+#define KESTREL_STRONG_DASH_SPEED 13.0f
+#define KESTREL_STRONG_DASH_TIME 0.21f
+#define KESTREL_STRONG_ID 33
+#define KESTREL_COUNTER_STARTUP 0.04f
+#define KESTREL_COUNTER_ACTIVE 0.34f
+#define KESTREL_COUNTER_RECOVERY 0.22f
+#define KESTREL_COUNTER_DAMAGE 11.0f
+#define KESTREL_COUNTER_KB 12.0f
+#define KESTREL_COUNTER_UPWARD 3.0f
+#define KESTREL_COUNTER_COOLDOWN 1.00f
+#define KESTREL_COUNTER_ID 34
+#define KESTREL_RECOVERY_STARTUP 0.05f
+#define KESTREL_RECOVERY_ACTIVE 0.20f
+#define KESTREL_RECOVERY_RECOVERY 0.16f
+#define KESTREL_RECOVERY_DAMAGE 7.0f
+#define KESTREL_RECOVERY_KB 7.5f
+#define KESTREL_RECOVERY_UPWARD 3.2f
+#define KESTREL_RECOVERY_RADIUS 1.60f
+#define KESTREL_RECOVERY_COOLDOWN 1.60f
+#define KESTREL_RECOVERY_RISE 12.0f
+#define KESTREL_RECOVERY_LIFT 0.22f
+#define KESTREL_RECOVERY_DRIFT 6.0f
+#define KESTREL_RECOVERY_DRIFT_TIME 0.30f
+#define KESTREL_RECOVERY_ID 35
+
+/* Boulder moves: 2-hit heavy normals, shoulder charge, ground slam AOE, armored recovery */
+#define BOULDER_HIT1_STARTUP 0.10f
+#define BOULDER_HIT1_ACTIVE 0.08f
+#define BOULDER_HIT1_RECOVERY 0.18f
+#define BOULDER_HIT1_DAMAGE 8.0f
+#define BOULDER_HIT1_KB 7.0f
+#define BOULDER_HIT1_UPWARD 1.5f
+#define BOULDER_HIT1_RANGE 1.20f
+#define BOULDER_HIT1_RADIUS 0.85f
+#define BOULDER_HIT1_ID 40
+#define BOULDER_HIT2_STARTUP 0.14f
+#define BOULDER_HIT2_ACTIVE 0.10f
+#define BOULDER_HIT2_RECOVERY 0.28f
+#define BOULDER_HIT2_DAMAGE 13.0f
+#define BOULDER_HIT2_KB 13.0f
+#define BOULDER_HIT2_UPWARD 3.0f
+#define BOULDER_HIT2_RANGE 1.35f
+#define BOULDER_HIT2_RADIUS 0.90f
+#define BOULDER_HIT2_ID 41
+#define BOULDER_NORMAL_COOLDOWN 0.15f
+#define BOULDER_NORMAL_COMBO_WINDOW 0.55f
+#define BOULDER_STRONG_STARTUP 0.13f
+#define BOULDER_STRONG_ACTIVE 0.18f
+#define BOULDER_STRONG_RECOVERY 0.28f
+#define BOULDER_STRONG_DAMAGE 15.0f
+#define BOULDER_STRONG_KB 14.5f
+#define BOULDER_STRONG_UPWARD 2.8f
+#define BOULDER_STRONG_RANGE 1.00f
+#define BOULDER_STRONG_RADIUS 0.90f
+#define BOULDER_STRONG_COOLDOWN 0.80f
+#define BOULDER_STRONG_DASH_SPEED 12.0f
+#define BOULDER_STRONG_DASH_TIME 0.25f
+#define BOULDER_STRONG_ID 42
+#define BOULDER_SPECIAL_STARTUP 0.16f
+#define BOULDER_SPECIAL_ACTIVE 0.06f
+#define BOULDER_SPECIAL_RECOVERY 0.30f
+#define BOULDER_SPECIAL_DAMAGE 14.0f
+#define BOULDER_SPECIAL_KB 13.0f
+#define BOULDER_SPECIAL_UPWARD 4.0f
+#define BOULDER_SPECIAL_RADIUS 2.70f
+#define BOULDER_SPECIAL_Y_OFFSET (-0.30f)
+#define BOULDER_SPECIAL_COOLDOWN 1.80f
+#define BOULDER_SPECIAL_ID 43
+#define BOULDER_RECOVERY_STARTUP 0.05f
+#define BOULDER_RECOVERY_ACTIVE 0.18f
+#define BOULDER_RECOVERY_RECOVERY 0.18f
+#define BOULDER_RECOVERY_DAMAGE 6.0f
+#define BOULDER_RECOVERY_KB 6.0f
+#define BOULDER_RECOVERY_UPWARD 2.5f
+#define BOULDER_RECOVERY_RADIUS 1.30f
+#define BOULDER_RECOVERY_COOLDOWN 1.80f
+#define BOULDER_RECOVERY_RISE 10.0f
+#define BOULDER_RECOVERY_LIFT 0.24f
+#define BOULDER_RECOVERY_DRIFT 3.0f
+#define BOULDER_RECOVERY_DRIFT_TIME 0.24f
+#define BOULDER_RECOVERY_ID 44
+
+/* Shared move defaults */
+#define MOVE_SPAWN_FORWARD 0.80f
+#define MOVE_PROJECTILE_REFLECT_MULT 1.15f
+#define MOVE_MAX_CHAIN 3
+
+/* 3D melee hit volumes + soft aim assist (shared by players and bots). */
+#define MOVE_MELEE_HIT_RANGE_MULT     1.10f
+#define MOVE_MELEE_HIT_RADIUS_MULT    1.15f
+#define MOVE_MELEE_VERTICAL_TOLERANCE 1.20f
+#define MOVE_MELEE_ASSIST_CONE_COS    0.82f
+#define MOVE_MELEE_ASSIST_RANGE_PAD   2.50f
+#define MOVE_MELEE_ASSIST_STRENGTH    0.85f
+/* Projectiles get only a slight initial nudge in a tight forward cone. */
+#define MOVE_PROJECTILE_ASSIST_CONE_COS   0.975f
+#define MOVE_PROJECTILE_ASSIST_RANGE      10.0f
+#define MOVE_PROJECTILE_ASSIST_STRENGTH   0.18f
+
+/* Projectiles / FX */
+#define MAX_PROJECTILES 32
+#define EXPLOSION_FX_SLOTS 16
+#define EXPLOSION_FX_TIME 0.45f
+#define MAX_ACTORS 5
 
 /* Bots / AI */
 #define MAX_BOTS 4
 #define BOT_DEFAULT_COUNT 1
 #define BOT_DEFAULT_AI_LEVEL 3
-#define BOT_FLASH_MIN_LEVEL 2
 #define BOT_JUMP_CHANCE_BASE 0.15f
 
-/* Smarter bot AI */
-#define AI_THINK_DT_MIN 0.10f
-#define AI_THINK_DT_MAX 0.32f
-#define AI_REACTION_MIN 0.05f
-#define AI_REACTION_MAX 0.38f
-#define AI_AIM_ERROR_MAX 0.40f
-#define AI_AIM_DRIFT_SPEED 1.8f
-#define AI_AIM_LEAD_MAX 0.55f
-#define AI_STRAFE_SWITCH_MIN 0.35f
-#define AI_STRAFE_SWITCH_MAX 1.60f
-#define AI_DODGE_COOLDOWN 0.65f
-#define AI_STUCK_TIME 0.55f
-#define AI_COMMIT_TIME 0.45f
-#define AI_RETREAT_PCT 120.0f
-#define AI_FINISH_PCT 90.0f
-#define AI_CLOSE_RANGE 2.2f
-#define AI_MID_RANGE 6.5f
-#define AI_FAR_RANGE 10.5f
-#define AI_HAZARD_Y_MARGIN 1.5f
-#define AI_JUMP_COOLDOWN 0.40f
-#define AI_ROCK_AIM_HEIGHT 0.15f
-#define AI_ROCK_RESERVE 1
-#define AI_ACE_LASER_MIN_ENERGY 0.28f
-#define AI_DEBUG 0
+/* Bot AI (human-like embodied brain) */
+#define BOT_REACT_MIN 0.10f
+#define BOT_REACT_MAX 0.42f
+#define BOT_VISION_RANGE 28.0f
+#define BOT_VISION_FOV_DEG 120.0f
+#define BOT_AIM_TURN_MIN 2.2f
+#define BOT_AIM_TURN_MAX 7.5f
+#define BOT_MISTAKE_MAX 0.35f
+#define BOT_MISTAKE_MIN_L5 0.02f
 
-/* Humanization */
-#define AI_SEEN_MEMORY 1.25f
-#define AI_CONFIDENCE_DECAY 0.75f
-#define AI_CONFIDENCE_GAIN 2.6f
-#define AI_MISS_CHANCE_MAX 0.28f
-#define AI_HESITATION_MAX 0.35f
-#define AI_DECISION_NOISE 0.22f
-#define AI_MOVE_INERTIA 7.0f
-#define AI_LOOK_INERTIA 6.0f
-#define AI_PANIC_AIM_ADD 0.25f
-
-/* Tank attacks */
-#define TANK_SLAM_RANGE 2.0f
-#define TANK_SLAM_RADIUS 1.6f
-#define TANK_SLAM_DAMAGE 22.0f
-#define TANK_SLAM_KB 10.0f
-#define TANK_SLAM_COOLDOWN 0.9f
-#define TANK_BLAST_RANGE 5.0f
-#define TANK_BLAST_PELLETS 6
-#define TANK_BLAST_SPREAD 0.18f
-#define TANK_BLAST_DAMAGE 7.0f
-#define TANK_BLAST_COOLDOWN 1.2f
-#define TANK_QUAKE_RADIUS 2.8f
-#define TANK_QUAKE_DAMAGE 18.0f
-#define TANK_QUAKE_KB 8.0f
-#define TANK_QUAKE_COOLDOWN 8.0f
-#define TANK_CHARGE_SPEED 10.0f
-#define TANK_CHARGE_TIME 0.18f
-
-/* Viper attacks */
-#define VIPER_JAB_DAMAGE 7.0f
-#define VIPER_JAB_KB 4.5f
-#define VIPER_JAB_COOLDOWN 0.18f
-#define VIPER_ROCK_SPEED 14.0f
-#define VIPER_ROCK_DAMAGE 14.0f
-#define VIPER_ROCK_RADIUS 0.45f
-#define VIPER_ROCK_EXPLOSION_RADIUS 2.2f
-#define VIPER_ROCK_COOLDOWN 0.85f
-#define VIPER_ROCK_MAX_CHARGES 4
-#define VIPER_ROCK_KB 4.0f
-#define ROCK_EXPLOSION_FX_TIME 0.35f
-#define VIPER_ROCKET_JUMP_VEL 14.0f
-#define VIPER_ROCKET_JUMP_COOLDOWN 6.0f
-#define VIPER_FLOAT_MAX_TIME 1.8f
-#define VIPER_FLOAT_FALL_SPEED -1.5f
-#define VIPER_FLOAT_COOLDOWN 4.0f
-
-/* Nova attacks */
-#define NOVA_ZAP_SPEED 18.0f
-#define NOVA_ZAP_DAMAGE 9.0f
-#define NOVA_ZAP_COOLDOWN 0.35f
-#define NOVA_ZAP_RADIUS 0.20f
-#define NOVA_SNARE_DPS 10.0f
-#define NOVA_ORB_SPEED 10.0f
-#define NOVA_ORB_DAMAGE 16.0f
-#define NOVA_ORB_RADIUS 2.2f
-#define NOVA_ORB_COOLDOWN 8.0f
-
-/* Blitz attacks */
-#define BLITZ_RUSH_DAMAGE 9.0f
-#define BLITZ_RUSH_KB 7.5f
-#define BLITZ_RUSH_COOLDOWN 0.28f
-#define BLITZ_RUSH_PUSH 2.5f
-#define BLITZ_BURST_RANGE 2.4f
-#define BLITZ_BURST_DAMAGE 12.0f
-#define BLITZ_BURST_KB 10.0f
-#define BLITZ_BURST_COOLDOWN 1.0f
-#define BLITZ_LUNGE_SPEED 16.0f
-#define BLITZ_LUNGE_TIME 0.22f
-#define BLITZ_LUNGE_DAMAGE 24.0f
-#define BLITZ_LUNGE_COOLDOWN 7.0f
-
-
-#define LASER_MUZZLE_OFFSET_X 0.0f
-#define LASER_MUZZLE_OFFSET_Y 0.0f
-#define LASER_MUZZLE_OFFSET_Z 0.12f
-
-/* Dummy target */
-#define DUMMY_POS_X 0.0f
-#define DUMMY_POS_Y 2.5f
-#define DUMMY_POS_Z -12.0f
-#define DUMMY_FACING 0.0f
-#define DUMMY_HIT_FLASH_TIME 0.15f
-#define DUMMY_RESPAWN_TIME 2.0f
+/* Bot spawn / hit feedback */
+#define BOT_SPAWN_X 0.0f
+#define BOT_SPAWN_Y 2.5f
+#define BOT_SPAWN_Z -12.0f
+#define BOT_SPAWN_FACING 0.0f
+#define BOT_SPAWN_SPACING_Z 2.0f
+#define BOT_SPAWN_SPACING_X 1.5f
+#define HIT_FLASH_TIME 0.15f
+/* (legacy aliases removed: use BOT_SPAWN_* and SPAWN_*) */
 
 /* HUD */
 #define HUD_MARGIN 16.0f
@@ -366,5 +626,40 @@
 #define FONT_BAKE_SIZE 48.0f
 #define FONT_ATLAS_W 512
 #define FONT_ATLAS_H 512
+
+
+/* LAN 1v1 netplay (host authoritative + client prediction) */
+#define HOP_LAN_PORT                 47777
+#define HOP_LAN_MAGIC                0x484F504Cu /* "HOPL" */
+#define HOP_LAN_VERSION              1
+#define HOP_LAN_BUILD_ID             4u  /* bump when LAN/net/gameplay compat changes */
+#define HOP_LAN_MAX_PACKET           1400
+#define HOP_LAN_INPUT_REDUNDANCY     8
+#define HOP_LAN_INPUT_HISTORY        128
+#define HOP_LAN_SNAPSHOT_RING        8
+#define HOP_LAN_INTERP_TIME          0.090f
+#define HOP_LAN_HELLO_INTERVAL       0.15
+#define HOP_LAN_LOBBY_INTERVAL       0.20
+#define HOP_LAN_PING_INTERVAL        0.50
+#define HOP_LAN_START_REPEAT         0.10
+#define HOP_LAN_START_WINDOW         2.00
+#define HOP_LAN_CONNECT_TIMEOUT      5.0
+#define HOP_LAN_TIMEOUT              5.0
+#define HOP_LAN_DEFAULT_IP           "127.0.0.1"
+#define HOP_LAN_IP_TEXT_MAX          32
+#define HOP_LAN_STATUS_MAX           128
+#define HOP_LAN_SNAPSHOT_MAX         8192
+#define HOP_LAN_FRAG_SIZE            1150
+#define HOP_LAN_MAX_FRAGS            32
+#define HOP_LAN_CORRECTION_SMOOTH    18.0f
+#define HOP_LAN_CORRECTION_SNAP      2.5f
+#define HOP_LAN_REMOTE_SMOOTH        22.0f
+#define HOP_LAN_JITTER_SMOOTH        0.20f
+#define HOP_LAN_LINK_GOOD_MS         70.0f
+#define HOP_LAN_LINK_OK_MS           150.0f
+#define HOP_LAN_INPUT_FALLBACK_MS    120.0f  /* ms before host advances past a missing guest input */
+#define HOP_LAN_DISCOVERY_INTERVAL   0.75f
+#define HOP_LAN_DISCOVERY_MAX        8
+#define HOP_LAN_DISCOVERY_TIMEOUT    3.5f
 
 #endif

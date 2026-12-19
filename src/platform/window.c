@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 #include <GLFW/glfw3.h>
 
@@ -29,6 +30,7 @@ static enum key key_from_glfw(int key)
 		{ GLFW_KEY_DOWN, KEY_DOWN },
 		{ GLFW_KEY_LEFT, KEY_LEFT },
 		{ GLFW_KEY_RIGHT, KEY_RIGHT },
+		{ GLFW_KEY_BACKSPACE, KEY_BACKSPACE },
 	};
 
 	for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
@@ -99,6 +101,13 @@ static void on_cursor(GLFWwindow *handle, double x, double y)
 	in->cursor_y = (int)y;
 }
 
+static void on_char(GLFWwindow *handle, unsigned int codepoint)
+{
+	struct window *w = glfwGetWindowUserPointer(handle);
+
+	input_text_push(w->input, codepoint);
+}
+
 static void on_scroll(GLFWwindow *handle, double dx, double dy)
 {
 	struct window *w = glfwGetWindowUserPointer(handle);
@@ -141,6 +150,7 @@ bool window_init(struct window *w, struct input *in, int width, int height)
 	glfwSetMouseButtonCallback(handle, on_mouse_button);
 	glfwSetCursorPosCallback(handle, on_cursor);
 	glfwSetScrollCallback(handle, on_scroll);
+	glfwSetCharCallback(handle, on_char);
 
 	glfwGetWindowSize(handle, &w->width, &w->height);
 	glfwGetFramebufferSize(handle, &w->fb_width, &w->fb_height);
@@ -174,6 +184,7 @@ static void poll_keys(struct window *w)
 		{ GLFW_KEY_DOWN, KEY_DOWN },
 		{ GLFW_KEY_LEFT, KEY_LEFT },
 		{ GLFW_KEY_RIGHT, KEY_RIGHT },
+		{ GLFW_KEY_BACKSPACE, KEY_BACKSPACE },
 	};
 	size_t i;
 	int k;
@@ -188,10 +199,56 @@ static void poll_keys(struct window *w)
 		in->mouse[k] = glfwGetMouseButton(handle, k) == GLFW_PRESS;
 }
 
-void window_poll(struct window *w)
+static void poll_gamepad(struct input *in, float dt)
+{
+	struct pad_state pad;
+	int joystick;
+
+	memset(&pad, 0, sizeof(pad));
+	for (joystick = GLFW_JOYSTICK_1; joystick <= GLFW_JOYSTICK_LAST; joystick++) {
+		GLFWgamepadstate state;
+		int i;
+
+		if (!glfwJoystickIsGamepad(joystick))
+			continue;
+		if (!glfwGetGamepadState(joystick, &state))
+			continue;
+		pad.connected = true;
+		{
+			static const struct { int glfw; enum pad_button pad; } buttons[] = {
+				{ GLFW_GAMEPAD_BUTTON_A, PAD_BUTTON_A },
+				{ GLFW_GAMEPAD_BUTTON_B, PAD_BUTTON_B },
+				{ GLFW_GAMEPAD_BUTTON_X, PAD_BUTTON_X },
+				{ GLFW_GAMEPAD_BUTTON_Y, PAD_BUTTON_Y },
+				{ GLFW_GAMEPAD_BUTTON_LEFT_BUMPER, PAD_BUTTON_LB },
+				{ GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER, PAD_BUTTON_RB },
+				{ GLFW_GAMEPAD_BUTTON_BACK, PAD_BUTTON_BACK },
+				{ GLFW_GAMEPAD_BUTTON_START, PAD_BUTTON_START },
+				{ GLFW_GAMEPAD_BUTTON_DPAD_UP, PAD_BUTTON_DPAD_UP },
+				{ GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_BUTTON_DPAD_RIGHT },
+				{ GLFW_GAMEPAD_BUTTON_DPAD_DOWN, PAD_BUTTON_DPAD_DOWN },
+				{ GLFW_GAMEPAD_BUTTON_DPAD_LEFT, PAD_BUTTON_DPAD_LEFT },
+			};
+			for (i = 0; i < (int)(sizeof(buttons) / sizeof(buttons[0])); i++)
+				pad.buttons[buttons[i].pad] =
+					state.buttons[buttons[i].glfw] == GLFW_PRESS;
+		}
+		pad.axes[PAD_AXIS_LEFT_X] = state.axes[GLFW_GAMEPAD_AXIS_LEFT_X];
+		pad.axes[PAD_AXIS_LEFT_Y] = state.axes[GLFW_GAMEPAD_AXIS_LEFT_Y];
+		pad.axes[PAD_AXIS_RIGHT_X] = state.axes[GLFW_GAMEPAD_AXIS_RIGHT_X];
+		pad.axes[PAD_AXIS_RIGHT_Y] = state.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y];
+		pad.axes[PAD_AXIS_LT] = state.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER];
+		pad.axes[PAD_AXIS_RT] = state.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
+		break;
+	}
+	input_apply_gamepad(in, &pad, dt);
+}
+
+void window_poll(struct window *w, float dt)
 {
 	glfwPollEvents();
 	poll_keys(w);
+	poll_gamepad(w->input, dt);
 	glfwGetFramebufferSize((GLFWwindow *)w->handle, &w->fb_width, &w->fb_height);
 }
 

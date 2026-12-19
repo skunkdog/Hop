@@ -1,12 +1,23 @@
 #include <math.h>
 #include <string.h>
 
+#include "config.h"
 #include "core/log.h"
 #include "game/level.h"
 
 void level_init(struct level *lvl)
 {
 	memset(lvl, 0, sizeof(*lvl));
+	lvl->player_spawn[0] = SPAWN_X;
+	lvl->player_spawn[1] = SPAWN_Y;
+	lvl->player_spawn[2] = SPAWN_Z;
+	lvl->player_facing = PLAYER_START_FACING;
+	lvl->bot_spawn[0] = BOT_SPAWN_X;
+	lvl->bot_spawn[1] = BOT_SPAWN_Y;
+	lvl->bot_spawn[2] = BOT_SPAWN_Z;
+	lvl->bot_facing = BOT_SPAWN_FACING;
+	lvl->bot_spacing_x = BOT_SPAWN_SPACING_X;
+	lvl->bot_spacing_z = BOT_SPAWN_SPACING_Z;
 }
 
 bool level_add_box(struct level *lvl, vec3 min, vec3 max)
@@ -136,26 +147,65 @@ void level_init_forest(struct level *lvl)
 	add_tree(lvl,  9.0f,  4.0f, 2.4f, 2.2f, 1.6f);
 }
 
+void level_init_battlefield(struct level *lvl)
+{
+	level_init(lvl);
+
+	/* Main stage slab with a stepped floating-island underside. */
+	add_box(lvl, -8.0f, -0.8f, -7.0f, 8.0f, 0.0f, 7.0f);
+	add_box(lvl, -6.0f, -1.5f, -5.0f, 6.0f, -0.8f, 5.0f);
+	add_box(lvl, -3.5f, -2.5f, -3.0f, 3.5f, -1.5f, 3.0f);
+
+	/* Melee-style Battlefield layout adapted to 3D: left/right lower
+	 * platforms and one high center platform, all jump-reachable with hop's
+	 * single jump. */
+	add_box(lvl, -7.6f, 0.8f, -1.6f, -3.6f, 1.2f, 1.6f);
+	add_box(lvl,  3.6f, 0.8f, -1.6f,  7.6f, 1.2f, 1.6f);
+	add_box(lvl, -2.2f, 1.9f, -1.4f,  2.2f, 2.3f, 1.4f);
+
+	lvl->player_spawn[0] = BATTLEFIELD_PLAYER_SPAWN_X;
+	lvl->player_spawn[1] = BATTLEFIELD_PLAYER_SPAWN_Y;
+	lvl->player_spawn[2] = BATTLEFIELD_PLAYER_SPAWN_Z;
+	lvl->player_facing = BATTLEFIELD_PLAYER_FACING;
+	lvl->bot_spawn[0] = BATTLEFIELD_BOT_SPAWN_X;
+	lvl->bot_spawn[1] = BATTLEFIELD_BOT_SPAWN_Y;
+	lvl->bot_spawn[2] = BATTLEFIELD_BOT_SPAWN_Z;
+	lvl->bot_facing = BATTLEFIELD_BOT_FACING;
+	lvl->bot_spacing_x = BATTLEFIELD_BOT_SPACING_X;
+	lvl->bot_spacing_z = BATTLEFIELD_BOT_SPACING_Z;
+}
+
 const char *level_map_name(int map_id)
 {
-	switch (map_id) {
-	case 0: return "Forest Clearing";
-	case 1: return "Test Arena";
-	default: return "Unknown";
-	}
+	(void)map_id;
+	return "Battlefield Space";
 }
 
 int level_map_count(void)
 {
-	return 2;
+	return 1;
 }
 
 void level_init_by_id(struct level *lvl, int map_id)
 {
-	if (map_id == 1)
-		level_init_test(lvl);
-	else
-		level_init_forest(lvl);
+	(void)map_id;
+	level_init_battlefield(lvl);
+}
+
+void level_player_spawn(const struct level *lvl, vec3 out, float *facing)
+{
+	glm_vec3_copy((float *)lvl->player_spawn, out);
+	if (facing)
+		*facing = lvl->player_facing;
+}
+
+void level_bot_spawn(const struct level *lvl, int idx, vec3 out, float *facing)
+{
+	out[0] = lvl->bot_spawn[0] + (float)(idx % 2) * lvl->bot_spacing_x;
+	out[1] = lvl->bot_spawn[1];
+	out[2] = lvl->bot_spawn[2] - (float)idx * lvl->bot_spacing_z;
+	if (facing)
+		*facing = lvl->bot_facing;
 }
 
 

@@ -11,10 +11,23 @@
 struct renderer {
 	struct shader lit;
 	struct shader fx;
+	struct shader post;
 	struct mesh cube;
 	struct mesh disc;
 	struct texture checker;
 	struct texture white;
+	/* Offscreen scene target + multisample resolve for the CRT post pass. */
+	unsigned int scene_fbo;
+	unsigned int scene_color;
+	unsigned int scene_depth;
+	unsigned int scene_msaa_fbo;
+	unsigned int scene_msaa_color;
+	unsigned int scene_msaa_depth;
+	unsigned int scene_draw_fbo;
+	unsigned int post_vao;
+	unsigned int post_vbo;
+	int scene_samples;
+	bool scene_ready;
 	int width;
 	int height;
 };
@@ -22,6 +35,7 @@ struct renderer {
 bool renderer_init(struct renderer *r, int width, int height);
 void renderer_resize(struct renderer *r, int width, int height);
 void renderer_begin(const struct renderer *r, const struct camera *cam);
+void renderer_present(struct renderer *r, bool crt_enabled, float curvature, float time);
 void renderer_box(const struct renderer *r, vec3 center, vec3 half, vec3 tint);
 void renderer_box_flat(const struct renderer *r, vec3 center, vec3 half, vec3 tint);
 void renderer_disc(const struct renderer *r, vec3 center, float radius, vec3 tint);

@@ -28,7 +28,11 @@ void player_init(struct player *p, vec3 pos)
 	glm_vec3_zero(p->ledge_climb_start);
 	glm_vec3_zero(p->ledge_climb_target);
 	p->speed_mult = 1.0f;
-	p->vertical_mult = 1.0f;
+	p->gravity_mult = 1.0f;
+	p->jump_mult = 1.0f;
+	p->control_locked = false;
+	p->hit_wall_this_frame = false;
+	glm_vec3_zero(p->wall_normal);
 }
 
 static void bounds(const struct player *p, vec3 min, vec3 max)
@@ -84,8 +88,14 @@ static void resolve_axis(struct player *p, const struct level *lvl, int axis)
 			}
 		} else if (p->vel[axis] > 0.0f) {
 			p->pos[axis] = b->min[axis] - p->radius;
+			p->hit_wall_this_frame = true;
+			glm_vec3_zero(p->wall_normal);
+			p->wall_normal[axis] = -1.0f;
 		} else if (p->vel[axis] < 0.0f) {
 			p->pos[axis] = b->max[axis] + p->radius;
+			p->hit_wall_this_frame = true;
+			glm_vec3_zero(p->wall_normal);
+			p->wall_normal[axis] = 1.0f;
 		} else {
 			continue;
 		}
@@ -293,6 +303,8 @@ void player_update(struct player *p, const struct level *lvl,
 	float k;
 	bool drop_ledge = false;
 
+	p->hit_wall_this_frame = false;
+
 	if (p->ledge_cooldown > 0.0f) {
 		p->ledge_cooldown -= dt;
 		if (p->ledge_cooldown < 0.0f)
@@ -365,18 +377,23 @@ void player_update(struct player *p, const struct level *lvl,
 
 	max_speed = RUN_SPEED * p->speed_mult;
 
-	if (jump)
-		p->jump_buffer = JUMP_BUFFER;
-	else if (p->jump_buffer > 0.0f)
-		p->jump_buffer -= dt;
+	if (!p->control_locked) {
+		if (jump)
+			p->jump_buffer = JUMP_BUFFER;
+		else if (p->jump_buffer > 0.0f)
+			p->jump_buffer -= dt;
+	} else {
+		p->jump_buffer = 0.0f;
+	}
 
 	if (p->coyote > 0.0f)
 		p->coyote -= dt;
 
-	if (p->jump_buffer > 0.0f && (p->grounded || p->coyote > 0.0f)) {
+	if (!p->control_locked && p->jump_buffer > 0.0f &&
+	    (p->grounded || p->coyote > 0.0f)) {
 		bool coyote_jump = !p->grounded;
 
-		p->vel[1] = JUMP_SPEED * p->vertical_mult;
+		p->vel[1] = JUMP_SPEED * p->jump_mult;
 		p->grounded = false;
 		p->coyote = 0.0f;
 		p->jump_buffer = 0.0f;
@@ -389,8 +406,8 @@ void player_update(struct player *p, const struct level *lvl,
 	}
 
 	/* Variable jump height: releasing Space while rising shortens the jump. */
-	if (p->jumping && p->jump_cut && !input_down(in, KEY_SPACE) && p->vel[1] > 0.0f) {
-		float cut = JUMP_SPEED * JUMP_CUT_MULT * p->vertical_mult;
+	if (!p->control_locked && p->jumping && p->jump_cut && !input_down(in, KEY_SPACE) && p->vel[1] > 0.0f) {
+		float cut = JUMP_SPEED * JUMP_CUT_MULT * p->jump_mult;
 
 		if (p->vel[1] > cut)
 			p->vel[1] = cut;
@@ -398,12 +415,12 @@ void player_update(struct player *p, const struct level *lvl,
 	}
 
 	/* Jump sustain: holding Space briefly after jump start gives one small boost. */
-	if (p->jumping && input_down(in, KEY_SPACE)) {
+	if (!p->control_locked && p->jumping && input_down(in, KEY_SPACE)) {
 		if (p->jump_sustain < JUMP_SUSTAIN_TIME) {
 			p->jump_sustain += dt;
 			if (p->jump_sustain >= JUMP_SUSTAIN_TIME) {
 				p->jump_sustain = JUMP_SUSTAIN_TIME;
-				p->vel[1] += JUMP_SUSTAIN_IMPULSE * p->vertical_mult;
+				p->vel[1] += JUMP_SUSTAIN_IMPULSE * p->jump_mult;
 			}
 		}
 		/* After the sustain window elapses, do nothing (prevents repeated boosts). */
@@ -415,15 +432,17 @@ void player_update(struct player *p, const struct level *lvl,
 
 	accel = p->grounded ? GROUND_ACCEL : AIR_ACCEL;
 	k = 1.0f - expf(-accel * dt);
-	p->vel[0] += (wish[0] * max_speed - p->vel[0]) * k;
-	p->vel[2] += (wish[2] * max_speed - p->vel[2]) * k;
+	if (!p->control_locked) {
+		p->vel[0] += (wish[0] * max_speed - p->vel[0]) * k;
+		p->vel[2] += (wish[2] * max_speed - p->vel[2]) * k;
+	}
 
 	{
 		bool was_grounded = (p->coyote > 0.0f);
 		p->grounded = false;
-		p->vel[1] -= GRAVITY * p->vertical_mult * dt;
-		if (p->vel[1] < TERMINAL_VEL * p->vertical_mult)
-			p->vel[1] = TERMINAL_VEL * p->vertical_mult;
+		p->vel[1] -= GRAVITY * p->gravity_mult * dt;
+		if (p->vel[1] < TERMINAL_VEL * p->gravity_mult)
+			p->vel[1] = TERMINAL_VEL * p->gravity_mult;
 
 		/* X with step-up for small bumps/slopes */
 		{
@@ -495,7 +514,7 @@ void player_update(struct player *p, const struct level *lvl,
 
 	/* Air damping: gradually reduce horizontal velocity when airborne
 	 * with no movement input, making jump arcs more predictable. */
-	if (!p->grounded
+	if (!p->grounded && !p->control_locked
 	    && !input_down(in, KEY_W) && !input_down(in, KEY_S)
 	    && !input_down(in, KEY_A) && !input_down(in, KEY_D)) {
 		if (p->vel[0] != 0.0f || p->vel[2] != 0.0f) {
@@ -513,6 +532,6 @@ void player_update(struct player *p, const struct level *lvl,
 	}
 
 	/* Try ledge grab after movement/collision (only when airborne). */
-	if (!p->grounded)
+	if (!p->grounded && !p->control_locked)
 		try_ledge_grab(p, lvl, wish);
 }
